@@ -4,19 +4,19 @@ import { useEffect } from "react";
 
 import { THEME_STORAGE_KEY as STORAGE_KEY } from "@/lib/theme-script";
 
-type Variant = "dawn" | "moon";
+type Theme = "light" | "dark";
 
-function apply(variant: Variant) {
-  document.documentElement.dataset.theme = variant;
+function apply(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
 }
 
 export function ThemeToggle() {
-  // Follow OS changes until the reader picks a variant themselves.
+  // Follow OS changes until the reader picks a theme themselves.
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => {
       if (!localStorage.getItem(STORAGE_KEY)) {
-        apply(media.matches ? "moon" : "dawn");
+        apply(media.matches ? "dark" : "light");
       }
     };
     media.addEventListener("change", onChange);
@@ -24,7 +24,7 @@ export function ThemeToggle() {
   }, []);
 
   const toggle = () => {
-    const next: Variant = document.documentElement.dataset.theme === "moon" ? "dawn" : "moon";
+    const next: Theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     apply(next);
     localStorage.setItem(STORAGE_KEY, next);
   };
@@ -36,7 +36,7 @@ export function ThemeToggle() {
       onClick={toggle}
       className="rounded-md p-1.5 text-subtle transition-colors hover:bg-overlay hover:text-text"
       aria-label="切换明暗主题"
-      title="切换 Dawn / Moon"
+      title="切换浅色 / 深色"
     >
       <svg className="size-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />

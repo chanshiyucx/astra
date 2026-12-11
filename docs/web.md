@@ -36,11 +36,10 @@ web/
     layout.tsx               左侧课程列表 + 右侧内容，主题脚本
     page.tsx                 首页（未选课程）
     lessons/[id]/page.tsx    单课：按 slug 查 catalog，读取数据，渲染 Reader
-    globals.css              Rosé Pine 配色
   components/
     lesson-list.tsx          课程列表（服务端组件）
     lesson-link.tsx          当前课程高亮（usePathname）
-    theme.tsx                Dawn / Moon 切换按钮
+    theme.tsx                浅色 / 深色切换按钮
     reader/
       reader.tsx             播放状态、逐帧查找当前词、自动滚动、快捷键
       transcript.tsx         文本渲染，句子和单词高亮
@@ -50,6 +49,11 @@ web/
     lesson-id.ts             取目录名开头的编号
     timeline.ts              时间轴与二分查找
     theme-script.ts          首屏前设置主题，避免闪烁
+  styles/                    全局样式，由 layout.tsx 引入 tailwindcss.css
+    tailwindcss.css          入口：依次引入 tailwindcss、theme.css、base.css、utilities.css，加载 typography 插件
+    theme.css                Tailwind 主题：Rosé Pine 颜色、字体、dark 变体
+    base.css                 基础层：color-scheme、选中文字底色
+    utilities.css            自定义工具类：prose-rosepine
   scripts/
     dev-local.mjs            pnpm dev:local：本地静态服务器（支持 Range）+ next dev
 ```
@@ -66,8 +70,11 @@ web/
 [Rosé Pine](https://rosepinetheme.com/palette/)：Dawn 为浅色，Moon 为深色。
 
 - 默认跟随系统，点按钮切换后记在 `localStorage`。
-- `globals.css` 把调色板的 15 个角色注册为 Tailwind 颜色（`bg-surface`、`text-subtle`、`border-highlight-med` 等），并去掉了 Tailwind 默认色板，保证只用这套颜色。
-- `dark:` 变体跟随 `data-theme="moon"`，不跟随系统设置。
+- `styles/theme.css` 用 HSL 写颜色，与 zero 项目一致；把调色板的 15 个角色和强调色 `accent`（浅色用 love、深色用 rose）注册为 Tailwind 颜色（`bg-surface`、`text-subtle`、`border-highlight-med` 等），并去掉了 Tailwind 默认色板，保证只用这套颜色。
+- 每个颜色用 `light-dark(Dawn, Moon)` 写在一处，取哪一个由元素的 `color-scheme` 决定：`<html>` 上的 `data-theme` 为 `light` 或 `dark`，`styles/base.css` 据此设置 `color-scheme`，主题脚本运行前跟随系统。
+- 字体：正文 Merriweather（`font-sans`），等宽 JetBrains Mono（`font-mono`），都由 `next/font/google` 加载可变字体。中文不在这两款字体里，回落到系统字体。
+- `dark:` 变体跟随 `data-theme="dark"`，不跟随系统设置。
+- 长文排版用 `@tailwindcss/typography`，写 `prose prose-rosepine`：`prose-rosepine` 把 prose 的各项颜色换成主题色，不需要再加 `dark:prose-invert`。
 
 ## 6. 开发与部署
 

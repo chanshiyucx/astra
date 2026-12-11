@@ -1,0 +1,18 @@
+@layer base {
+  /* Follows the OS until the theme script sets data-theme */
+  html {
+    color-scheme: light dark;
+  }
+
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  ::selection {
+    background-color: var(--color-highlight-med);
+  }
+}
