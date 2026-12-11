@@ -1,65 +1,80 @@
-import "server-only";
-
-import { cacheLife } from "next/cache";
+import 'server-only'
+import { cacheLife } from 'next/cache'
+import { z } from 'zod'
+import { env } from '@/env'
 
 /** Lesson files live outside the app: pipeline/library/, synced to R2 in production. */
 
-export type Word = {
-  text: string;
+/**
+ * The files are written by the pipeline and read over the network, so they are checked against these
+ * schemas: a mismatch fails loudly here instead of rendering a broken page. `schema` is the interface
+ * version shared with the pipeline (docs/web.md).
+ */
+const SCHEMA_VERSION = 1
+
+const wordSchema = z.object({
+  text: z.string(),
   /** Offsets into the sentence text. */
-  charStart: number;
-  charEnd: number;
+  charStart: z.int().nonnegative(),
+  charEnd: z.int().nonnegative(),
   /** Milliseconds; null for words that are not spoken, such as "[start of story]" or words the speaker skipped. */
-  start: number | null;
-  end: number | null;
-  spell?: boolean;
-};
+  start: z.number().nullable(),
+  end: z.number().nullable(),
+  spell: z.boolean().optional(),
+})
 
-export type Sentence = {
-  id: number;
-  paragraphId: number;
-  start: number | null;
-  end: number | null;
-  text: string;
-  words: Word[];
-};
+const sentenceSchema = z.object({
+  id: z.int(),
+  paragraphId: z.int(),
+  start: z.number().nullable(),
+  end: z.number().nullable(),
+  text: z.string(),
+  words: z.array(wordSchema),
+})
 
-export type Paragraph = {
-  id: number;
+const paragraphSchema = z.object({
+  id: z.int(),
   /** Stage directions such as "[start of story]". */
-  marker: boolean;
-  sentenceIds: number[];
-};
+  marker: z.boolean(),
+  sentenceIds: z.array(z.int()),
+})
 
-export type Lesson = {
-  schema: number;
+const lessonSchema = z.object({
+  schema: z.literal(SCHEMA_VERSION),
   /** The lesson's directory name. */
-  id: string;
-  audio: string;
-  duration: number;
-  paragraphs: Paragraph[];
-  sentences: Sentence[];
-};
+  id: z.string(),
+  audio: z.string(),
+  duration: z.number(),
+  paragraphs: z.array(paragraphSchema),
+  sentences: z.array(sentenceSchema),
+})
 
-export type CatalogEntry = {
+const catalogEntrySchema = z.object({
   /** URL slug, e.g. "0016-attending-an-exs-wedding". */
-  id: string;
+  id: z.string(),
   /** Directory name, which is also the lesson's path in R2, e.g. "0016-Attending an Ex’s Wedding". */
-  dir: string;
+  dir: z.string(),
   /** Display title, exactly as written in the directory name, e.g. "Attending an Ex’s Wedding". */
-  title: string;
-  duration: number;
-  sentences: number;
-};
+  title: z.string(),
+  duration: z.number(),
+  sentences: z.int(),
+})
 
-export type Catalog = {
-  schema: number;
-  lessons: CatalogEntry[];
-};
+const catalogSchema = z.object({
+  schema: z.literal(SCHEMA_VERSION),
+  lessons: z.array(catalogEntrySchema),
+})
+
+export type Word = z.infer<typeof wordSchema>
+export type Sentence = z.infer<typeof sentenceSchema>
+export type Paragraph = z.infer<typeof paragraphSchema>
+export type Lesson = z.infer<typeof lessonSchema>
+export type CatalogEntry = z.infer<typeof catalogEntrySchema>
+export type Catalog = z.infer<typeof catalogSchema>
 
 /** Directory names may contain spaces and symbols such as "’", so every path segment is encoded. */
 function lessonPath(dir: string, file: string): string {
-  return `lessons/${encodeURIComponent(dir)}/${encodeURIComponent(file)}`;
+  return `lessons/${encodeURIComponent(dir)}/${encodeURIComponent(file)}`
 }
 
 /**
@@ -67,47 +82,43 @@ function lessonPath(dir: string, file: string): string {
  * Next's fetch cache, which persists in .next/cache across builds (Vercel keeps it too), so a rebuild
  * after updating R2 could still render the old catalog.
  */
-const NO_FETCH_CACHE: RequestInit = { cache: "no-store" };
-
-/** The R2 bucket (pipeline/library/ synced by sync_r2.sh). `pnpm dev:local` sets ASSETS_URL to a local copy. */
-const DEFAULT_ASSETS_URL = "https://assets.astra.shiyu.me";
+const NO_FETCH_CACHE: RequestInit = { cache: 'no-store' }
 
 export function assetUrl(path: string): string {
-  const base = process.env.ASSETS_URL || DEFAULT_ASSETS_URL;
-  return `${base.replace(/\/+$/, "")}/${path}`;
+  return `${env.ASSETS_URL.replace(/\/+$/, '')}/${path}`
 }
 
 export function audioUrl(entry: CatalogEntry, lesson: Lesson): string {
-  return assetUrl(lessonPath(entry.dir, lesson.audio));
+  return assetUrl(lessonPath(entry.dir, lesson.audio))
 }
 
 export async function getCatalog(): Promise<Catalog> {
-  "use cache";
-  cacheLife("hours");
-  const res = await fetch(assetUrl("catalog.json"), NO_FETCH_CACHE);
+  'use cache'
+  cacheLife('hours')
+  const res = await fetch(assetUrl('catalog.json'), NO_FETCH_CACHE)
   if (!res.ok) {
-    throw new Error(`catalog.json: HTTP ${res.status}`);
+    throw new Error(`catalog.json: HTTP ${res.status}`)
   }
-  return res.json();
+  return catalogSchema.parse(await res.json())
 }
 
 /** The catalog entry for a URL slug. */
 export async function findLesson(id: string): Promise<CatalogEntry | null> {
-  const { lessons } = await getCatalog();
-  return lessons.find((entry) => entry.id === id) ?? null;
+  const { lessons } = await getCatalog()
+  return lessons.find((entry) => entry.id === id) ?? null
 }
 
 /** Only call with a `dir` from the catalog. */
 export async function getLesson(dir: string): Promise<Lesson | null> {
-  "use cache";
-  cacheLife("days");
-  const path = lessonPath(dir, "alignment.json");
-  const res = await fetch(assetUrl(path), NO_FETCH_CACHE);
+  'use cache'
+  cacheLife('days')
+  const path = lessonPath(dir, 'alignment.json')
+  const res = await fetch(assetUrl(path), NO_FETCH_CACHE)
   if (res.status === 404 || res.status === 403) {
-    return null;
+    return null
   }
   if (!res.ok) {
-    throw new Error(`${path}: HTTP ${res.status}`);
+    throw new Error(`${path}: HTTP ${res.status}`)
   }
-  return res.json();
+  return lessonSchema.parse(await res.json())
 }

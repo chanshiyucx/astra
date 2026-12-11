@@ -1,7 +1,14 @@
 @layer base {
-  /* Follows the OS until the theme script sets data-theme */
+  /* Follows the OS until next-themes sets data-theme */
   html {
     color-scheme: light dark;
+    /* Thumb only, no track; inherited by every scroll container */
+    scrollbar-color: var(--color-muted) transparent;
+  }
+
+  /* Not inherited, so set it on each element: the page scrolls inside the reader and the lesson list, not <html> */
+  * {
+    scrollbar-width: thin;
   }
 
   html[data-theme='light'] {

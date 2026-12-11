@@ -24,6 +24,12 @@
   /* The site's one accent: love on Dawn, where rose is too faint on cream,
      and rose on Moon, where love is too loud. Use this, not love or rose */
   --color-accent: light-dark(hsl(343deg 35% 55%), hsl(2deg, 66%, 75%));
+
+  /* Lifts the reading card and the active lesson off the base */
+  --shadow-card:
+    0 1px 2px light-dark(hsl(248deg 19% 40% / 0.06), hsl(0deg 0% 0% / 0.2)),
+    0 6px 20px -10px
+      light-dark(hsl(248deg 19% 40% / 0.22), hsl(0deg 0% 0% / 0.5));
 }
 
 @theme inline {

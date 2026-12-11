@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">
+  <style>
+    .tile { fill: hsl(343deg 35% 55%); }
+    .bars { fill: hsl(35deg 100% 98%); }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: hsl(2deg 66% 75%); }
+      .bars { fill: hsl(246deg 24% 17%); }
+    }
+  </style>
+  <rect class="tile" width="28" height="28" rx="8" />
+  <g class="bars">
+    <rect x="7" y="11" width="2.4" height="6" rx="1.2" />
+    <rect x="11" y="8" width="2.4" height="12" rx="1.2" />
+    <rect x="15" y="10" width="2.4" height="8" rx="1.2" />
+    <rect x="19" y="12.5" width="2.4" height="3" rx="1.2" />
+  </g>
+</svg>

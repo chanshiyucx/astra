@@ -39,3 +39,40 @@
   --tw-prose-invert-th-borders: var(--color-overlay);
   --tw-prose-invert-td-borders: var(--color-overlay);
 }
+
+/* The player's progress bar: set --progress (a percentage) for the played
+   part, and --range-ring to the background behind the thumb */
+@utility range-slider {
+  height: 4px;
+  cursor: pointer;
+  appearance: none;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--color-accent) var(--progress, 0%),
+    var(--color-overlay) var(--progress, 0%)
+  );
+
+  &::-webkit-slider-thumb {
+    width: 12px;
+    height: 12px;
+    appearance: none;
+    border-radius: 9999px;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--range-ring, var(--color-surface));
+  }
+
+  &::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--range-ring, var(--color-surface));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 4px;
+  }
+}
