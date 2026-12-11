@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MobileHeader } from '@/components/nav'
 import { PlayerBar } from '@/components/reader/player-bar'
-import { Transcript } from '@/components/reader/transcript'
+import { Transcript, type LoopView } from '@/components/reader/transcript'
 import type { Lesson } from '@/lib/content'
 import { buildTimeline, indexAt } from '@/lib/timeline'
 
@@ -13,6 +13,13 @@ const PREROLL_MS = 150
 const RESTART_SENTENCE_MS = 1000
 /** After the reader scrolls by hand, stop following the audio for this long. */
 const MANUAL_SCROLL_HOLD_MS = 4000
+
+/**
+ * The sentences being repeated, as indexes into `spans`. "sentence" (R) follows the
+ * reader to whichever sentence they move to; "range" (A-B) stays put, and moving
+ * outside it ends the loop.
+ */
+type Loop = { kind: 'sentence' | 'range'; first: number; last: number }
 
 type Props = {
   lesson: Lesson
@@ -29,20 +36,26 @@ export function Reader({ lesson, title, audioSrc }: Props) {
   const wordStarts = useMemo(() => timeline.map((w) => w.start), [timeline])
   // Spoken sentences in order; one without an end runs until the next one starts.
   const spans = useMemo(() => {
-    const starts = lesson.sentences.flatMap((s) =>
-      s.start == null ? [] : [{ start: s.start, end: s.end }],
+    const timed = lesson.sentences.flatMap((s) =>
+      s.start == null ? [] : [{ id: s.id, start: s.start, end: s.end }],
     )
-    return starts.map((s, i) => ({
+    return timed.map((s, i) => ({
+      id: s.id,
       start: s.start,
-      end: s.end ?? starts[i + 1]?.start ?? Infinity,
+      end: s.end ?? timed[i + 1]?.start ?? Infinity,
     }))
   }, [lesson])
   const sentenceStarts = useMemo(() => spans.map((s) => s.start), [spans])
 
-  // Single-sentence loop: the index into `spans` being repeated, or null. A ref so the
-  // frame loop reads it without restarting; `loop` mirrors it for rendering.
-  const loopRef = useRef<number | null>(null)
-  const [loop, setLoop] = useState(false)
+  // A ref so the frame loop reads it without restarting; `loop` mirrors it for rendering.
+  const loopRef = useRef<Loop | null>(null)
+  const [loop, setLoopState] = useState<Loop | null>(null)
+  const setLoop = useCallback((next: Loop | null) => {
+    loopRef.current = next
+    setLoopState(next)
+  }, [])
+  // "A" pressed, waiting for "B": an index into `spans`.
+  const [pendingA, setPendingA] = useState<number | null>(null)
 
   // Poll the audio clock every frame: `timeupdate` fires only ~4 times a second, too coarse for words.
   const [current, setCurrent] = useState(-1)
@@ -52,9 +65,10 @@ export function Reader({ lesson, title, audioSrc }: Props) {
       const audio = audioRef.current
       if (audio) {
         const ms = audio.currentTime * 1000
-        const looped = loopRef.current === null ? null : spans[loopRef.current]
-        if (looped && (audio.ended || (!audio.paused && ms >= looped.end))) {
-          audio.currentTime = Math.max(0, looped.start - PREROLL_MS) / 1000
+        const l = loopRef.current
+        if (l && (audio.ended || (!audio.paused && ms >= spans[l.last].end))) {
+          audio.currentTime =
+            Math.max(0, spans[l.first].start - PREROLL_MS) / 1000
           if (audio.ended) {
             void audio.play()
           }
@@ -94,36 +108,92 @@ export function Reader({ lesson, title, audioSrc }: Props) {
     }
   }, [active])
 
+  /** The sentence playing now. A seek lands PREROLL_MS early; count that as already inside it. */
+  const sentenceNow = useCallback(() => {
+    const now = (audioRef.current?.currentTime ?? 0) * 1000
+    return Math.max(0, indexAt(sentenceStarts, now + PREROLL_MS + 1))
+  }, [sentenceStarts])
+
+  /** Play from `ms`: a word or sentence start, so a little before it unless `exact`. */
   const seek = useCallback(
-    (ms: number, play: boolean) => {
+    (ms: number, play: boolean, exact = false) => {
       const audio = audioRef.current
       if (!audio) {
         return
       }
-      audio.currentTime = Math.max(0, ms - PREROLL_MS) / 1000
+      audio.currentTime = (exact ? ms : Math.max(0, ms - PREROLL_MS)) / 1000
       manualScrollAt.current = 0
-      // While looping, moving to another sentence loops that one instead.
-      if (loopRef.current !== null) {
-        loopRef.current = Math.max(0, indexAt(sentenceStarts, ms))
+      const l = loopRef.current
+      if (l) {
+        const i = Math.max(0, indexAt(sentenceStarts, ms))
+        if (l.kind === 'sentence' && i !== l.first) {
+          setLoop({ kind: 'sentence', first: i, last: i })
+        } else if (l.kind === 'range' && (i < l.first || i > l.last)) {
+          setLoop(null)
+        }
       }
       if (play) {
         void audio.play()
       }
     },
-    [sentenceStarts],
+    [sentenceStarts, setLoop],
   )
 
-  const toggleLoop = useCallback(() => {
-    if (loopRef.current !== null) {
-      loopRef.current = null
-      setLoop(false)
-      return
+  const toggleSentenceLoop = useCallback(() => {
+    setPendingA(null)
+    if (loopRef.current?.kind === 'sentence') {
+      setLoop(null)
+    } else {
+      const i = sentenceNow()
+      setLoop({ kind: 'sentence', first: i, last: i })
     }
-    const now = (audioRef.current?.currentTime ?? 0) * 1000
-    // Same allowance as jumpSentence: a seek lands PREROLL_MS before its sentence.
-    loopRef.current = Math.max(0, indexAt(sentenceStarts, now + PREROLL_MS + 1))
-    setLoop(true)
-  }, [sentenceStarts])
+  }, [sentenceNow, setLoop])
+
+  /** A: mark the start. While an A-B loop runs, move its start instead. */
+  const markA = useCallback(() => {
+    const i = sentenceNow()
+    const l = loopRef.current
+    if (l?.kind === 'range') {
+      setLoop({
+        kind: 'range',
+        first: Math.min(i, l.last),
+        last: Math.max(i, l.last),
+      })
+    } else {
+      setPendingA(i)
+    }
+  }, [sentenceNow, setLoop])
+
+  /** B: mark the end and start looping. Without an A, the loop is this one sentence. */
+  const markB = useCallback(() => {
+    const i = sentenceNow()
+    const l = loopRef.current
+    const a = l?.kind === 'range' ? l.first : (pendingA ?? i)
+    setLoop({ kind: 'range', first: Math.min(a, i), last: Math.max(a, i) })
+    setPendingA(null)
+  }, [sentenceNow, pendingA, setLoop])
+
+  const exitRange = useCallback(() => {
+    setPendingA(null)
+    if (loopRef.current?.kind === 'range') {
+      setLoop(null)
+    }
+  }, [setLoop])
+
+  /** Loop the sentences a selection in the text covers, starting from the first. */
+  const loopSentences = useCallback(
+    (firstId: number, lastId: number) => {
+      const first = spans.findIndex((s) => s.id >= firstId)
+      const last = spans.findLastIndex((s) => s.id <= lastId)
+      if (first < 0 || last < first) {
+        return
+      }
+      setPendingA(null)
+      setLoop({ kind: 'range', first, last })
+      seek(spans[first].start, true)
+    },
+    [spans, seek, setLoop],
+  )
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current
@@ -139,24 +209,41 @@ export function Reader({ lesson, title, audioSrc }: Props) {
   const jumpSentence = useCallback(
     (direction: -1 | 1) => {
       const audio = audioRef.current
-      if (!audio || sentenceStarts.length === 0) {
+      if (!audio || spans.length === 0) {
         return
       }
       const now = audio.currentTime * 1000
-      // A jump lands PREROLL_MS early; count that as already inside the target sentence.
-      const i = indexAt(sentenceStarts, now + PREROLL_MS + 1)
+      const i = sentenceNow()
       const restart =
-        direction < 0 && i >= 0 && now - sentenceStarts[i] > RESTART_SENTENCE_MS
-      const target = Math.min(
+        direction < 0 && now - sentenceStarts[i] > RESTART_SENTENCE_MS
+      let target = Math.min(
         Math.max(restart ? i : i + direction, 0),
-        sentenceStarts.length - 1,
+        spans.length - 1,
       )
+      // Inside an A-B loop, prev / next wrap around within it.
+      const l = loopRef.current
+      if (l?.kind === 'range') {
+        if (target > l.last) {
+          target = l.first
+        } else if (target < l.first) {
+          target = l.last
+        }
+      }
       seek(sentenceStarts[target], !audio.paused)
     },
-    [sentenceStarts, seek],
+    [spans, sentenceStarts, sentenceNow, seek],
   )
 
   useEffect(() => {
+    const actions: Record<string, () => void> = {
+      ' ': togglePlay,
+      ArrowLeft: () => jumpSentence(-1),
+      ArrowRight: () => jumpSentence(1),
+      r: toggleSentenceLoop,
+      a: markA,
+      b: markB,
+      Escape: exitRange,
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) {
         return
@@ -170,28 +257,37 @@ export function Reader({ lesson, title, audioSrc }: Props) {
       ) {
         return
       }
-      if (e.code === 'Space') {
+      const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+      if (action) {
         e.preventDefault()
-        togglePlay()
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault()
-        jumpSentence(-1)
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault()
-        jumpSentence(1)
-      } else if (e.key === 'r' || e.key === 'R') {
-        e.preventDefault()
-        toggleLoop()
+        action()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, jumpSentence, toggleLoop])
+  }, [togglePlay, jumpSentence, toggleSentenceLoop, markA, markB, exitRange])
 
   const onWordClick = useCallback((ms: number) => seek(ms, true), [seek])
   const onManualScroll = () => {
     manualScrollAt.current = Date.now()
   }
+
+  // What the text shows of the loop.
+  const loopView = useMemo<LoopView | null>(() => {
+    if (loop) {
+      const range = loop.kind === 'range'
+      return {
+        ids: new Set(spans.slice(loop.first, loop.last + 1).map((s) => s.id)),
+        a: range ? spans[loop.first].id : null,
+        b: range ? spans[loop.last].id : null,
+        pending: false,
+      }
+    }
+    if (pendingA !== null) {
+      return { ids: new Set(), a: spans[pendingA].id, b: null, pending: true }
+    }
+    return null
+  }, [loop, pendingA, spans])
 
   return (
     <>
@@ -204,25 +300,35 @@ export function Reader({ lesson, title, audioSrc }: Props) {
       >
         <article className="mx-auto max-w-[720px] px-6 pt-6 pb-10 md:px-10 md:pt-16">
           {/* On a phone the title is in the top bar. */}
-          <h1 className="mb-8 text-[34px] leading-tight font-bold tracking-[-0.01em] max-md:hidden">
+          <h1 className="mb-8 text-3xl font-extrabold max-md:hidden">
             {title}
           </h1>
           <Transcript
             lesson={lesson}
             currentSentence={active?.sentence ?? -1}
             currentWord={active?.word ?? -1}
+            loop={loopView}
             onWordClick={onWordClick}
+            onLoopSelection={loopSentences}
           />
         </article>
       </div>
       <PlayerBar
         audioRef={audioRef}
         initialDuration={lesson.duration / 1000}
-        loop={loop}
+        loop={loop?.kind ?? null}
+        range={
+          loop?.kind === 'range'
+            ? { start: spans[loop.first].start, end: spans[loop.last].end }
+            : null
+        }
+        pendingA={pendingA === null ? null : spans[pendingA].start}
+        onSeek={(ms) => seek(ms, false, true)}
         onTogglePlay={togglePlay}
         onPrevSentence={() => jumpSentence(-1)}
         onNextSentence={() => jumpSentence(1)}
-        onToggleLoop={toggleLoop}
+        onToggleLoop={toggleSentenceLoop}
+        onExitRange={exitRange}
       />
       <audio ref={audioRef} src={audioSrc} preload="metadata" />
     </>
