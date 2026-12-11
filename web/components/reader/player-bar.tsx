@@ -85,7 +85,7 @@ export function PlayerBar({
 
   return (
     // The progress bar lies along the top edge in place of a border; below it, one row:
-    // time | prev, play, next | A-B, loop. Phones sit it on the base color.
+    // A-B, loop | prev, play, next | time. Phones sit it on the base color.
     <div className="relative shrink-0 bg-base px-4 py-2 md:bg-transparent md:px-10 md:py-3">
       <input
         type="range"
@@ -119,42 +119,10 @@ export function PlayerBar({
       )}
 
       <div className="mx-auto grid max-w-[640px] grid-cols-[1fr_auto_1fr] items-center">
-        <span className="font-mono text-[11px] text-subtle md:text-xs">
-          <span className="text-text">{formatTime(position)}</span> /{' '}
-          {formatTime(duration)}
-        </span>
-
-        <div className="flex items-center gap-1 md:gap-3.5">
-          <IconButton
-            label="上一句"
-            shortcut="←"
-            icon={SkipPreviousFilled}
-            onClick={onPrevSentence}
-          />
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            className="grid size-11 place-items-center rounded-full bg-accent text-surface shadow-card transition-opacity hover:opacity-90 md:size-10 dark:text-base"
-            aria-label={playing ? '暂停' : '播放'}
-            title={`${playing ? '暂停' : '播放'} (空格)`}
-          >
-            {playing ? (
-              <PauseFilled size={20} aria-hidden />
-            ) : (
-              <PlayFilled size={20} aria-hidden />
-            )}
-          </button>
-          <IconButton
-            label="下一句"
-            shortcut="→"
-            icon={SkipForwardFilled}
-            onClick={onNextSentence}
-          />
-        </div>
-
         {/* Ghost buttons like prev / next; accent while that loop is on. A-B is set from
             the text (select a passage) or with the A / B keys, so its button only ends it. */}
-        <div className="flex items-center justify-end gap-0.5">
+        {/* -ml-2: line the glyphs, not the button boxes, up with the text column. */}
+        <div className="-ml-2 flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => {
@@ -195,6 +163,39 @@ export function PlayerBar({
             <RepeatOneRegular size={18} aria-hidden />
           </button>
         </div>
+
+        <div className="flex items-center gap-1 md:gap-3.5">
+          <IconButton
+            label="上一句"
+            shortcut="←"
+            icon={SkipPreviousFilled}
+            onClick={onPrevSentence}
+          />
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className="grid size-11 place-items-center rounded-full bg-accent text-surface shadow-card transition-opacity hover:opacity-90 md:size-10 dark:text-base"
+            aria-label={playing ? '暂停' : '播放'}
+            title={`${playing ? '暂停' : '播放'} (空格)`}
+          >
+            {playing ? (
+              <PauseFilled size={20} aria-hidden />
+            ) : (
+              <PlayFilled size={20} aria-hidden />
+            )}
+          </button>
+          <IconButton
+            label="下一句"
+            shortcut="→"
+            icon={SkipForwardFilled}
+            onClick={onNextSentence}
+          />
+        </div>
+
+        <span className="text-right font-mono text-[11px] text-subtle md:text-xs">
+          <span className="text-text">{formatTime(position)}</span> /{' '}
+          {formatTime(duration)}
+        </span>
       </div>
     </div>
   )

@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: { default: '跟读', template: '%s · 跟读' },
+  title: { default: 'Astra', template: '%s · Astra' },
   description: '逐词高亮的英语听力跟读',
 }
 
