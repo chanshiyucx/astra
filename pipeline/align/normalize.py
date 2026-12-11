@@ -2,11 +2,11 @@
 
 A *display token* is a word as written (what the page highlights). Each one carries the list of
 *spoken words* it is read as, lower-case and punctuation-free, which is what the aligners see.
+Writes normalized.json; the verify stage checks it against the recording and writes tokens.json.
 """
 
 from __future__ import annotations
 
-import json
 import re
 
 from .common import Paths, write_json
@@ -124,19 +124,6 @@ def spell(core: str) -> list[str]:
     return out
 
 
-def load_overrides(paths: Paths) -> dict:
-    """sources/<id>/overrides.json:
-    {
-      "words":  {"<written core>": "<spoken words>", "(<core>)": "<spoken for a spelled token>"},
-      "tokens": [{"sentence": 53, "text": "child", "nth": 1, "spoken": "child spoiled"}],
-      "pronunciations": {"tse": ["T S EY1", "S EY1"]}
-    }
-    """
-    if not paths.overrides.exists():
-        return {}
-    return json.loads(paths.overrides.read_text(encoding="utf-8"))
-
-
 def _ends_sentence(chunk: str, next_chunk: str | None) -> bool:
     stripped = chunk.rstrip("”\"’')]")
     if not stripped or stripped[-1] not in ".!?":
@@ -153,12 +140,6 @@ def _ends_sentence(chunk: str, next_chunk: str | None) -> bool:
 
 def run(paths: Paths) -> dict:
     raw = paths.transcript.read_text(encoding="utf-8")
-    overrides = load_overrides(paths)
-    word_over: dict[str, str] = overrides.get("words", {})
-    token_over = {(o["sentence"], o["text"], o.get("nth", 1)): o["spoken"]
-                  for o in overrides.get("tokens", [])}
-    used_token_over: set = set()
-
     paragraphs, sentences, tokens, spoken = [], [], [], []
 
     for para_match in re.finditer(r"[^\n]+(?:\n(?!\s*\n)[^\n]+)*", raw):
@@ -199,7 +180,6 @@ def run(paths: Paths) -> dict:
             para["sentenceIds"].append(sid)
 
             prev_core = None
-            seen: dict[str, int] = {}
             for off, ch in group:
                 if para["marker"]:
                     a, b, kind, words = 0, len(ch), "marker", []
@@ -211,17 +191,8 @@ def run(paths: Paths) -> dict:
                     is_paren = ch.lstrip("“\"‘").startswith("(")
                     if is_paren and prev_core and core.lower() == prev_core.lower():
                         kind, words = "spell", spell(core)
-                        key = f"({core})"
                     else:
                         kind, words = "word", spoken_words(core)
-                        key = core
-                    if key in word_over:
-                        words = word_over[key].split()
-                    seen[core] = seen.get(core, 0) + 1
-                    pos = (sid, core, seen[core])
-                    if pos in token_over:
-                        words = token_over[pos].split()
-                        used_token_over.add(pos)
                     prev_core = core
                 tid = len(tokens)
                 rel = off - s_start
@@ -237,11 +208,8 @@ def run(paths: Paths) -> dict:
                 sent["tokenIds"].append(tid)
                 spoken += [{"w": w, "tokenId": tid} for w in words]
 
-    for pos in set(token_over) - used_token_over:
-        print(f"[normalize] WARNING: token override not matched: sentence={pos[0]} text={pos[1]!r} nth={pos[2]}")
-
     data = {"paragraphs": paragraphs, "sentences": sentences, "tokens": tokens, "spoken": spoken}
-    write_json(paths.file("tokens.json"), data)
+    write_json(paths.file("normalized.json"), data)
     n_spell = sum(t["kind"] == "spell" for t in tokens)
     print(f"[normalize] {len(paragraphs)} paragraphs, {len(sentences)} sentences, "
           f"{len(tokens)} tokens ({n_spell} spelled), {len(spoken)} spoken words")

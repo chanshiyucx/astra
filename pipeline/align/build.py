@@ -1,48 +1,42 @@
-"""Stage 5: merge fine/coarse timings back onto display tokens, emit alignment.json and qa.md."""
+"""Stage 7: put the word timings back on the displayed words; write alignment.json and report.md.
+
+Timing per spoken word: MFA, else CTC (segment MFA could not align), else interpolated between
+neighbours. report.md lists what verify changed and everything that may need a look; build returns
+the number of problems (0 means the lesson is ready to publish).
+"""
 
 from __future__ import annotations
-
-import shutil
 
 from .common import Paths, fmt_time, read_json, write_json
 
 MIN_WORD_SEC = 0.04
 MAX_WORD_SEC = 1.5
-MAX_DRIFT_SEC = 0.25
+# Version of the alignment.json / catalog.json format shared with the web app; bump on breaking changes.
+SCHEMA = 1
 
 
-def ms(t: float | None) -> int | None:
-    return None if t is None else int(round(t * 1000))
+def ms(t: float) -> int:
+    return int(round(t * 1000))
 
 
-def run(paths: Paths) -> None:
+def run(paths: Paths) -> int:
     tokens = read_json(paths.file("tokens.json"))
-    seg = read_json(paths.file("segments.json"))
-    fine_path = paths.file("fine.json")
-    fine = read_json(fine_path)["words"] if fine_path.exists() else [None] * len(tokens["spoken"])
-    coarse, anchored = seg["coarse"], seg["anchored"]
+    duration = read_json(paths.file("segments.json"))["duration"]
+    coarse = read_json(paths.file("ctc.json"))["words"]
+    mfa = read_json(paths.file("fine.json"))
+    fine = mfa["words"]
 
     n = len(tokens["spoken"])
-    # CTC is a character model: letter-by-letter spelling and expanded numbers/abbreviations
-    # disagree with MFA by design, so drift is only checked on plain single words.
-    plain = [tokens["tokens"][s["tokenId"]]["kind"] == "word"
-             and len(tokens["tokens"][s["tokenId"]]["spoken"]) == 1 for s in tokens["spoken"]]
     times: list[list[float] | None] = [None] * n
-    flags: list[set[str]] = [set() for _ in range(n)]
+    source = ["mfa"] * n
     for i in range(n):
         if fine[i] is not None:
             times[i] = [fine[i]["start"], fine[i]["end"]]
-            if plain[i] and coarse[i] and abs(fine[i]["start"] - coarse[i]["start"]) > MAX_DRIFT_SEC:
-                flags[i].add("drift")
         elif coarse[i] is not None:
-            times[i] = [coarse[i]["start"], coarse[i]["end"]]
-            flags[i].add("fallback")
-        if not anchored[i]:
-            flags[i].add("diff")
+            times[i], source[i] = [coarse[i]["start"], coarse[i]["end"]], "ctc"
 
-    # Interpolate anything still missing between its known neighbours.
     i = 0
-    while i < n:
+    while i < n:  # interpolate anything still missing between its known neighbours
         if times[i] is not None:
             i += 1
             continue
@@ -50,90 +44,88 @@ def run(paths: Paths) -> None:
         while j < n and times[j] is None:
             j += 1
         lo = times[i - 1][1] if i > 0 else 0.0
-        hi = times[j][0] if j < n else seg["duration"]
+        hi = times[j][0] if j < n else duration
         step = max(hi - lo, 0.0) / (j - i)
         for k in range(i, j):
-            times[k] = [lo + (k - i) * step, lo + (k - i + 1) * step]
-            flags[k].add("interpolated")
+            times[k], source[k] = [lo + (k - i) * step, lo + (k - i + 1) * step], "interpolated"
         i = j
 
     by_token: dict[int, list[int]] = {}
     for idx, s in enumerate(tokens["spoken"]):
         by_token.setdefault(s["tokenId"], []).append(idx)
 
-    sentences_out = []
-    qa_rows = []
+    sentences, odd_words = [], []
     for s in tokens["sentences"]:
-        words_out = []
+        words = []
         for tid in s["tokenIds"]:
             t = tokens["tokens"][tid]
+            w = {"text": t["text"], "charStart": t["charStart"], "charEnd": t["charEnd"],
+                 "start": None, "end": None}
             idxs = by_token.get(tid, [])
-            w = {"text": t["text"], "charStart": t["charStart"], "charEnd": t["charEnd"]}
             if idxs:
-                start = min(times[k][0] for k in idxs)
-                end = max(times[k][1] for k in idxs)
-                f = set().union(*(flags[k] for k in idxs))
-                dur = end - start
-                if dur < MIN_WORD_SEC:
-                    f.add("short")
-                if dur > MAX_WORD_SEC and t["kind"] != "spell" and len(idxs) == 1:
-                    f.add("long")
+                start, end = min(times[k][0] for k in idxs), max(times[k][1] for k in idxs)
                 w["start"], w["end"] = ms(start), ms(end)
-                if t["kind"] == "spell":
-                    w["spell"] = True
-                if f:
-                    w["flags"] = sorted(f)
-                    qa_rows.append((start, s["id"], t["text"], " ".join(t["spoken"]), dur, sorted(f)))
-            else:
-                w["start"] = w["end"] = None
-            words_out.append(w)
-        timed = [w for w in words_out if w["start"] is not None]
-        sentences_out.append({
+                note = sorted({source[k] for k in idxs} - {"mfa"})
+                if end - start < MIN_WORD_SEC:
+                    note.append("short")
+                if end - start > MAX_WORD_SEC and t["kind"] != "spell" and len(idxs) == 1:
+                    note.append("long")
+                if note:
+                    odd_words.append((start, s["id"], t["text"], end - start, note))
+            if t["kind"] == "spell":
+                w["spell"] = True
+            words.append(w)
+        timed = [w for w in words if w["start"] is not None]
+        sentences.append({
             "id": s["id"],
             "paragraphId": s["paragraphId"],
             "start": timed[0]["start"] if timed else None,
             "end": timed[-1]["end"] if timed else None,
             "text": s["text"],
-            "words": words_out,
+            "words": words,
         })
 
-    audio_out = paths.file("audio.mp3")
-    if not audio_out.exists() or audio_out.stat().st_size != paths.audio.stat().st_size:
-        shutil.copy2(paths.audio, audio_out)
-
-    alignment = {
-        "id": paths.source_id,
-        "audio": "audio.mp3",
-        "duration": ms(seg["duration"]),
+    write_json(paths.alignment, {
+        "schema": SCHEMA,
+        "id": paths.lesson_id,
+        "audio": paths.audio.name,
+        "duration": ms(duration),
         "paragraphs": [{"id": p["id"], "marker": p["marker"], "sentenceIds": p["sentenceIds"]}
                        for p in tokens["paragraphs"]],
-        "sentences": sentences_out,
-    }
-    write_json(paths.file("alignment.json"), alignment, compact=True)
-    _write_qa(paths, qa_rows, n, flags, read_json(fine_path)["failedSegments"] if fine_path.exists() else [])
+        "sentences": sentences,
+    }, compact=True)
+
+    diffs = read_json(paths.file("verify.json"))["differences"]
+    unresolved = [d for d in diffs if d["verdict"] == "unresolved"]
+    misaligned = [w for w in odd_words if {"ctc", "interpolated"} & set(w[4])]
+    problems = len(mfa["failedSegments"]) + len(unresolved) + len(misaligned)
+    _write_report(paths, n, diffs, mfa["failedSegments"], odd_words, problems)
+    print(f"[build] alignment.json written; "
+          + (f"{problems} problems, see {paths.file('report.md')}" if problems else "no problems"))
+    return problems
 
 
-def _write_qa(paths: Paths, rows, n, flags, failed) -> None:
-    counts: dict[str, int] = {}  # per display token
-    for *_, f in rows:
-        for x in f:
-            counts[x] = counts.get(x, 0) + 1
-    legend = {
-        "diff": "原文与识别不一致的区域（看 diff.md）",
-        "drift": f"MFA 与 CTC 起点相差 > {MAX_DRIFT_SEC * 1000:.0f}ms（抽查多为 CTC 偏晚，仅供参考）",
-        "fallback": "MFA 未对齐，回退 CTC 时间",
-        "interpolated": "两者都没有，按邻居插值",
-        "short": f"时长 < {MIN_WORD_SEC * 1000:.0f}ms",
-        "long": f"单词时长 > {MAX_WORD_SEC:.1f}s",
+def _write_report(paths: Paths, n: int, diffs: list[dict], failed: list[int], odd_words, problems: int) -> None:
+    verdicts = {
+        "spoken": "录音与原文不同，按录音对齐",
+        "misheard": "整段识别听错，截段重听与原文一致，保持原文",
+        "outside": "原文之外的语音（开头/结尾），不参与对齐",
+        "unresolved": "无法判断，保持原文（需要关注）",
     }
-    lines = ["# 对齐质检", "",
+    lines = [f"# {paths.lesson_id} 对齐报告", "",
+             f"**{'需要关注：' + str(problems) + ' 个问题' if problems else '没有问题'}**。"
              f"朗读词 {n} 个；MFA 失败句段：{failed or '无'}。", "",
-             "| 标记 | 含义 | 显示词数 |", "| --- | --- | --- |"]
-    lines += [f"| {k} | {legend[k]} | {counts.get(k, 0)} |" for k in legend]
-    lines += ["", "## 需要关注的词", "", "| 时间 | 句子 | 词 | 朗读 | 时长 | 标记 |",
-              "| --- | --- | --- | --- | --- | --- |"]
-    lines += [f"| {fmt_time(t)} | {sid} | {text} | {sp} | {d * 1000:.0f}ms | {', '.join(f)} |"
-              for t, sid, text, sp, d, f in rows]
-    paths.file("qa.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"[build] alignment.json written; flagged tokens: {len(rows)}; " +
-          ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+             "## 原文与录音的差异", "",
+             "| 时间 | 句 | 原文 | 整段识别 | 截段重听 | 结论 |", "| --- | --- | --- | --- | --- | --- |"]
+    for d in diffs:
+        heard = d.get("heard")
+        heard = "—" if "heard" not in d else ("（未定位）" if heard is None else " ".join(heard) or "∅")
+        lines.append(f"| {fmt_time(d['time'])} | {d['sentence']} | {' '.join(d['transcript']) or '∅'} | "
+                     f"{' '.join(d['whisper']) or '∅'} | {heard} | {verdicts[d['verdict']]} |")
+    legend = {"ctc": "MFA 未对齐，用 CTC 时间（需要关注）", "interpolated": "没有时间，按前后插值（需要关注）",
+              "short": f"时长 < {MIN_WORD_SEC * 1000:.0f}ms", "long": f"单词时长 > {MAX_WORD_SEC:.1f}s"}
+    lines += ["", "## 时间可疑的词", "", *(f"- {k}：{v}" for k, v in legend.items()), "",
+              "| 时间 | 句 | 词 | 时长 | 标记 |", "| --- | --- | --- | --- | --- |"]
+    lines += [f"| {fmt_time(t)} | {sid} | {text} | {d * 1000:.0f}ms | {', '.join(note)} |"
+              for t, sid, text, d, note in odd_words]
+    paths.file("report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

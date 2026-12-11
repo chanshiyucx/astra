@@ -1,4 +1,4 @@
-"""Stage 3a: CTC forced alignment of the whole transcript (torchaudio MMS_FA) for coarse word timings.
+"""Stage 4: CTC forced alignment of the whole transcript (torchaudio MMS_FA) for coarse word timings.
 
 Unlike Whisper's timestamps (often 0.2–1 s early), CTC alignment is driven by the transcript itself,
 lands within tens of ms of the real onset, and maps music/silence to blank. It decides where the
@@ -56,7 +56,7 @@ def run(paths: Paths) -> None:
 def _emission(paths: Paths) -> np.ndarray:
     """Frame-level log-probabilities (T, vocab), cached as emission.npy."""
     cache = paths.file("emission.npy")
-    if cache.exists():
+    if paths.is_fresh(cache):
         return np.load(cache)
     import torch
     from torchaudio.pipelines import MMS_FA

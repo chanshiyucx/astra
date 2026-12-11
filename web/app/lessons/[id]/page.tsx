@@ -3,18 +3,17 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { Reader } from "@/components/reader/reader";
-import { audioUrl, getCatalog, getLesson } from "@/lib/content";
+import { audioUrl, findLesson, getCatalog, getLesson } from "@/lib/content";
 
 export async function generateStaticParams() {
   const { lessons } = await getCatalog();
-  // Cache Components needs at least one entry; an unknown id renders notFound().
+  // Cache Components needs at least one entry; an unknown slug renders notFound().
   return lessons.length > 0 ? lessons.map((lesson) => ({ id: lesson.id })) : [{ id: "__none__" }];
 }
 
 export async function generateMetadata({ params }: PageProps<"/lessons/[id]">): Promise<Metadata> {
-  const { id } = await params;
-  const entry = (await getCatalog()).lessons.find((lesson) => lesson.id === id);
-  return { title: entry?.title ?? id };
+  const entry = await findLesson((await params).id);
+  return { title: entry?.title ?? "未找到课程" };
 }
 
 export default function LessonPage({ params }: PageProps<"/lessons/[id]">) {
@@ -26,13 +25,12 @@ export default function LessonPage({ params }: PageProps<"/lessons/[id]">) {
 }
 
 async function LessonReader({ params }: Pick<PageProps<"/lessons/[id]">, "params">) {
-  const { id } = await params;
-  const [lesson, catalog] = await Promise.all([getLesson(id), getCatalog()]);
-  if (!lesson) {
+  const entry = await findLesson((await params).id);
+  const lesson = entry && (await getLesson(entry.dir));
+  if (!entry || !lesson) {
     notFound();
   }
-  const title = catalog.lessons.find((entry) => entry.id === id)?.title ?? `Lesson ${id}`;
-  return <Reader key={lesson.id} lesson={lesson} title={title} audioSrc={audioUrl(lesson)} />;
+  return <Reader key={entry.id} lesson={lesson} title={entry.title} audioSrc={audioUrl(entry, lesson)} />;
 }
 
 function ReaderSkeleton() {

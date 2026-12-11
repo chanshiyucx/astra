@@ -1,5 +1,6 @@
 import { LessonLink } from "@/components/lesson-link";
 import { getCatalog } from "@/lib/content";
+import { lessonNumber } from "@/lib/lesson-id";
 import { formatTime } from "@/lib/timeline";
 
 export async function LessonList() {
@@ -12,7 +13,7 @@ export async function LessonList() {
       {lessons.map((lesson) => (
         <li key={lesson.id}>
           <LessonLink href={`/lessons/${lesson.id}`}>
-            <span className="w-8 shrink-0 font-mono text-xs text-muted">{lesson.id}</span>
+            <span className="w-9 shrink-0 font-mono text-xs text-muted">{lessonNumber(lesson.dir)}</span>
             <span className="min-w-0 flex-1 truncate">{lesson.title}</span>
             <span className="shrink-0 font-mono text-xs text-muted">{formatTime(lesson.duration / 1000)}</span>
           </LessonLink>

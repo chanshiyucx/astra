@@ -1,4 +1,4 @@
-"""Stage 2: coarse word timings from Whisper (MLX), used only for anchoring and diffing."""
+"""Stage 2: Whisper (MLX) transcript of the whole file, which verify compares with the transcript."""
 
 from __future__ import annotations
 
@@ -13,14 +13,13 @@ def run(paths: Paths, *, model: str = MODEL) -> None:
 
     # Only proper nouns go in the prompt: transcript text in the prompt makes Whisper skip
     # that speech as "already said".
-    prompt = PROMPT
     result = mlx_whisper.transcribe(
         str(paths.audio),
         path_or_hf_repo=model,
         language="en",
         word_timestamps=True,
         condition_on_previous_text=False,
-        initial_prompt=prompt,
+        initial_prompt=PROMPT,
         verbose=False,
     )
     words = []

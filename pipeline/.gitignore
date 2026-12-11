@@ -1,7 +1,7 @@
 .env/
 .mfa/
-output/
-sources/
-dist/
+# Lesson files live in R2 (sync library/ there); work/ is a local cache rebuilt by the pipeline.
+library/
+work/
 __pycache__/
 .DS_Store

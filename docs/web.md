@@ -3,24 +3,26 @@
 ## 1. 架构
 
 ```
-pipeline ──publish──▶ pipeline/dist/ ──同步──▶ R2（自定义域名）
+pipeline ──▶ pipeline/library/ ──同步──▶ R2（自定义域名）
                                                   ▲
                          Vercel 上的 Next.js ──读取─┘   浏览器 <audio> 直接从 R2 播放
 ```
 
-- **代码和内容分开发布**。新增一课只需 publish 并同步到 R2，不用改代码。
+- **代码和内容分开发布**。新增一课只需跑完流程，再运行 `./sync_r2.sh` 同步到 R2，不用改代码。
 - 页面在服务端读取 `catalog.json` 和 `alignment.json`，用 `"use cache"` 缓存：课程列表 `hours`，单课 `days`。浏览器只直接请求音频，`<audio>` 播放跨域文件不需要 CORS，所以 R2 不用配置 CORS 规则。
-- 构建时 `generateStaticParams` 会把已有课程预渲染成静态页。之后新增的课程第一次访问时按需渲染并缓存，同时列表在 1 小时内更新。想立即生效就在 Vercel 重新部署。
+- 构建时 `generateStaticParams` 会把已有课程预渲染成静态页。之后新增的课程第一次访问时按需渲染并缓存，同时列表在 1 小时内更新。想立即生效就在 Vercel 重新部署。读取 R2 的 `fetch` 都加了 `cache: "no-store"`，缓存只由 `"use cache"` 管理；否则 `fetch` 的结果会另外存进 `.next/cache`，而 Vercel 会在两次构建之间保留它，重新部署后仍可能读到旧内容。
 
-## 2. 发布目录（R2 根目录）
-
-`python -m align publish` 生成：
+## 2. 网页读取的文件（R2 根目录 = `pipeline/library/`）
 
 ```
-catalog.json                    {"schema": 1, "lessons": [{"id", "title", "duration", "sentences"}]}
-lessons/<id>/alignment.json     对齐结果（格式见 alignment-pipeline.md 第 4 节），带 "schema": 1
-lessons/<id>/audio.mp3          与对齐时使用的音频为同一文件
+catalog.json                    {"schema": 1, "lessons": [{"id", "dir", "title", "duration", "sentences"}]}
+lessons/<dir>/alignment.json    对齐结果（格式见 alignment-pipeline.md 第 4 节），带 "schema": 1
+lessons/<dir>/audio.mp3         与对齐时使用的音频为同一文件
 ```
+
+同目录下的 `transcript.txt` 网页不读，放在 R2 上是作为备份。
+
+网页地址用 catalog 里的 slug，如 `/lessons/0016-attending-an-exs-wedding`。页面通过 catalog 找到对应的 `dir`，再到 R2 取文件，路径中的每一段都做 URL 编码，因为目录名可能带空格和 `’`。列表和标题栏显示目录名开头的编号和 `title`。命名规则见 alignment-pipeline.md 的“课程目录命名”。
 
 `schema` 是 pipeline 与网页之间的接口版本，格式不兼容地变化时递增。
 
@@ -33,7 +35,7 @@ web/
   app/
     layout.tsx               左侧课程列表 + 右侧内容，主题脚本
     page.tsx                 首页（未选课程）
-    lessons/[id]/page.tsx    单课：读取数据，渲染 Reader
+    lessons/[id]/page.tsx    单课：按 slug 查 catalog，读取数据，渲染 Reader
     globals.css              Rosé Pine 配色
   components/
     lesson-list.tsx          课程列表（服务端组件）
@@ -45,13 +47,14 @@ web/
       player-bar.tsx         进度条、播放、上一句/下一句、速度
   lib/
     content.ts               数据类型与读取（server-only）
+    lesson-id.ts             取目录名开头的编号
     timeline.ts              时间轴与二分查找
     theme-script.ts          首屏前设置主题，避免闪烁
+  scripts/
+    dev-local.mjs            pnpm dev:local：本地静态服务器（支持 Range）+ next dev
 ```
 
 ## 4. 高亮规则
-
-与复核页一致：
 
 - 每一帧（`requestAnimationFrame`）读 `audio.currentTime`，在按开始时间排序的词表里二分查找最后一个已开始的词。这个词一直高亮到下一个词开始，所以停顿时不会闪烁。
 - 当前词所在的句子整句加底色。没有时间的词（如 `[start of story]`）不参与。
@@ -68,18 +71,25 @@ web/
 
 ## 6. 开发与部署
 
-本地开发需要先启动资源服务器，它把 `pipeline/` 目录按 R2 的路径提供出来，并支持 Range：
+课程资源默认从 R2 读取（`https://assets.astra.shiyu.me`，写在 `lib/content.ts` 的 `DEFAULT_ASSETS_URL`），本地开发和 Vercel 都不用配置：
 
 ```bash
-python3 pipeline/review/serve.py
+cd web && pnpm install && pnpm dev
 ```
 
-```bash
-cd web && cp .env.example .env.local && pnpm install && pnpm dev
-```
+### 数据源怎么选
 
-部署到 Vercel：
+| 场景 | 命令 | 数据源 |
+|---|---|---|
+| 开发前端功能 | `pnpm dev` | R2（默认） |
+| 预览还没同步的课程（改了对齐、加了新课） | `pnpm dev:local` | 本地 `pipeline/library` |
+
+`pnpm dev:local` 运行 `scripts/dev-local.mjs`：在一个随机的本地端口上提供 `pipeline/library`（支持 HTTP Range，否则音频无法拖动），再把这个地址作为 `ASSETS_URL` 启动 `next dev`。只有一个进程，Ctrl-C 一起退出；不需要 `.env.local`，也不需要 Python。参数会传给 `next dev`，例如 `pnpm dev:local --port 3001`。本地还没运行过 `python -m align catalog` 时，列表是空的。
+
+`"use cache"` 的缓存存在开发服务器的内存里，换数据源或同步 R2 后，要重启 `pnpm dev` 才能看到新内容。
+
+### 部署到 Vercel
 
 - Root Directory 设为 `web`。
-- 环境变量 `ASSETS_URL` 设为 R2 自定义域名，例如 `https://assets.example.com`，不带结尾斜杠。
-- 构建时会读取 `catalog.json`，所以 R2 上要先有内容。
+- 不需要环境变量；如果要指向别的桶或域名，再设置 `ASSETS_URL`，不带结尾斜杠。
+- 构建时会读取 `catalog.json`，所以要先运行 `./sync_r2.sh` 同步。同步后线上列表最多 1 小时内更新，重新部署可以立即生效。

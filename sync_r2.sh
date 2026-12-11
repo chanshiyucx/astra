@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# pipeline/library/ 与网页读取的 Cloudflare R2 桶之间同步。
+#
+#   ./sync_r2.sh [--dry-run]        推送：library/ → R2，完整镜像（本地删掉的文件远端也删）
+#   ./sync_r2.sh pull [--dry-run]   拉取：R2 → library/，用于新机器恢复；不删除本地文件
+#
+# 推送前先运行 `python -m align catalog` 重新生成 catalog.json，slug 冲突时中止。
+# 推送后，被替换或删除的文件会从 Cloudflare CDN 缓存中清除（音频会被边缘缓存），
+# 需要设置 CLOUDFLARE_ZONE_ID 和 CLOUDFLARE_API_TOKEN（权限：Zone → Cache Purge）。
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOCAL="$ROOT/pipeline/library"
+REMOTE="cf-r2:astra"
+PUBLIC_URL="https://assets.astra.shiyu.me"
+PYTHON="$ROOT/pipeline/.env/bin/python"
+
+MODE=push
+DRY_RUN=false
+for arg in "$@"; do
+  case "$arg" in
+    push|pull) MODE="$arg" ;;
+    --dry-run) DRY_RUN=true ;;
+    *) echo "用法: $0 [push|pull] [--dry-run]" >&2; exit 2 ;;
+  esac
+done
+
+command -v rclone >/dev/null || { echo "❌ 未安装 rclone" >&2; exit 1; }
+
+# --checksum compares size + MD5 from the bucket listing, so no per-object HEAD requests for modtimes.
+# --s3-no-check-bucket: the bucket exists, and a bucket-scoped token may not call CreateBucket.
+RCLONE_FLAGS=(--checksum --fast-list --s3-no-check-bucket --exclude ".DS_Store" --transfers 8)
+# Flags for the transfer itself; built by appending so no empty array is expanded (macOS bash 3.2 + set -u).
+TRANSFER_FLAGS=("${RCLONE_FLAGS[@]}" --progress)
+if $DRY_RUN; then
+  TRANSFER_FLAGS+=(--dry-run)
+fi
+
+if [ "$MODE" = pull ]; then
+  mkdir -p "$LOCAL"
+  rclone copy "$REMOTE" "$LOCAL" "${TRANSFER_FLAGS[@]}"
+  exit 0
+fi
+
+# Push. Refresh the catalog first; it fails on slug clashes and warns about stale lessons.
+[ -x "$PYTHON" ] || { echo "❌ 找不到 pipeline 环境: $PYTHON" >&2; exit 1; }
+(cd "$ROOT/pipeline" && "$PYTHON" -m align catalog)
+
+# Guard against mirroring an empty or half-restored library over the bucket.
+lessons=$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["lessons"]))' "$LOCAL/catalog.json")
+if [ "$lessons" -eq 0 ]; then
+  echo "❌ catalog.json 里没有课程，拒绝把空的 library 镜像到 $REMOTE（恢复请用 pull）" >&2
+  exit 1
+fi
+
+# Files that will be replaced (* differ) or deleted (- only in the bucket): purge them from the CDN afterwards.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+rclone check "$LOCAL" "$REMOTE" "${RCLONE_FLAGS[@]}" --combined "$work/combined.txt" \
+  --log-level ERROR >/dev/null 2>"$work/check.log" || true
+[ -f "$work/combined.txt" ] || { cat "$work/check.log" >&2; echo "❌ rclone check 失败" >&2; exit 1; }
+grep -E '^[*-] ' "$work/combined.txt" | cut -c3- > "$work/stale.txt" || true
+
+rclone sync "$LOCAL" "$REMOTE" "${TRANSFER_FLAGS[@]}"
+
+[ -s "$work/stale.txt" ] || exit 0
+# Object keys contain spaces and symbols such as "’": percent-encode each path segment.
+python3 -c '
+import sys, urllib.parse
+base = sys.argv[1]
+for line in open(sys.argv[2], encoding="utf-8"):
+    print(f"{base}/{urllib.parse.quote(line.rstrip(chr(10)))}")
+' "$PUBLIC_URL" "$work/stale.txt" > "$work/purge.txt"
+
+if $DRY_RUN; then
+  echo "将清除以下 URL 的 CDN 缓存："
+  cat "$work/purge.txt"
+elif [ -n "${CLOUDFLARE_ZONE_ID:-}" ] && [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
+  echo "🧹 清除 $(wc -l < "$work/purge.txt" | tr -d ' ') 个 URL 的 CDN 缓存"
+  # At most 30 URLs per purge request.
+  python3 -c '
+import json, sys
+urls = [line.strip() for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
+for i in range(0, len(urls), 30):
+    print(json.dumps({"files": urls[i:i + 30]}))
+' "$work/purge.txt" | while IFS= read -r body; do
+    curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/purge_cache" \
+      -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+      --data "$body" >/dev/null
+  done
+else
+  echo "⚠️  以下被替换或删除的文件可能仍在 CDN 缓存中，请在 Cloudflare 后台按 URL 清除："
+  cat "$work/purge.txt"
+fi

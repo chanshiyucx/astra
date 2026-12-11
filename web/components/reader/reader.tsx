@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PlayerBar } from "@/components/reader/player-bar";
 import { Transcript } from "@/components/reader/transcript";
 import type { Lesson } from "@/lib/content";
+import { lessonNumber } from "@/lib/lesson-id";
 import { buildTimeline, indexAt } from "@/lib/timeline";
 
 /** Start playback a little before a word or sentence so its onset is not clipped. */
@@ -137,7 +138,7 @@ export function Reader({ lesson, title, audioSrc }: Props) {
   return (
     <>
       <header className="flex items-baseline gap-3 border-b border-highlight-med px-6 py-3">
-        <span className="font-mono text-xs text-muted">{lesson.id}</span>
+        <span className="font-mono text-xs text-muted">{lessonNumber(lesson.id)}</span>
         <h1 className="truncate font-semibold">{title}</h1>
       </header>
       <div ref={scrollRef} onWheel={onManualScroll} onTouchMove={onManualScroll} className="min-h-0 flex-1 overflow-y-auto">

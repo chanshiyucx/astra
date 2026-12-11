@@ -3,11 +3,10 @@
 跟读网页：左侧课程列表，右侧播放与逐词高亮。架构、目录结构和部署见 [docs/web.md](../docs/web.md)。
 
 ```bash
-python3 ../pipeline/review/serve.py   # 本地课程资源，另开一个终端
-cp .env.example .env.local
 pnpm install
-pnpm dev                              # http://localhost:3000
+pnpm dev         # http://localhost:3000，课程资源读自 R2（https://assets.astra.shiyu.me）
+pnpm dev:local   # 同上，但读本地的 pipeline/library，用来预览还没同步的课程
 ```
 
 - `pnpm lint`：ESLint
-- `pnpm build`：生产构建，需要 `ASSETS_URL` 可访问
+- `pnpm build`：生产构建，会读取 R2 上的 `catalog.json`
