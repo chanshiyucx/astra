@@ -1,0 +1,20 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "align-review",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "/Users/xin/Developer/shiyu/one/pipeline/review/serve.py",
+        "8765"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "/Users/xin/Developer/shiyu/one/web", "dev"],
+      "port": 3000
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+"""Stage 1: split the transcript into paragraphs / sentences / display tokens and derive spoken words.
+
+A *display token* is a word as written (what the page highlights). Each one carries the list of
+*spoken words* it is read as, lower-case and punctuation-free, which is what the aligners see.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+from .common import Paths, write_json
+
+OPEN_PUNCT = "“\"‘'([{"
+CLOSE_PUNCT = "”\"’')]},.!?;:"
+MARKER_RE = re.compile(r"^\[[^\]]*\]$")
+CHUNK_RE = re.compile(r"\S+")
+
+# Core text (outer punctuation stripped), case-insensitive -> spoken form.
+ABBREVIATIONS = {
+    "ph.d": "p h d",
+    "phd": "p h d",
+    "u.s": "u s",
+    "eslpod.com": "e s l pod dot com",
+    "eslpod": "e s l pod",
+    ".com": "dot com",
+    "ph": "p h",  # Whisper sometimes emits "Ph" + "D" for Ph.D.
+    "dr": "doctor",
+    "mr": "mister",
+    "mrs": "missus",
+    "st": "saint",
+}
+# Abbreviations followed by a period that never end a sentence.
+TITLES = {"dr", "mr", "mrs", "st"}
+
+ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+        "eighteen", "nineteen"]
+TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+
+
+def number_words(n: int, *, year: bool = False) -> list[str]:
+    if year and 1100 <= n <= 2099 and not (2000 <= n <= 2009):
+        hi, lo = divmod(n, 100)
+        if lo == 0:
+            return number_words(hi) + ["hundred"]
+        return number_words(hi) + (["oh"] if lo < 10 else []) + number_words(lo)
+    if n < 20:
+        return [ONES[n]]
+    if n < 100:
+        t, o = divmod(n, 10)
+        return [TENS[t]] + ([ONES[o]] if o else [])
+    if n < 1000:
+        h, r = divmod(n, 100)
+        return [ONES[h], "hundred"] + (number_words(r) if r else [])
+    if n < 1_000_000:
+        k, r = divmod(n, 1000)
+        return number_words(k) + ["thousand"] + (number_words(r) if r else [])
+    raise ValueError(f"number too large: {n}")
+
+
+ORDINAL_IRREGULAR = {"one": "first", "two": "second", "three": "third", "five": "fifth",
+                     "eight": "eighth", "nine": "ninth", "twelve": "twelfth"}
+
+
+def ordinal_words(n: int) -> list[str]:
+    words = number_words(n)
+    last = words[-1]
+    if last in ORDINAL_IRREGULAR:
+        words[-1] = ORDINAL_IRREGULAR[last]
+    elif last.endswith("y"):
+        words[-1] = last[:-1] + "ieth"
+    else:
+        words[-1] = last + "th"
+    return words
+
+
+def core_span(chunk: str) -> tuple[int, int]:
+    """Span of the word inside a whitespace chunk, without surrounding quotes/brackets/punctuation."""
+    a, b = 0, len(chunk)
+    while a < b and chunk[a] in OPEN_PUNCT:
+        a += 1
+    while b > a and chunk[b - 1] in CLOSE_PUNCT:
+        b -= 1
+    return a, b
+
+
+def spoken_words(core: str) -> list[str]:
+    """Default spoken form of a written word (also applied to Whisper output)."""
+    text = core.replace("’", "'").replace("‘", "'")
+    key = text.lower().rstrip(".")
+    if key in ABBREVIATIONS:
+        return ABBREVIATIONS[key].split()
+    words: list[str] = []
+    for part in re.split(r"[-–—/]+", text):
+        part = part.lower().strip("'")
+        if not part:
+            continue
+        digits = part.replace(",", "")
+        if re.fullmatch(r"\d+", digits):
+            n = int(digits)
+            words += number_words(n, year=len(digits) == 4)
+            continue
+        m = re.fullmatch(r"(\d+)(st|nd|rd|th)", part)
+        if m:
+            words += ordinal_words(int(m.group(1)))
+            continue
+        cleaned = re.sub(r"[^a-z0-9']", "", part)
+        if cleaned:
+            words.append(cleaned)
+    return words
+
+
+def spell(core: str) -> list[str]:
+    """Letter-by-letter reading, e.g. bachelor’s -> b a c h e l o r apostrophe s."""
+    out = []
+    for c in core.lower():
+        if c.isalpha():
+            out.append(c)
+        elif c in "'’":
+            out.append("apostrophe")
+        elif c == "-":
+            out.append("hyphen")
+    return out
+
+
+def load_overrides(paths: Paths) -> dict:
+    """sources/<id>/overrides.json:
+    {
+      "words":  {"<written core>": "<spoken words>", "(<core>)": "<spoken for a spelled token>"},
+      "tokens": [{"sentence": 53, "text": "child", "nth": 1, "spoken": "child spoiled"}],
+      "pronunciations": {"tse": ["T S EY1", "S EY1"]}
+    }
+    """
+    if not paths.overrides.exists():
+        return {}
+    return json.loads(paths.overrides.read_text(encoding="utf-8"))
+
+
+def _ends_sentence(chunk: str, next_chunk: str | None) -> bool:
+    stripped = chunk.rstrip("”\"’')]")
+    if not stripped or stripped[-1] not in ".!?":
+        return False
+    if next_chunk is None:
+        return True
+    a, _ = core_span(next_chunk)
+    nxt = next_chunk[a:a + 1]
+    if nxt and nxt.islower():
+        return False
+    word = stripped.lstrip(OPEN_PUNCT).rstrip(".").lower()
+    return word not in TITLES
+
+
+def run(paths: Paths) -> dict:
+    raw = paths.transcript.read_text(encoding="utf-8")
+    overrides = load_overrides(paths)
+    word_over: dict[str, str] = overrides.get("words", {})
+    token_over = {(o["sentence"], o["text"], o.get("nth", 1)): o["spoken"]
+                  for o in overrides.get("tokens", [])}
+    used_token_over: set = set()
+
+    paragraphs, sentences, tokens, spoken = [], [], [], []
+
+    for para_match in re.finditer(r"[^\n]+(?:\n(?!\s*\n)[^\n]+)*", raw):
+        para_text = para_match.group(0).strip()
+        if not para_text:
+            continue
+        para_off = para_match.start() + (len(para_match.group(0)) - len(para_match.group(0).lstrip()))
+        pid = len(paragraphs)
+        para = {"id": pid, "sentenceIds": [], "marker": bool(MARKER_RE.match(para_text))}
+        paragraphs.append(para)
+
+        if para["marker"]:
+            groups = [[(0, para_text)]]
+        else:
+            chunks = [(m.start(), m.group(0)) for m in CHUNK_RE.finditer(para_text)]
+            groups, cur = [], []
+            for i, (off, ch) in enumerate(chunks):
+                cur.append((off, ch))
+                nxt = chunks[i + 1][1] if i + 1 < len(chunks) else None
+                if _ends_sentence(ch, nxt):
+                    groups.append(cur)
+                    cur = []
+            if cur:
+                groups.append(cur)
+
+        for group in groups:
+            sid = len(sentences)
+            s_start = group[0][0]
+            s_end = group[-1][0] + len(group[-1][1])
+            sent = {
+                "id": sid,
+                "paragraphId": pid,
+                "text": para_text[s_start:s_end],
+                "charStart": para_off + s_start,
+                "tokenIds": [],
+            }
+            sentences.append(sent)
+            para["sentenceIds"].append(sid)
+
+            prev_core = None
+            seen: dict[str, int] = {}
+            for off, ch in group:
+                if para["marker"]:
+                    a, b, kind, words = 0, len(ch), "marker", []
+                else:
+                    a, b = core_span(ch)
+                    core = ch[a:b]
+                    if not any(c.isalnum() for c in core):
+                        continue  # dashes and other bare punctuation stay as plain text
+                    is_paren = ch.lstrip("“\"‘").startswith("(")
+                    if is_paren and prev_core and core.lower() == prev_core.lower():
+                        kind, words = "spell", spell(core)
+                        key = f"({core})"
+                    else:
+                        kind, words = "word", spoken_words(core)
+                        key = core
+                    if key in word_over:
+                        words = word_over[key].split()
+                    seen[core] = seen.get(core, 0) + 1
+                    pos = (sid, core, seen[core])
+                    if pos in token_over:
+                        words = token_over[pos].split()
+                        used_token_over.add(pos)
+                    prev_core = core
+                tid = len(tokens)
+                rel = off - s_start
+                tokens.append({
+                    "id": tid,
+                    "sentenceId": sid,
+                    "text": ch[a:b],
+                    "charStart": rel + a,
+                    "charEnd": rel + b,
+                    "kind": kind,
+                    "spoken": words,
+                })
+                sent["tokenIds"].append(tid)
+                spoken += [{"w": w, "tokenId": tid} for w in words]
+
+    for pos in set(token_over) - used_token_over:
+        print(f"[normalize] WARNING: token override not matched: sentence={pos[0]} text={pos[1]!r} nth={pos[2]}")
+
+    data = {"paragraphs": paragraphs, "sentences": sentences, "tokens": tokens, "spoken": spoken}
+    write_json(paths.file("tokens.json"), data)
+    n_spell = sum(t["kind"] == "spell" for t in tokens)
+    print(f"[normalize] {len(paragraphs)} paragraphs, {len(sentences)} sentences, "
+          f"{len(tokens)} tokens ({n_spell} spelled), {len(spoken)} spoken words")
+    return data

@@ -1,0 +1,13 @@
+# micromamba create -y -p ./.env -f environment.yml
+name: align
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - montreal-forced-aligner=3.4
+  # conda-forge builds, so OpenMP matches MFA's (pip wheels crash with a duplicate libomp)
+  - pytorch=2.8
+  - torchaudio=2.8
+  - pip
+  - pip:
+      - mlx-whisper==0.4.3

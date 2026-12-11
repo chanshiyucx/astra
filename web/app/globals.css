@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/* Dark utilities follow the active Rosé Pine variant, not the OS setting. */
+@custom-variant dark (&:where([data-theme="moon"], [data-theme="moon"] *));
+
+/* Rosé Pine palette, https://rosepinetheme.com/palette/ */
+:root,
+[data-theme="dawn"] {
+  --rp-base: #faf4ed;
+  --rp-surface: #fffaf3;
+  --rp-overlay: #f2e9e1;
+  --rp-muted: #9893a5;
+  --rp-subtle: #797593;
+  --rp-text: #464261;
+  --rp-love: #b4637a;
+  --rp-gold: #ea9d34;
+  --rp-rose: #d7827e;
+  --rp-pine: #286983;
+  --rp-foam: #56949f;
+  --rp-iris: #907aa9;
+  --rp-highlight-low: #f4ede8;
+  --rp-highlight-med: #dfdad9;
+  --rp-highlight-high: #cecacd;
+  color-scheme: light;
+}
+
+[data-theme="moon"] {
+  --rp-base: #232136;
+  --rp-surface: #2a273f;
+  --rp-overlay: #393552;
+  --rp-muted: #6e6a86;
+  --rp-subtle: #908caa;
+  --rp-text: #e0def4;
+  --rp-love: #eb6f92;
+  --rp-gold: #f6c177;
+  --rp-rose: #ea9a97;
+  --rp-pine: #3e8fb0;
+  --rp-foam: #9ccfd8;
+  --rp-iris: #c4a7e7;
+  --rp-highlight-low: #2a283e;
+  --rp-highlight-med: #44415a;
+  --rp-highlight-high: #56526e;
+  color-scheme: dark;
+}
+
+/* Only Rosé Pine roles are available as color utilities: bg-surface, text-subtle, border-highlight-med, ... */
+@theme inline {
+  --color-*: initial;
+  --color-base: var(--rp-base);
+  --color-surface: var(--rp-surface);
+  --color-overlay: var(--rp-overlay);
+  --color-muted: var(--rp-muted);
+  --color-subtle: var(--rp-subtle);
+  --color-text: var(--rp-text);
+  --color-love: var(--rp-love);
+  --color-gold: var(--rp-gold);
+  --color-rose: var(--rp-rose);
+  --color-pine: var(--rp-pine);
+  --color-foam: var(--rp-foam);
+  --color-iris: var(--rp-iris);
+  --color-highlight-low: var(--rp-highlight-low);
+  --color-highlight-med: var(--rp-highlight-med);
+  --color-highlight-high: var(--rp-highlight-high);
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+::selection {
+  background: var(--rp-highlight-med);
+}
