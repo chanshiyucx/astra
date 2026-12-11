@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MobileHeader } from '@/components/nav'
 import { PlayerBar } from '@/components/reader/player-bar'
+import { usePlayerKeys } from '@/components/reader/player-keys'
 import { Transcript, type LoopView } from '@/components/reader/transcript'
 import { useFavorites } from '@/components/reader/use-favorites'
 import type { Lesson } from '@/lib/content'
@@ -75,6 +76,12 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
       targetRef.current = exact ? null : ms
       audio.currentTime = (exact ? ms : Math.max(0, ms - PREROLL_MS)) / 1000
     }
+  }, [])
+
+  // Next keeps a page it leaves mounted, hidden (for going back): stop the sound when it does.
+  useEffect(() => {
+    const audio = audioRef.current
+    return () => audio?.pause()
   }, [])
 
   // Poll the audio clock every frame: `timeupdate` fires only ~4 times a second, too coarse for words.
@@ -266,47 +273,16 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     [spans, sentenceStarts, sentenceNow, seek],
   )
 
-  useEffect(() => {
-    const actions: Record<string, () => void> = {
-      ' ': togglePlay,
-      ArrowLeft: () => jumpSentence(-1),
-      ArrowRight: () => jumpSentence(1),
-      r: toggleSentenceLoop,
-      a: markA,
-      b: markB,
-      f: toggleFavoriteNow,
-      Escape: exitRange,
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) {
-        return
-      }
-      // Leave keys to focused controls (Space on a button, arrows on the slider).
-      if (
-        e.target instanceof Element &&
-        e.target.closest(
-          'input, select, textarea, button, a, [contenteditable]',
-        )
-      ) {
-        return
-      }
-      const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key]
-      if (action) {
-        e.preventDefault()
-        action()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [
+  usePlayerKeys({
     togglePlay,
-    jumpSentence,
+    prev: () => jumpSentence(-1),
+    next: () => jumpSentence(1),
     toggleSentenceLoop,
     markA,
     markB,
-    toggleFavoriteNow,
+    toggleFavorite: toggleFavoriteNow,
     exitRange,
-  ])
+  })
 
   const onWordClick = useCallback((ms: number) => seek(ms, true), [seek])
   const onManualScroll = () => {
@@ -372,13 +348,6 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
         onNextSentence={() => jumpSentence(1)}
         onToggleLoop={toggleSentenceLoop}
         onExitRange={exitRange}
-        // The sentence highlighted now, else the first: the one F would save.
-        favorite={
-          favoritesEnabled
-            ? favoriteIds.has(active?.sentence ?? spans[0]?.id ?? -1)
-            : null
-        }
-        onToggleFavorite={toggleFavoriteNow}
       />
       <audio ref={audioRef} src={audioSrc} preload="metadata" />
     </>

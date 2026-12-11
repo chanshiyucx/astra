@@ -5,14 +5,28 @@ import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { ThemeToggle } from '@/components/theme'
 import { cn } from '@/lib/utils/style'
 
-type Nav = { open: boolean; setOpen: (open: boolean) => void }
+type Nav = {
+  open: boolean
+  setOpen: (open: boolean) => void
+  /**
+   * The lesson in focus, kept across the sidebar's two tabs: the one open under 全部课程,
+   * or the one the favorites list is at. Null before any lesson has been picked.
+   */
+  lesson: string | null
+  setLesson: (lesson: string | null) => void
+}
 
 const NavContext = createContext<Nav | null>(null)
 
-/** Whether the lesson list is open as a drawer; only phones use it. */
+/** Whether the sidebar is open as a drawer (only phones use it), and the lesson in focus. */
 export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  return <NavContext value={{ open, setOpen }}>{children}</NavContext>
+  const [lesson, setLesson] = useState<string | null>(null)
+  return (
+    <NavContext value={{ open, setOpen, lesson, setLesson }}>
+      {children}
+    </NavContext>
+  )
 }
 
 export function useNav(): Nav {
@@ -45,7 +59,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
       <button
         type="button"
         tabIndex={-1}
-        aria-label="关闭课程列表"
+        aria-label="关闭侧栏"
         onClick={() => setOpen(false)}
         className={cn(
           'fixed inset-0 z-30 bg-text/20 transition-opacity duration-300 md:hidden',
@@ -65,7 +79,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   )
 }
 
-/** The phone's top bar: opens the lesson list, shows the title. */
+/** The phone's top bar: opens the sidebar, shows the title. */
 export function MobileHeader({ title }: { title: string }) {
   const { setOpen } = useNav()
   return (
@@ -73,7 +87,7 @@ export function MobileHeader({ title }: { title: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="打开课程列表"
+        aria-label="打开侧栏"
         className="grid size-11 place-items-center rounded-[10px] text-text"
       >
         <MenuRegular size={20} aria-hidden />

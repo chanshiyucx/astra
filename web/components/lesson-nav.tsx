@@ -1,10 +1,10 @@
 'use client'
 
-import { SearchRegular } from '@mingcute/react/core-regular/search'
 import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
+import { useFavoritesContext } from '@/components/favorites-provider'
 import { useNav } from '@/components/nav'
 import { formatTime } from '@/lib/timeline'
 import { cn } from '@/lib/utils/style'
@@ -17,71 +17,122 @@ export type LessonItem = {
   duration: number
 }
 
-/** Search box and lesson list; "/" focuses the search. */
+const FAVORITES = '/favorites'
+
+/** The id at the start of a group on the favorites page; the sidebar scrolls to it. */
+export function favoritesGroupId(lesson: string): string {
+  return `favorites-${lesson}`
+}
+
+/**
+ * Two tabs over one lesson list. 全部课程: a lesson opens its text. 我的收藏: the page lists
+ * every favorite sentence, and a lesson scrolls it to that lesson's.
+ */
 export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
-  const [query, setQuery] = useState('')
-  const searchRef = useRef<HTMLInputElement>(null)
   const pathname = usePathname()
-  const { setOpen } = useNav()
+  const { setOpen, lesson: focus, setLesson } = useNav()
+  const { favorites, status } = useFavoritesContext()
+  const onFavorites = pathname === FAVORITES
+  const opened = /^\/lessons\/([^/]+)$/.exec(pathname)?.[1] ?? null
 
+  // The lesson open now is the one the favorites tab starts at.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) {
-        return
-      }
-      if (
-        e.target instanceof Element &&
-        e.target.closest('input, select, textarea, [contenteditable]')
-      ) {
-        return
-      }
-      e.preventDefault()
-      searchRef.current?.focus()
+    if (opened) {
+      setLesson(decodeURIComponent(opened))
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [opened, setLesson])
 
-  const q = query.trim().toLowerCase()
-  const shown = q
-    ? lessons.filter(
-        (l) => l.title.toLowerCase().includes(q) || l.number?.includes(q),
-      )
-    : lessons
+  const counts = status === 'ready'
+  const total = Object.values(favorites.lessons).reduce(
+    (n, list) => n + list.length,
+    0,
+  )
+  const lessonsHref = (focus ? `/lessons/${focus}` : '/') as Route
 
   return (
     <>
-      <label className="flex h-[38px] shrink-0 items-center gap-2 rounded-[10px] bg-surface pr-2.5 pl-3 text-subtle ring-1 ring-highlight-med transition-shadow ring-inset focus-within:ring-accent">
-        <SearchRegular size={16} aria-hidden />
-        <input
-          ref={searchRef}
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索课程"
-          aria-label="搜索课程"
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-subtle"
-        />
-        <kbd className="rounded-[5px] px-1.5 py-px font-mono text-[11px] ring-1 ring-highlight-med ring-inset max-md:hidden">
-          /
-        </kbd>
-      </label>
+      <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-[11px] bg-overlay p-[3px]">
+        <Tab href={lessonsHref} active={!onFavorites} count={lessons.length}>
+          全部课程
+        </Tab>
+        <Tab
+          href={FAVORITES}
+          active={onFavorites}
+          count={counts ? total : null}
+        >
+          我的收藏
+        </Tab>
+      </div>
 
       <nav
         aria-label="课程列表"
-        className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-1"
+        className="-mx-1 -mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-1"
       >
-        <div className="flex justify-between px-2 pb-1.5 text-xs text-subtle">
-          <span>全部课程</span>
-          <span className="font-mono">{lessons.length}</span>
-        </div>
-        {shown.length === 0 ? (
-          <p className="px-2 py-1 text-[13px] text-subtle">
-            {lessons.length === 0 ? '还没有课程' : '没有匹配的课程'}
-          </p>
+        {lessons.length === 0 ? (
+          <p className="px-2 py-1 text-[13px] text-subtle">还没有课程</p>
         ) : (
           <ul className="space-y-0.5">
-            {shown.map((lesson) => {
+            {lessons.map((lesson) => {
+              const count = favorites.lessons[lesson.id]?.length ?? 0
+              const row = (active: boolean, side: React.ReactNode) => (
+                <>
+                  <span
+                    className={cn(
+                      'font-mono text-[11px]',
+                      active ? 'text-text' : 'text-subtle',
+                    )}
+                  >
+                    {lesson.number}
+                  </span>
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 truncate text-[13px]',
+                      active && 'font-bold',
+                    )}
+                  >
+                    {lesson.title}
+                  </span>
+                  <span className="font-mono text-[11px] text-subtle">
+                    {side}
+                  </span>
+                </>
+              )
+              const rowClass = (active: boolean) =>
+                cn(
+                  'flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors',
+                  active ? 'bg-surface' : 'hover:bg-highlight-low',
+                )
+
+              if (onFavorites) {
+                const active = lesson.id === focus
+                const empty = counts && count === 0
+                return (
+                  <li key={lesson.id}>
+                    <button
+                      type="button"
+                      disabled={empty}
+                      aria-current={active ? 'location' : undefined}
+                      onClick={() => {
+                        setLesson(lesson.id)
+                        setOpen(false)
+                        document
+                          .getElementById(favoritesGroupId(lesson.id))
+                          ?.scrollIntoView({
+                            block: 'start',
+                            behavior: 'smooth',
+                          })
+                      }}
+                      className={cn(
+                        rowClass(active),
+                        'disabled:pointer-events-none disabled:opacity-45',
+                      )}
+                    >
+                      {row(active, counts ? count || '–' : '')}
+                    </button>
+                  </li>
+                )
+              }
+
               const href = `/lessons/${lesson.id}` as Route
               const active = pathname === href
               return (
@@ -90,30 +141,9 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                     href={href}
                     onClick={() => setOpen(false)}
                     aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'flex h-9 items-center gap-2.5 rounded-[9px] px-2.5 transition-colors',
-                      active ? 'bg-surface' : 'hover:bg-highlight-low',
-                    )}
+                    className={rowClass(active)}
                   >
-                    <span
-                      className={cn(
-                        'font-mono text-[11px]',
-                        active ? 'text-text' : 'text-subtle',
-                      )}
-                    >
-                      {lesson.number}
-                    </span>
-                    <span
-                      className={cn(
-                        'min-w-0 flex-1 truncate text-[13px]',
-                        active && 'font-bold',
-                      )}
-                    >
-                      {lesson.title}
-                    </span>
-                    <span className="font-mono text-[11px] text-subtle">
-                      {formatTime(lesson.duration / 1000)}
-                    </span>
+                    {row(active, formatTime(lesson.duration / 1000))}
                   </Link>
                 </li>
               )
@@ -122,5 +152,37 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
         )}
       </nav>
     </>
+  )
+}
+
+function Tab({
+  href,
+  active,
+  count,
+  children,
+}: {
+  href: Route
+  active: boolean
+  count: number | null
+  children: React.ReactNode
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex h-8 items-center justify-center gap-1.5 rounded-lg text-[12.5px] transition-colors',
+        active
+          ? 'bg-surface font-bold shadow-[0_1px_2px_rgb(0_0_0/0.06)]'
+          : 'text-subtle hover:text-text',
+      )}
+    >
+      {children}
+      {count !== null && (
+        <span className="font-mono text-[11px] font-normal text-subtle">
+          {count}
+        </span>
+      )}
+    </Link>
   )
 }

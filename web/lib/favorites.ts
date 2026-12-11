@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Sentence } from '@/lib/content'
 
 /**
  * Favorite sentences, shared by every device: one JSON file, user/favorites.json in the
@@ -91,4 +92,44 @@ export function placeFavorites(
     }
   }
   return placed
+}
+
+/**
+ * A lesson's favorite sentences as the favorites page plays them (GET /api/favorites/sentences):
+ * in sentence order, each with its word timings. Sentences without audio are left out.
+ */
+export type FavoriteLesson = {
+  /** The catalog slug. */
+  id: string
+  number: string | null
+  title: string
+  audio: string
+  sentences: Sentence[]
+}
+
+/**
+ * The change that favorites these sentences of a lesson, or, if all of them already are,
+ * removes them. Adds take the text as shown now; removals name the favorites as stored.
+ */
+export function toggleChange(
+  lesson: string,
+  stored: Favorite[],
+  sentences: { id: number; text: string }[],
+  ids: number[],
+): FavoritesChange {
+  const current = placeFavorites(stored, sentences)
+  const on = !ids.every((id) => current.has(id))
+  const byId = new Map(sentences.map((s) => [s.id, s]))
+  return {
+    lesson,
+    on,
+    sentences: on
+      ? ids
+          .filter((id) => !current.has(id) && byId.has(id))
+          .map((id) => ({ sentence: id, text: byId.get(id)!.text }))
+      : ids.flatMap((id) => {
+          const f = current.get(id)
+          return f ? [{ sentence: f.sentence, text: f.text }] : []
+        }),
+  }
 }

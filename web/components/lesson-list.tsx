@@ -15,8 +15,8 @@ export async function LessonList() {
 
 export function LessonListSkeleton() {
   return (
-    <div className="space-y-5" aria-hidden>
-      <div className="h-[38px] rounded-[10px] bg-surface ring-1 ring-highlight-med ring-inset" />
+    <div className="space-y-4" aria-hidden>
+      <div className="h-[38px] rounded-[11px] bg-overlay" />
       <ul className="space-y-2 px-2">
         {[0, 1, 2].map((i) => (
           <li key={i} className="h-5 animate-pulse rounded bg-overlay" />

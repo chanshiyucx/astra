@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { ThemeProvider } from 'next-themes'
 import { JetBrains_Mono, Merriweather } from 'next/font/google'
 import { Suspense } from 'react'
+import { FavoritesProvider } from '@/components/favorites-provider'
 import { LessonList, LessonListSkeleton } from '@/components/lesson-list'
 import { Logo } from '@/components/logo'
 import { NavProvider, Sidebar } from '@/components/nav'
@@ -45,27 +46,29 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           enableSystem
           disableTransitionOnChange
         >
-          <NavProvider>
-            <div className="flex h-dvh">
-              <Sidebar>
-                <div className="flex items-center gap-2.5 px-1">
-                  <Logo />
-                  <span className="flex-1 text-[17px] font-bold tracking-wide">
-                    Astra
-                  </span>
-                  <ThemeToggle />
-                </div>
-                <Suspense fallback={<LessonListSkeleton />}>
-                  <LessonList />
-                </Suspense>
-              </Sidebar>
-              <main className="flex min-w-0 flex-1 flex-col">
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:border-l md:border-highlight-med">
-                  {children}
-                </div>
-              </main>
-            </div>
-          </NavProvider>
+          <FavoritesProvider>
+            <NavProvider>
+              <div className="flex h-dvh">
+                <Sidebar>
+                  <div className="flex items-center gap-2.5 px-1">
+                    <Logo />
+                    <span className="flex-1 text-[17px] font-bold tracking-wide">
+                      Astra
+                    </span>
+                    <ThemeToggle />
+                  </div>
+                  <Suspense fallback={<LessonListSkeleton />}>
+                    <LessonList />
+                  </Suspense>
+                </Sidebar>
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:border-l md:border-highlight-med">
+                    {children}
+                  </div>
+                </main>
+              </div>
+            </NavProvider>
+          </FavoritesProvider>
         </ThemeProvider>
       </body>
     </html>

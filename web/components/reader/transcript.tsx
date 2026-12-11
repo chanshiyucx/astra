@@ -115,13 +115,7 @@ export const Transcript = memo(function Transcript({
       </div>
 
       {selection && (
-        <div
-          lang="zh-CN"
-          // Keep the selection while a button is pressed.
-          onPointerDown={(e) => e.preventDefault()}
-          style={{ left: selection.x, top: selection.y }}
-          className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
-        >
+        <SelectionPill menu={selection}>
           <SelectionButton
             onClick={() => onLoopSelection(selection.first, selection.last)}
           >
@@ -136,14 +130,35 @@ export const Transcript = memo(function Transcript({
                 : '收藏'}
             </SelectionButton>
           )}
-        </div>
+        </SelectionPill>
       )}
     </div>
   )
 })
 
+/** The menu over a selection, placed by useSentenceSelection. */
+export function SelectionPill({
+  menu,
+  children,
+}: {
+  menu: SelectionMenu
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      lang="zh-CN"
+      // Keep the selection while a button is pressed.
+      onPointerDown={(e) => e.preventDefault()}
+      style={{ left: menu.x, top: menu.y }}
+      className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
+    >
+      {children}
+    </div>
+  )
+}
+
 /** A button in the menu over a selection; clears the selection once used. */
-function SelectionButton({
+export function SelectionButton({
   onClick,
   children,
 }: {
@@ -165,7 +180,7 @@ function SelectionButton({
 }
 
 /** The sentences with selected text in them, in order, and where the menu goes. */
-type SelectionMenu = {
+export type SelectionMenu = {
   ids: number[]
   first: number
   last: number
@@ -177,7 +192,9 @@ type SelectionMenu = {
  * The sentences a text selection inside `boxRef` covers, and where to put the button
  * that loops them: just below the end of the selection, in the box's coordinates.
  */
-function useSentenceSelection(boxRef: React.RefObject<HTMLDivElement | null>) {
+export function useSentenceSelection(
+  boxRef: React.RefObject<HTMLDivElement | null>,
+) {
   const [menu, setMenu] = useState<SelectionMenu | null>(null)
 
   useEffect(() => {
@@ -266,8 +283,9 @@ function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
 }
 
 /** Only the sentences whose props changed re-render. */
-const SentenceText = memo(function SentenceText({
+export const SentenceText = memo(function SentenceText({
   sentence,
+  mark = sentence.id,
   currentWord,
   looped,
   favorite,
@@ -275,6 +293,8 @@ const SentenceText = memo(function SentenceText({
   flagB,
 }: {
   sentence: Sentence
+  /** What the selection menu reports for this sentence: its id unless given. */
+  mark?: number
   currentWord: number
   looped: boolean
   favorite: boolean
@@ -318,7 +338,7 @@ const SentenceText = memo(function SentenceText({
 
   return (
     <span
-      data-sentence={sentence.id}
+      data-sentence={mark}
       className={cn(
         '-mx-1 rounded-[5px] box-decoration-clone px-1 py-[3px] transition-colors',
         // The sentence playing now, else a faint accent wash over the ones being looped.
