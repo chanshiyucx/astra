@@ -84,7 +84,7 @@ cd web && pnpm install && pnpm dev
 | 开发前端功能 | `pnpm dev` | R2（默认） |
 | 预览还没同步的课程（改了对齐、加了新课） | `pnpm dev:local` | 本地 `pipeline/library` |
 
-`pnpm dev:local` 运行 `scripts/dev-local.mjs`：在一个随机的本地端口上提供 `pipeline/library`（支持 HTTP Range，否则音频无法拖动），再把这个地址作为 `ASSETS_URL` 启动 `next dev`。只有一个进程，Ctrl-C 一起退出；不需要 `.env.local`，也不需要 Python。参数会传给 `next dev`，例如 `pnpm dev:local --port 3001`。本地还没运行过 `python -m align catalog` 时，列表是空的。
+`pnpm dev:local` 运行 `scripts/dev-local.mjs`：在一个随机的本地端口上提供 `pipeline/library`（支持 HTTP Range，否则音频无法拖动），再把这个地址作为 `ASSETS_URL` 启动 `next dev`。只有一个进程，Ctrl-C 一起退出；不需要 `.env.local`，也不需要 Python。参数会传给 `next dev`，例如 `pnpm dev:local --port 3001`。列表来自本地的 `catalog.json`，由 `./build.sh` 生成。
 
 `"use cache"` 的缓存存在开发服务器的内存里，换数据源或同步 R2 后，要重启 `pnpm dev` 才能看到新内容。
 

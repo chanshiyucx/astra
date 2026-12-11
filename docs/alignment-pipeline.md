@@ -78,7 +78,7 @@ pipeline/
 
 - 不同目录生成了相同的 slug 时（例如 `0001-Introducing Yourself` 和 `0001-Introducing-Yourself`），`catalog` 报错，不写文件。
 - 不要用 `/` 和 `:`。`? * " < > |` 在 Windows 上不能用作文件名，如果可能在 Windows 上操作，也要避开。
-- 名字里有空格，命令行里要加引号：`python -m align run "0016-Attending an Ex’s Wedding"`。
+- 名字里有空格，命令行里要加引号：`./build.sh "0016-Attending an Ex’s Wedding"`。
 
 ## 3. 各步骤细节
 
@@ -216,25 +216,19 @@ Whisper 与 MMS_FA 的模型首次运行时会自动下载到 HuggingFace / torc
 
 conda 环境里的可执行文件写死了绝对路径，**移动或重命名项目目录后环境会失效**（例如 `mfa` 找不到解释器、内置 `sqlite3` 崩溃）。这时删掉 `.env` 用上面的命令重建即可，包大多在本地缓存里，不到一分钟；同时把 `.mfa/global_config.yaml` 里的 `temporary_directory` 改成新路径。
 
-对齐：
+对齐（在仓库根目录运行，`build.sh` 调用 `python -m align run`，然后更新 `catalog.json`）：
 
 ```bash
-cd pipeline
-./.env/bin/python -m align run                                  # 所有新增或改过的课程
-./.env/bin/python -m align run "0001-Introducing Yourself"      # 指定课程（可以写多个），总是重跑
+./build.sh                                  # 所有新增或改过的课程
+./build.sh "0001-Introducing Yourself"      # 指定课程（可以写多个），总是重跑
+./build.sh -j 4                             # MFA 并行数，默认 8
 ```
 
 不带参数时，处理 `alignment.json` 不存在、或比 `audio.mp3` / `transcript.txt` 旧的课程；都是最新的就什么也不做。每课都会从头跑完 7 步，Whisper 结果、音频解码和 CTC emission 有缓存，音频不变就复用（约 1.5 分钟）。想完全从头来，删掉 `work/<dir>/` 即可。
 
-结束时每课打印 `no problems` 或问题数；任意一课有问题，退出码为 1。
+结束时每课打印 `no problems` 或问题数；任意一课有问题，退出码为 1（`catalog.json` 照常更新）。
 
-生成课程列表：
-
-```bash
-cd pipeline && ./.env/bin/python -m align catalog
-```
-
-它先检查所有目录的 slug 有没有重复，然后检查每一课：缺文件，或 `alignment.json` 里的 `id` 与目录名不符（改了目录名要重跑），时跳过（SKIP）；音频或原文比 `alignment.json` 新（改了没重跑），或音频是 VBR 编码（浏览器跳转不准）时警告（WARN）。然后写 `library/catalog.json`。
+课程列表由 `build.sh` 和 `sync_r2.sh` 自动生成，也可以单独运行：`cd pipeline && ./.env/bin/python -m align catalog`。它先检查所有目录的 slug 有没有重复，然后检查每一课：缺文件，或 `alignment.json` 里的 `id` 与目录名不符（改了目录名要重跑），时跳过（SKIP）；音频或原文比 `alignment.json` 新（改了没重跑），或音频是 VBR 编码（浏览器跳转不准）时警告（WARN）。然后写 `library/catalog.json`。
 
 同步到 R2（桶 `astra`，rclone 远端 `cf-r2`，域名 `assets.astra.shiyu.me`）：
 
@@ -251,11 +245,11 @@ cd pipeline && ./.env/bin/python -m align catalog
 ## 7. 新增素材
 
 1. 新建 `pipeline/library/lessons/<dir>/`（按上面的命名规则，如 `0002-Talking About Your Family`），放入 `audio.mp3`（CBR）和 `transcript.txt`。可以一次放多课。
-2. `cd pipeline && ./.env/bin/python -m align run`。
+2. `./build.sh`。
 3. 想先看效果：`cd web && pnpm dev:local`，网页直接读本地的 `library/`。
 4. `./sync_r2.sh`（会先运行 `catalog`）。
 
-`run` 报告有问题时才需要看 `work/<dir>/report.md`：
+`build.sh` 报告有问题时才需要看 `work/<dir>/report.md`：
 
 - **无法判断的差异**：多半是原文与录音有整句以上的出入（漏了一段、多了一段、放错了原文），改 `transcript.txt` 后重跑。
 - **MFA 失败的句段**：通常也是原文与录音对不上，或是规范化没覆盖的写法（例如新的缩写），补到 `normalize.py` 的 `ABBREVIATIONS` 后重跑。
