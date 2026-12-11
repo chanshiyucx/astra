@@ -15,6 +15,7 @@ OPEN_PUNCT = "“\"‘'([{"
 CLOSE_PUNCT = "”\"’')]},.!?;:"
 MARKER_RE = re.compile(r"^\[[^\]]*\]$")
 CHUNK_RE = re.compile(r"\S+")
+CLOCK_TIME_RE = re.compile(r"([01]?[0-9]|2[0-3]):([0-5][0-9])")
 
 # Core text (outer punctuation stripped), case-insensitive -> spoken form.
 ABBREVIATIONS = {
@@ -25,11 +26,17 @@ ABBREVIATIONS = {
     "eslpod": "e s l pod",
     ".com": "dot com",
     "ph": "p h",  # Whisper sometimes emits "Ph" + "D" for Ph.D.
+    "a.m": "a m",
+    "p.m": "p m",
     "dr": "doctor",
     "mr": "mister",
     "mrs": "missus",
     "st": "saint",
 }
+# Written in capitals only: lowercase "am" is the verb.
+CAPITAL_ABBREVIATIONS = {"AM": "a m", "PM": "p m"}
+MERIDIEM = (["a", "m"], ["p", "m"])
+
 # Abbreviations followed by a period that never end a sentence.
 TITLES = {"dr", "mr", "mrs", "st"}
 
@@ -88,6 +95,8 @@ def core_span(chunk: str) -> tuple[int, int]:
 def spoken_words(core: str) -> list[str]:
     """Default spoken form of a written word (also applied to Whisper output)."""
     text = core.replace("’", "'").replace("‘", "'")
+    if text in CAPITAL_ABBREVIATIONS:
+        return CAPITAL_ABBREVIATIONS[text].split()
     key = text.lower().rstrip(".")
     if key in ABBREVIATIONS:
         return ABBREVIATIONS[key].split()
@@ -95,6 +104,17 @@ def spoken_words(core: str) -> list[str]:
     for part in re.split(r"[-–—/]+", text):
         part = part.lower().strip("'")
         if not part:
+            continue
+        clock = CLOCK_TIME_RE.fullmatch(part)
+        if clock:
+            hour, minute = map(int, clock.groups())
+            words += number_words(hour)
+            if minute == 0:
+                words.append("o'clock")
+            else:
+                if minute < 10:
+                    words.append("oh")
+                words += number_words(minute)
             continue
         digits = part.replace(",", "")
         if re.fullmatch(r"\d+", digits):
@@ -109,6 +129,11 @@ def spoken_words(core: str) -> list[str]:
         if cleaned:
             words.append(cleaned)
     return words
+
+
+def drop_oclock_before_meridiem(words: list[str]) -> list[int]:
+    """Indexes of "o'clock" right before a.m. / p.m.: "7:00 a.m." is read "seven a m"."""
+    return [i for i, w in enumerate(words) if w == "o'clock" and words[i + 1:i + 3] in MERIDIEM]
 
 
 def spell(core: str) -> list[str]:
@@ -180,7 +205,7 @@ def run(paths: Paths) -> dict:
             para["sentenceIds"].append(sid)
 
             prev_core = None
-            for off, ch in group:
+            for k, (off, ch) in enumerate(group):
                 if para["marker"]:
                     a, b, kind, words = 0, len(ch), "marker", []
                 else:
@@ -193,6 +218,10 @@ def run(paths: Paths) -> dict:
                         kind, words = "spell", spell(core)
                     else:
                         kind, words = "word", spoken_words(core)
+                        if k + 1 < len(group) and words[-1:] == ["o'clock"]:
+                            na, nb = core_span(group[k + 1][1])
+                            if drop_oclock_before_meridiem(words[-1:] + spoken_words(group[k + 1][1][na:nb])):
+                                words = words[:-1]
                     prev_core = core
                 tid = len(tokens)
                 rel = off - s_start

@@ -18,7 +18,8 @@ import soundfile as sf
 
 from .asr import MODEL, PROMPT
 from .common import SAMPLE_RATE, Paths, decode_wav16k, read_json, write_json
-from .normalize import core_span, spoken_words
+from .normalize import (CLOCK_TIME_RE, CLOSE_PUNCT, core_span, drop_oclock_before_meridiem,
+                        spoken_words)
 
 MIN_ANCHOR_BLOCK = 2  # agreeing runs shorter than this are part of the surrounding difference
 MAX_FIX_WORDS = 6     # larger differences (missing or extra passages) are reported, never applied
@@ -33,18 +34,33 @@ def to_words(texts) -> list[str]:
         for chunk in text.split():
             a, b = core_span(chunk)
             out += spoken_words(chunk[a:b])
-    return out
+    drop = set(drop_oclock_before_meridiem(out))
+    return [w for i, w in enumerate(out) if i not in drop]
 
 
 def hyp_words(asr: dict) -> list[dict]:
     """Whisper's words, normalised; a word that expands to several gets its time split evenly."""
     out = []
+    previous_text = ""
     for w in asr["words"]:
-        parts = to_words([w["text"]])
-        step = (w["end"] - w["start"]) / max(len(parts), 1)
+        text = w["text"]
+        parts = to_words([text])
+        if text.startswith((".", ":")):
+            # Whisper can split a time into "7" and ".30.". Keep each entry's timestamps.
+            clock = f"{previous_text}:{text[1:].rstrip(CLOSE_PUNCT)}"
+            if CLOCK_TIME_RE.fullmatch(clock):
+                parts = spoken_words(clock)[len(spoken_words(previous_text)):]
+        previous_text = text
+        start = w["start"]
+        if parts[:1] == ["clock"] and text.startswith(("'", "’")) and out and out[-1]["w"] == "o":
+            # And "o'clock" into "o" and "'clock": one word again, over both entries.
+            start = out.pop()["start"]
+            parts = ["o'clock"] + parts[1:]
+        step = (w["end"] - start) / max(len(parts), 1)
         for k, p in enumerate(parts):
-            out.append({"w": p, "start": w["start"] + k * step, "end": w["start"] + (k + 1) * step})
-    return out
+            out.append({"w": p, "start": start + k * step, "end": start + (k + 1) * step})
+    drop = set(drop_oclock_before_meridiem([o["w"] for o in out]))
+    return [o for i, o in enumerate(out) if i not in drop]
 
 
 def differences(ref: list[str], hyp: list[str]) -> list[tuple[int, int, int, int]]:

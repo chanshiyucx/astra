@@ -97,13 +97,15 @@ pipeline/
 | `(again!)` | `again` | 普通括号，正常朗读 |
 | `1991` / `2017` | `nineteen ninety one` / `twenty seventeen` | 四位数按年份读 |
 | `13` / `11th` | `thirteen` / `eleventh` | 基数词 / 序数词 |
+| `7:30` / `7:05` / `5:00` | `seven thirty` / `seven oh five` / `five o'clock` | 时刻；整点后面紧跟 a.m. / p.m. 时不读 o'clock（`7:00 AM` → `seven a m`） |
+| `a.m.` `p.m.` `AM` `PM` | `a m` `p m` | 按字母读；小写不带点的 `am` 是动词，不在此列 |
 | `Ph.D.` `U.S.` `ESLPod.com` | `p h d` `u s` `e s l pod dot com` | 字母缩写 |
 | `Dr.` `St.` | `doctor` `saint` | 头衔，且不在此处断句 |
 | `north-central` | `north central` | 连字符拆开 |
 
 句子切分：以 `. ! ?`（可带后引号/括号）结尾，且下一个词不是小写开头；`Dr.` `St.` 永不断句。
 
-同一套规范化也作用于 Whisper 输出，保证两边可比。所有课程通用的写法（缩写、头衔等）加在 `ABBREVIATIONS` 里。
+同一套规范化也作用于 Whisper 输出，保证两边可比。Whisper 有时把一个词拆成两条：时刻拆成 `7` + `.30.`，o'clock 拆成 `o` + `'clock`，比对前先合回来，各自保留时间戳。所有课程通用的写法（缩写、头衔等）加在 `ABBREVIATIONS` 里。
 
 ### 3.2 Whisper 识别（`align/asr.py`）
 

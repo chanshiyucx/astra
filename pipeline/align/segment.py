@@ -59,8 +59,12 @@ def run(paths: Paths) -> dict:
     # A long gap (music, jingle) is cut on both sides and left out of every segment.
     edges = []  # (index into ranges after which we cut, end of left segment, start of right segment)
     for k in range(len(ranges) - 1):
-        a_end = coarse[ranges[k][2] - 1]["end"]
-        b_start = coarse[ranges[k + 1][1]]["start"]
+        left_word = coarse[ranges[k][2] - 1]
+        right_word = coarse[ranges[k + 1][1]]
+        if left_word is None or right_word is None:
+            continue  # Keep both sentences together so MFA gets all the speech at this boundary.
+        a_end = left_word["end"]
+        b_start = right_word["start"]
         gap = b_start - a_end
         if gap >= LONG_GAP_SEC:
             left = quietest(energy, a_end + 0.15, a_end + 0.5)
@@ -72,10 +76,12 @@ def run(paths: Paths) -> dict:
         if gap >= MIN_PAUSE_SEC or db(energy, cut) <= SILENCE_DB:
             edges.append((k, cut, cut))
 
-    first = coarse[ranges[0][1]]["start"]
-    last = coarse[ranges[-1][2] - 1]["end"]
-    starts = [max(0.0, first - EDGE_PAD_SEC)] + [r for _, _, r in edges]
-    ends = [l for _, l, _ in edges] + [min(duration, last + EDGE_PAD_SEC)]
+    first_word = coarse[ranges[0][1]]
+    last_word = coarse[ranges[-1][2] - 1]
+    first_start = max(0.0, first_word["start"] - EDGE_PAD_SEC) if first_word is not None else 0.0
+    last_end = min(duration, last_word["end"] + EDGE_PAD_SEC) if last_word is not None else duration
+    starts = [first_start] + [r for _, _, r in edges]
+    ends = [l for _, l, _ in edges] + [last_end]
     cut_after = [k for k, _, _ in edges] + [len(ranges) - 1]
 
     segments = []
