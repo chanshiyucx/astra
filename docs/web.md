@@ -8,6 +8,7 @@ pipeline ──▶ pipeline/library/ ──同步──▶ R2（自定义域名�
                          Vercel 上的 Next.js ──读取─┘   浏览器 <audio> 直接从 R2 播放
 ```
 
+- **收藏的句子**是唯一由网页写入的数据：同一个桶里的 `user/favorites.json`，由 `/api/favorites` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5 节）。
 - **代码和内容分开发布**。新增一课只需跑完流程，再运行 `./sync_r2.sh` 同步到 R2，不用改代码。
 - 页面在服务端读取 `catalog.json` 和 `alignment.json`，用 `"use cache"` 缓存：课程列表 `hours`，单课 `days`。浏览器只直接请求音频，`<audio>` 播放跨域文件不需要 CORS，所以 R2 不用配置 CORS 规则。
 - 构建时 `generateStaticParams` 会把已有课程预渲染成静态页。之后新增的课程第一次访问时按需渲染并缓存，同时列表在 1 小时内更新。想立即生效就在 Vercel 重新部署。读取 R2 的 `fetch` 都加了 `cache: "no-store"`，缓存只由 `"use cache"` 管理；否则 `fetch` 的结果会另外存进 `.next/cache`，而 Vercel 会在两次构建之间保留它，重新部署后仍可能读到旧内容。
@@ -21,6 +22,12 @@ lessons/<dir>/audio.mp3         与对齐时使用的音频为同一文件
 ```
 
 同目录下的 `transcript.txt` 网页不读，放在 R2 上是作为备份。
+
+```
+user/favorites.json             收藏，由网页写入，格式见第 5 节
+```
+
+`user/` 只属于网页：`sync_r2.sh` 推送和拉取都排除它，镜像推送时也不会删掉它。
 
 网页地址用 catalog 里的 slug，如 `/lessons/0016-attending-an-exs-wedding`。页面通过 catalog 找到对应的 `dir`，再到 R2 取文件，路径中的每一段都做 URL 编码，因为目录名可能带空格和 `’`。列表和标题栏显示目录名开头的编号和 `title`。命名规则见 alignment-pipeline.md 的“课程目录命名”。
 
@@ -36,6 +43,7 @@ web/
     icon.svg                 favicon，与 logo.tsx 同一图形，跟随系统明暗切换配色
     layout.tsx               左侧栏（手机上是抽屉）+ 右侧阅读区，ThemeProvider
     page.tsx                 首页（未选课程）
+    api/favorites/route.ts   收藏接口：GET 读全部，POST 改一处，都要口令
     lessons/[id]/page.tsx    单课：按 slug 查 catalog，读取数据，渲染 Reader
   components/
     lesson-list.tsx          读取 catalog（服务端组件），交给 lesson-nav
@@ -46,10 +54,13 @@ web/
     reader/
       reader.tsx             播放状态、逐帧查找当前词、自动滚动、循环、快捷键
       transcript.tsx         文本渲染，句子和单词高亮，循环范围标记，选中文字设 AB 循环
-      player-bar.tsx         进度条（含 AB 色带）、播放、上一句/下一句、AB 与单句循环按钮
+      player-bar.tsx         进度条（含 AB 色带）、播放、上一句/下一句、AB 与单句循环按钮、收藏本句
+      use-favorites.ts       收藏的读取、口令、立即生效的修改和按顺序发送
   lib/
     content.ts               数据读取与 zod 校验，类型由 schema 推导（server-only）
     lesson-id.ts             取目录名开头的编号
+    favorites.ts             收藏的格式、修改规则、按原文重新定位（服务端和浏览器共用）
+    favorites-store.ts       收藏存在哪：R2，或开发时的本地文件；口令校验（server-only）
     timeline.ts              时间轴与二分查找
     utils/style.ts           cn()：clsx + tailwind-merge 合并 class
   styles/                    全局样式，由 layout.tsx 引入 tailwindcss.css
@@ -74,8 +85,36 @@ web/
   - 正文里范围内的句子带浅 accent 底色，首尾有 A / B 标记（只按了 A 时是描边的 A）；进度条上用色带标出范围。AB 按钮只用来退出，不在 AB 循环时禁用。
   - 与单句循环互斥，开启一个会替换另一个。
 - 当前词离开视野中部时自动滚动；手动滚动后 4 秒内不自动跟随。
+- 收藏的句子在每行下半部画一道金色荧光笔底纹（背景图），可以和当前句、循环范围的底色叠在一起。
 
-## 5. 主题
+## 5. 收藏
+
+**操作**：按 F 或点播放栏的星标，收藏 / 取消收藏当前句（正在高亮的那句，未播放时是第一句）；在正文中选中一段，浮出菜单里点「收藏」，收藏选中的各句；如果这些句子都已收藏，按钮变成「取消收藏」。修改立即显示，请求按顺序发出；保存失败会提示，并从服务器重新读取。
+
+**格式**（`lib/favorites.ts`）：
+
+```json
+{ "schema": 1, "lessons": { "0001-introducing-yourself": [
+  { "sentence": 3, "text": "This episode is a story about me, …", "at": "2026-12-11T19:18:24.768Z" }
+] } }
+```
+
+- 按课程 slug 分组，组内按句子 id 排序。
+- 除了句子 id 还存原文：重新对齐后 id 可能错位，显示时先看原 id 处的原文是否一致，不一致就找原文相同的另一句；原文已不存在的收藏不显示，但仍保留在文件里。
+- 接口每次只收一个修改（收藏或取消收藏若干句），在服务端读出、修改、写回。写回用 ETag 做条件写入（`If-Match`，文件不存在时 `If-None-Match: *`），期间别的设备写过就随机等一会儿再重读重试，最多 5 次，所以多台设备同时改也不会互相覆盖。
+
+**口令**：网站是公开的，读写收藏都要带 `FAVORITES_TOKEN`。每台设备第一次收藏时弹窗输入一次，存在 `localStorage`；口令错误或失效会提示重新输入。没有口令的访客看不到收藏，阅读不受影响。
+
+**存在哪**（`lib/favorites-store.ts`）：
+
+| 环境 | R2 密钥 | 存储 | 口令 |
+|---|---|---|---|
+| 生产 | 有，且设置了 `FAVORITES_TOKEN` | R2 的 `user/favorites.json` | 必须 |
+| 生产 | 缺任一项 | 收藏关闭，接口返回 503，界面上不出现收藏 | — |
+| 开发 | 有 | R2（与线上同一份） | 设置了就要 |
+| 开发 | 无 | 本地 `pipeline/library/user/favorites.json` | 设置了就要 |
+
+## 6. 主题
 
 [Rosé Pine](https://rosepinetheme.com/palette/)：Dawn 为浅色，Moon 为深色。
 
@@ -86,7 +125,7 @@ web/
 - `dark:` 变体跟随 `data-theme="dark"`，不跟随系统设置。
 - 长文排版用 `@tailwindcss/typography`，写 `prose prose-rosepine`：`prose-rosepine` 把 prose 的各项颜色换成主题色，不需要再加 `dark:prose-invert`。
 
-## 6. 开发与部署
+## 7. 开发与部署
 
 课程资源默认从 R2 读取（`https://assets.astra.shiyu.me`，是 `env.ts` 里 `ASSETS_URL` 的默认值），本地开发和 Vercel 都不用配置：
 
@@ -123,5 +162,15 @@ cd web && pnpm install && pnpm dev
 ### 部署到 Vercel
 
 - Root Directory 设为 `web`。
-- 不需要环境变量；如果要指向别的桶或域名，再设置 `ASSETS_URL`，不带结尾斜杠。
+- 阅读不需要环境变量；如果要指向别的桶或域名，再设置 `ASSETS_URL`，不带结尾斜杠。
+- 收藏需要以下环境变量，缺任何一项收藏都会关闭：
+
+  | 变量 | 值 |
+  |---|---|
+  | `R2_ACCOUNT_ID` | Cloudflare 账户 ID（R2 概览页右侧） |
+  | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | R2 → 管理 API 令牌 → 创建令牌，权限选「对象读和写」，只限 `astra` 桶 |
+  | `FAVORITES_TOKEN` | 自己定的口令，至少 16 个字符，例如 `openssl rand -base64 24` 的输出 |
+  | `R2_BUCKET` | 可选，默认 `astra` |
+
+  本地想直接读写线上的收藏，把同样的变量写进 `web/.env.local`（已被 git 忽略）。
 - 构建时会读取 `catalog.json`，所以要先运行 `./sync_r2.sh` 同步。同步后线上列表最多 1 小时内更新，重新部署可以立即生效。

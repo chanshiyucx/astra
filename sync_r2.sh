@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pipeline/library/ 与网页读取的 Cloudflare R2 桶之间同步。
 #
-#   ./sync_r2.sh [--dry-run]        推送：library/ → R2，完整镜像（本地删掉的文件远端也删）
+#   ./sync_r2.sh [--dry-run]        推送：library/ → R2，完整镜像（本地删掉的文件远端也删；user/ 除外）
 #   ./sync_r2.sh pull [--dry-run]   拉取：R2 → library/，用于新机器恢复；不删除本地文件
 #
 # 推送前先运行 `python -m align catalog` 重新生成 catalog.json，slug 冲突时中止。
@@ -29,7 +29,8 @@ command -v rclone >/dev/null || { echo "❌ 未安装 rclone" >&2; exit 1; }
 
 # --checksum compares size + MD5 from the bucket listing, so no per-object HEAD requests for modtimes.
 # --s3-no-check-bucket: the bucket exists, and a bucket-scoped token may not call CreateBucket.
-RCLONE_FLAGS=(--checksum --fast-list --s3-no-check-bucket --exclude ".DS_Store" --transfers 8)
+# user/ holds what the website writes (favorites): never pushed, pulled or deleted from here.
+RCLONE_FLAGS=(--checksum --fast-list --s3-no-check-bucket --exclude ".DS_Store" --exclude "user/**" --transfers 8)
 # Flags for the transfer itself; built by appending so no empty array is expanded (macOS bash 3.2 + set -u).
 TRANSFER_FLAGS=("${RCLONE_FLAGS[@]}" --progress)
 if $DRY_RUN; then

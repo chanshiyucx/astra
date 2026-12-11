@@ -5,7 +5,9 @@ import { PauseFilled } from '@mingcute/react/core-filled/pause'
 import { PlayFilled } from '@mingcute/react/core-filled/play'
 import { SkipForwardFilled } from '@mingcute/react/core-filled/skip-forward'
 import { SkipPreviousFilled } from '@mingcute/react/core-filled/skip-previous'
+import { StarFilled } from '@mingcute/react/core-filled/star'
 import { RepeatOneRegular } from '@mingcute/react/core-regular/repeat-one'
+import { StarRegular } from '@mingcute/react/core-regular/star'
 import {
   useEffect,
   useState,
@@ -33,6 +35,9 @@ type Props = {
   onNextSentence: () => void
   onToggleLoop: () => void
   onExitRange: () => void
+  /** Whether the sentence playing now is a favorite; null hides the button. */
+  favorite: boolean | null
+  onToggleFavorite: () => void
 }
 
 export function PlayerBar({
@@ -47,6 +52,8 @@ export function PlayerBar({
   onNextSentence,
   onToggleLoop,
   onExitRange,
+  favorite,
+  onToggleFavorite,
 }: Props) {
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
@@ -162,6 +169,27 @@ export function PlayerBar({
           >
             <RepeatOneRegular size={18} aria-hidden />
           </button>
+          {favorite !== null && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-pressed={favorite}
+              aria-label="收藏本句"
+              title={favorite ? '取消收藏本句 (F)' : '收藏本句 (F)'}
+              className={cn(
+                'grid size-9 place-items-center rounded-lg transition-colors md:size-8',
+                favorite
+                  ? 'text-gold hover:bg-overlay'
+                  : 'text-subtle hover:bg-overlay hover:text-text',
+              )}
+            >
+              {favorite ? (
+                <StarFilled size={18} aria-hidden />
+              ) : (
+                <StarRegular size={18} aria-hidden />
+              )}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1 md:gap-3.5">

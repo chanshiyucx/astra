@@ -238,7 +238,7 @@ conda 环境里的可执行文件写死了绝对路径，**移动或重命名项
 ./sync_r2.sh pull         # 拉取：新机器从 R2 恢复 library/，不删除本地文件
 ```
 
-- 推送是镜像：本地删掉或改名的文件，远端也会删除。`catalog.json` 里没有课程时脚本拒绝推送，避免空目录覆盖掉桶里的内容。
+- 推送是镜像：本地删掉或改名的文件，远端也会删除。`user/` 除外，那里是网页写入的收藏（见 web.md），推送和拉取都不碰它。`catalog.json` 里没有课程时脚本拒绝推送，避免空目录覆盖掉桶里的内容。
 - 用大小和 MD5 判断文件是否变化（`--checksum`），只重新生成了 `alignment.json`、内容没变时不会重新上传。
 - 被替换或删除的文件会清除 CDN 缓存（Cloudflare 默认在边缘缓存 `.mp3`）。需要设置 `CLOUDFLARE_ZONE_ID` 和 `CLOUDFLARE_API_TOKEN`（权限 Zone → Cache Purge），没设置时脚本会列出需要手动清除的 URL。
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MobileHeader } from '@/components/nav'
 import { PlayerBar } from '@/components/reader/player-bar'
 import { Transcript, type LoopView } from '@/components/reader/transcript'
+import { useFavorites } from '@/components/reader/use-favorites'
 import type { Lesson } from '@/lib/content'
 import { buildTimeline, indexAt } from '@/lib/timeline'
 
@@ -22,12 +23,14 @@ const MANUAL_SCROLL_HOLD_MS = 4000
 type Loop = { kind: 'sentence' | 'range'; first: number; last: number }
 
 type Props = {
+  /** The catalog slug, which favorites are filed under. */
+  lessonId: string
   lesson: Lesson
   title: string
   audioSrc: string
 }
 
-export function Reader({ lesson, title, audioSrc }: Props) {
+export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const manualScrollAt = useRef(0)
@@ -54,6 +57,12 @@ export function Reader({ lesson, title, audioSrc }: Props) {
     loopRef.current = next
     setLoopState(next)
   }, [])
+  const {
+    ids: favoriteIds,
+    toggle: toggleFavorites,
+    enabled: favoritesEnabled,
+  } = useFavorites(lessonId, lesson.sentences)
+
   // "A" pressed, waiting for "B": an index into `spans`.
   const [pendingA, setPendingA] = useState<number | null>(null)
 
@@ -189,6 +198,13 @@ export function Reader({ lesson, title, audioSrc }: Props) {
     setPendingA(null)
   }, [sentenceNow, pendingA, setLoop])
 
+  /** F: favorite the sentence playing now, or take it out of the favorites. */
+  const toggleFavoriteNow = useCallback(() => {
+    if (spans.length > 0) {
+      void toggleFavorites([spans[sentenceNow()].id])
+    }
+  }, [spans, sentenceNow, toggleFavorites])
+
   const exitRange = useCallback(() => {
     setPendingA(null)
     if (loopRef.current?.kind === 'range') {
@@ -258,6 +274,7 @@ export function Reader({ lesson, title, audioSrc }: Props) {
       r: toggleSentenceLoop,
       a: markA,
       b: markB,
+      f: toggleFavoriteNow,
       Escape: exitRange,
     }
     const onKey = (e: KeyboardEvent) => {
@@ -281,7 +298,15 @@ export function Reader({ lesson, title, audioSrc }: Props) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, jumpSentence, toggleSentenceLoop, markA, markB, exitRange])
+  }, [
+    togglePlay,
+    jumpSentence,
+    toggleSentenceLoop,
+    markA,
+    markB,
+    toggleFavoriteNow,
+    exitRange,
+  ])
 
   const onWordClick = useCallback((ms: number) => seek(ms, true), [seek])
   const onManualScroll = () => {
@@ -324,8 +349,10 @@ export function Reader({ lesson, title, audioSrc }: Props) {
             currentSentence={active?.sentence ?? -1}
             currentWord={active?.word ?? -1}
             loop={loopView}
+            favorites={favoriteIds}
             onWordClick={onWordClick}
             onLoopSelection={loopSentences}
+            onFavoriteSelection={favoritesEnabled ? toggleFavorites : null}
           />
         </article>
       </div>
@@ -345,6 +372,13 @@ export function Reader({ lesson, title, audioSrc }: Props) {
         onNextSentence={() => jumpSentence(1)}
         onToggleLoop={toggleSentenceLoop}
         onExitRange={exitRange}
+        // The sentence highlighted now, else the first: the one F would save.
+        favorite={
+          favoritesEnabled
+            ? favoriteIds.has(active?.sentence ?? spans[0]?.id ?? -1)
+            : null
+        }
+        onToggleFavorite={toggleFavoriteNow}
       />
       <audio ref={audioRef} src={audioSrc} preload="metadata" />
     </>

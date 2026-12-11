@@ -38,6 +38,7 @@ async function LessonReader({
   return (
     <Reader
       key={entry.id}
+      lessonId={entry.id}
       lesson={lesson}
       title={entry.title}
       audioSrc={audioUrl(entry, lesson)}

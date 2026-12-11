@@ -1,6 +1,7 @@
 'use client'
 
 import { RepeatRegular } from '@mingcute/react/core-regular/repeat'
+import { StarRegular } from '@mingcute/react/core-regular/star'
 import {
   Fragment,
   memo,
@@ -30,9 +31,13 @@ type Props = {
   /** Index into the current sentence's words. */
   currentWord: number
   loop: LoopView | null
+  /** Ids of the favorite sentences. */
+  favorites: Set<number>
   onWordClick: (ms: number) => void
   /** Loop the sentences from `firstId` to `lastId`. */
   onLoopSelection: (firstId: number, lastId: number) => void
+  /** Favorite the selected sentences, or unfavorite them if all are; null when favorites are off. */
+  onFavoriteSelection: ((ids: number[]) => void) | null
 }
 
 export const Transcript = memo(function Transcript({
@@ -40,8 +45,10 @@ export const Transcript = memo(function Transcript({
   currentSentence,
   currentWord,
   loop,
+  favorites,
   onWordClick,
   onLoopSelection,
+  onFavoriteSelection,
 }: Props) {
   const sentences = useMemo(
     () => new Map(lesson.sentences.map((s) => [s.id, s])),
@@ -94,6 +101,7 @@ export const Transcript = memo(function Transcript({
                     sentence={sentences.get(id)!}
                     currentWord={id === currentSentence ? currentWord : -1}
                     looped={loop?.ids.has(id) ?? false}
+                    favorite={favorites.has(id)}
                     flagA={
                       loop?.a === id ? (loop.pending ? 'pending' : 'set') : null
                     }
@@ -107,27 +115,63 @@ export const Transcript = memo(function Transcript({
       </div>
 
       {selection && (
-        <button
-          type="button"
+        <div
           lang="zh-CN"
-          // Keep the selection while the button is pressed.
+          // Keep the selection while a button is pressed.
           onPointerDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onLoopSelection(selection.first, selection.last)
-            document.getSelection()?.removeAllRanges()
-          }}
           style={{ left: selection.x, top: selection.y }}
-          className="absolute z-10 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-medium whitespace-nowrap text-surface shadow-card transition-opacity hover:opacity-90 dark:text-base"
+          className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
         >
-          <RepeatRegular size={14} aria-hidden />
-          循环这段
-        </button>
+          <SelectionButton
+            onClick={() => onLoopSelection(selection.first, selection.last)}
+          >
+            <RepeatRegular size={14} aria-hidden />
+            循环这段
+          </SelectionButton>
+          {onFavoriteSelection && (
+            <SelectionButton onClick={() => onFavoriteSelection(selection.ids)}>
+              <StarRegular size={14} aria-hidden />
+              {selection.ids.every((id) => favorites.has(id))
+                ? '取消收藏'
+                : '收藏'}
+            </SelectionButton>
+          )}
+        </div>
       )}
     </div>
   )
 })
 
-type SelectionMenu = { first: number; last: number; x: number; y: number }
+/** A button in the menu over a selection; clears the selection once used. */
+function SelectionButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onClick()
+        document.getSelection()?.removeAllRanges()
+      }}
+      className="hover:bg-black/10 flex h-full items-center gap-1.5 px-3 transition-colors"
+    >
+      {children}
+    </button>
+  )
+}
+
+/** The sentences with selected text in them, in order, and where the menu goes. */
+type SelectionMenu = {
+  ids: number[]
+  first: number
+  last: number
+  x: number
+  y: number
+}
 
 /**
  * The sentences a text selection inside `boxRef` covers, and where to put the button
@@ -162,6 +206,7 @@ function useSentenceSelection(boxRef: React.RefObject<HTMLDivElement | null>) {
       const end = rects[rects.length - 1] ?? range.getBoundingClientRect()
       const b = box.getBoundingClientRect()
       setMenu({
+        ids,
         first: ids[0],
         last: ids[ids.length - 1],
         x: Math.min(Math.max(end.right - b.left, 56), b.width - 56),
@@ -225,12 +270,14 @@ const SentenceText = memo(function SentenceText({
   sentence,
   currentWord,
   looped,
+  favorite,
   flagA,
   flagB,
 }: {
   sentence: Sentence
   currentWord: number
   looped: boolean
+  favorite: boolean
   flagA: 'set' | 'pending' | null
   flagB: boolean
 }) {
@@ -276,6 +323,10 @@ const SentenceText = memo(function SentenceText({
         '-mx-1 rounded-[5px] box-decoration-clone px-1 py-[3px] transition-colors',
         // The sentence playing now, else a faint accent wash over the ones being looped.
         currentWord >= 0 ? 'bg-overlay' : looped && 'bg-accent/10',
+        // A highlighter stroke along the lower part of each line: an image, so it shows
+        // over the color fills above.
+        favorite &&
+          'bg-linear-to-b from-transparent from-55% to-gold/35 to-55% dark:to-gold/50',
       )}
     >
       {flagA && <Flag label="A" pending={flagA === 'pending'} />}
