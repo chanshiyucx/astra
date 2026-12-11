@@ -5,28 +5,14 @@ import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { ThemeToggle } from '@/components/theme'
 import { cn } from '@/lib/utils/style'
 
-type Nav = {
-  open: boolean
-  setOpen: (open: boolean) => void
-  /**
-   * The lesson in focus, kept across the sidebar's two tabs: the one open under 全部课程,
-   * or the one the favorites list is at. Null before any lesson has been picked.
-   */
-  lesson: string | null
-  setLesson: (lesson: string | null) => void
-}
+type Nav = { open: boolean; setOpen: (open: boolean) => void }
 
 const NavContext = createContext<Nav | null>(null)
 
-/** Whether the sidebar is open as a drawer (only phones use it), and the lesson in focus. */
+/** Whether the sidebar is open as a drawer; only phones use it. */
 export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const [lesson, setLesson] = useState<string | null>(null)
-  return (
-    <NavContext value={{ open, setOpen, lesson, setLesson }}>
-      {children}
-    </NavContext>
-  )
+  return <NavContext value={{ open, setOpen }}>{children}</NavContext>
 }
 
 export function useNav(): Nav {

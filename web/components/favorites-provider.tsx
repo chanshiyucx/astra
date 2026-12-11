@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { TokenUnlock } from '@/components/favorites/token-unlock'
 import {
   applyChange,
   favoritesSchema,
@@ -57,8 +58,8 @@ export async function callFavorites(
 type FavoritesContext = {
   favorites: Favorites
   status: FavoritesStatus
-  /** Ask for the token, then load with it; resolves to true once favorites can be used. */
-  unlock: () => Promise<boolean>
+  /** Try a token: kept and loaded with if right; resolves to whether it was. */
+  tryToken: (token: string) => Promise<boolean>
   /**
    * Change one lesson's favorites. `build` gets that lesson's favorites as they are now and
    * returns the change, or null for none. Shows at once; requests go out one at a time, in order.
@@ -119,18 +120,31 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     void load()
   }, [load])
 
-  const unlock = useCallback(async () => {
-    const token = window.prompt('输入收藏口令（每台设备只需输入一次）')?.trim()
-    if (!token) {
-      return false
-    }
-    localStorage.setItem(TOKEN_KEY, token)
-    const ok = await load()
-    if (!ok && localStorage.getItem(TOKEN_KEY) === null) {
-      window.alert('口令不对')
-    }
-    return ok
-  }, [load])
+  const tryToken = useCallback(
+    (token: string) => {
+      localStorage.setItem(TOKEN_KEY, token)
+      return load()
+    },
+    [load],
+  )
+
+  // Changing favorites on a locked device asks for the token in a dialog first.
+  const [asking, setAsking] = useState(false)
+  const answer = useRef<((ok: boolean) => void) | null>(null)
+  const unlock = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        answer.current?.(false)
+        answer.current = resolve
+        setAsking(true)
+      }),
+    [],
+  )
+  const closeDialog = useCallback((ok: boolean) => {
+    answer.current?.(ok)
+    answer.current = null
+    setAsking(false)
+  }, [])
 
   const change = useCallback<FavoritesContext['change']>(
     async (lesson, build) => {
@@ -157,11 +171,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
           setFavorites(favoritesSchema.parse(body))
         } catch (e) {
           console.error(e)
-          window.alert(
-            e instanceof HttpError && e.status === 401
-              ? '收藏口令已失效，请重新输入'
-              : '收藏没有保存，请稍后再试',
-          )
+          if (!(e instanceof HttpError && e.status === 401)) {
+            window.alert('收藏没有保存，请稍后再试')
+          }
+          // A 401 here means the token changed: load() forgets it and the token is asked again.
           await load()
         }
       }
@@ -174,8 +187,20 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const saved = useCallback(() => queue.current, [])
 
   return (
-    <Context value={{ favorites, status, unlock, change, saved }}>
+    <Context value={{ favorites, status, tryToken, change, saved }}>
       {children}
+      {asking && (
+        <TokenDialog
+          onSubmit={async (token) => {
+            const ok = await tryToken(token)
+            if (ok) {
+              closeDialog(true)
+            }
+            return ok
+          }}
+          onClose={() => closeDialog(false)}
+        />
+      )}
     </Context>
   )
 }
@@ -188,4 +213,45 @@ export function useFavoritesContext(): FavoritesContext {
     )
   }
   return context
+}
+
+/** The token field over the page, for a change made before this device has the token. */
+function TokenDialog({
+  onSubmit,
+  onClose,
+}: {
+  onSubmit: (token: string) => Promise<boolean>
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation()
+        onClose()
+      }
+    }
+    // Capture, so Esc closes this before the player sees it.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  return (
+    <div
+      role="dialog"
+      aria-modal
+      aria-label="输入收藏口令"
+      className="fixed inset-0 z-50 grid place-items-center p-6"
+    >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="关闭"
+        onClick={onClose}
+        className="absolute inset-0 bg-text/20 backdrop-blur-[2px]"
+      />
+      <div className="relative flex w-full max-w-sm justify-center rounded-2xl bg-base p-8 shadow-card">
+        <TokenUnlock onSubmit={onSubmit} />
+      </div>
+    </div>
+  )
 }

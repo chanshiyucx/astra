@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { applyChange, favoritesChangeSchema } from '@/lib/favorites'
-import { authorized, favoritesStore } from '@/lib/favorites-store'
+import { checkToken, favoritesStore } from '@/lib/favorites-store'
 
 /** Read-modify-write retries when another device wrote in between, after a random pause. */
 const ATTEMPTS = 5
@@ -19,12 +19,12 @@ function reply(body: unknown, status = 200) {
 }
 
 /** The store, or the response to send instead: 503 while favorites are off, 401 without the token. */
-function open(request: Request) {
+async function open(request: Request) {
   const store = favoritesStore()
   if (!store) {
     return { error: reply({ error: 'favorites are not configured' }, 503) }
   }
-  if (!authorized(request)) {
+  if (!(await checkToken(request))) {
     return { error: reply({ error: 'wrong or missing token' }, 401) }
   }
   return { store }
@@ -32,7 +32,7 @@ function open(request: Request) {
 
 /** Every favorite, all lessons: the file is small. */
 export async function GET(request: Request) {
-  const { store, error } = open(request)
+  const { store, error } = await open(request)
   if (error) {
     return error
   }
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
 
 /** Apply one change (lib/favorites.ts) and answer with the whole file as saved. */
 export async function POST(request: Request) {
-  const { store, error } = open(request)
+  const { store, error } = await open(request)
   if (error) {
     return error
   }

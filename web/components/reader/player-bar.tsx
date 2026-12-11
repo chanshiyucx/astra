@@ -56,6 +56,9 @@ export function usePlaying(audioRef: RefObject<HTMLAudioElement | null>) {
     const sync = () => setPlaying(!audio.paused)
     const events = ['play', 'pause', 'ended', 'emptied']
     events.forEach((name) => audio.addEventListener(name, sync))
+    // Read it now too: while the page was hidden (Next keeps it mounted) nobody was listening,
+    // and the pause on leaving went unheard.
+    queueMicrotask(sync)
     return () => events.forEach((name) => audio.removeEventListener(name, sync))
   }, [audioRef])
   return playing
@@ -86,6 +89,7 @@ export function PlayerBar({
     }
     const events = ['seeked', 'timeupdate', 'loadedmetadata', 'durationchange']
     events.forEach((name) => audio.addEventListener(name, sync))
+    queueMicrotask(sync)
     return () => events.forEach((name) => audio.removeEventListener(name, sync))
   }, [audioRef])
 

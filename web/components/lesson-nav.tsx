@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect } from 'react'
 import { useFavoritesContext } from '@/components/favorites-provider'
 import { useNav } from '@/components/nav'
+import { useProgress } from '@/lib/progress'
 import { formatTime } from '@/lib/timeline'
 import { cn } from '@/lib/utils/style'
 
@@ -19,7 +20,7 @@ export type LessonItem = {
 
 const FAVORITES = '/favorites'
 
-/** The id at the start of a group on the favorites page; the sidebar scrolls to it. */
+/** The id at the start of a lesson's group on the favorites page. */
 export function favoritesGroupId(lesson: string): string {
   return `favorites-${lesson}`
 }
@@ -30,7 +31,11 @@ export function favoritesGroupId(lesson: string): string {
  */
 export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const pathname = usePathname()
-  const { setOpen, lesson: focus, setLesson } = useNav()
+  const { setOpen } = useNav()
+  const focus = useProgress((s) => s.lesson)
+  const favoritesAt = useProgress((s) => s.favorites?.lesson ?? null)
+  const setLesson = useProgress((s) => s.setLesson)
+  const jumpFavorites = useProgress((s) => s.jumpFavorites)
   const { favorites, status } = useFavoritesContext()
   const onFavorites = pathname === FAVORITES
   const opened = /^\/lessons\/([^/]+)$/.exec(pathname)?.[1] ?? null
@@ -59,6 +64,8 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           href={FAVORITES}
           active={onFavorites}
           count={counts ? total : null}
+          // Arriving from a lesson: the list goes to that lesson's favorites, if it has any.
+          onClick={() => !onFavorites && focus && jumpFavorites(focus, 'keep')}
         >
           我的收藏
         </Tab>
@@ -104,8 +111,10 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                 )
 
               if (onFavorites) {
-                const active = lesson.id === focus
-                const empty = counts && count === 0
+                // Until favorites have loaded (no token yet, say) there is nothing to go to.
+                // The lesson the list's place is in, which is not always the one in focus.
+                const active = counts && lesson.id === favoritesAt
+                const empty = !counts || count === 0
                 return (
                   <li key={lesson.id}>
                     <button
@@ -114,13 +123,8 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                       aria-current={active ? 'location' : undefined}
                       onClick={() => {
                         setLesson(lesson.id)
+                        jumpFavorites(lesson.id, 'first')
                         setOpen(false)
-                        document
-                          .getElementById(favoritesGroupId(lesson.id))
-                          ?.scrollIntoView({
-                            block: 'start',
-                            behavior: 'smooth',
-                          })
                       }}
                       className={cn(
                         rowClass(active),
@@ -159,15 +163,18 @@ function Tab({
   href,
   active,
   count,
+  onClick,
   children,
 }: {
   href: Route
   active: boolean
   count: number | null
+  onClick?: () => void
   children: React.ReactNode
 }) {
   return (
     <Link
+      onClick={onClick}
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cn(

@@ -7,6 +7,7 @@ import { usePlayerKeys } from '@/components/reader/player-keys'
 import { Transcript, type LoopView } from '@/components/reader/transcript'
 import { useFavorites } from '@/components/reader/use-favorites'
 import type { Lesson } from '@/lib/content'
+import { useProgress, useProgressLoaded } from '@/lib/progress'
 import { buildTimeline, indexAt } from '@/lib/timeline'
 
 /** Start playback a little before a word or sentence so its onset is not clipped. */
@@ -115,6 +116,37 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   }, [wordStarts, spans, jumpTo])
 
   const active = timeline[current]
+
+  // Come back to the sentence last read here (paused: a reload may not start sound by itself),
+  // then keep that place as the reader moves on.
+  const loaded = useProgressLoaded()
+  const restored = useRef(false)
+  useEffect(() => {
+    if (!loaded || restored.current) {
+      return
+    }
+    restored.current = true
+    const spot = useProgress.getState().lessons[lessonId]
+    const audio = audioRef.current
+    if (spot && audio && spot.ms > 0) {
+      jumpTo(spot.ms)
+      // Before its metadata the audio may not take a position; set it again once it can.
+      if (audio.readyState < 1) {
+        audio.addEventListener('loadedmetadata', () => jumpTo(spot.ms), {
+          once: true,
+        })
+      }
+    }
+  }, [loaded, lessonId, jumpTo])
+  const saveLesson = useProgress((s) => s.saveLesson)
+  const sentenceStart = active
+    ? spans.find((s) => s.id === active.sentence)?.start
+    : undefined
+  useEffect(() => {
+    if (restored.current && sentenceStart !== undefined) {
+      saveLesson(lessonId, sentenceStart)
+    }
+  }, [sentenceStart, lessonId, saveLesson])
 
   // Keep the current word in the comfortable middle of the view.
   useEffect(() => {

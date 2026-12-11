@@ -35,8 +35,26 @@ export function favoritesStore(): Store | null {
   return production ? null : fileStore()
 }
 
+/**
+ * A wrong token waits this long for its 401, to slow guessing. The page also locks the field after
+ * a few misses (components/favorites/token-lockout.ts); stopping scripts is the Vercel Firewall's job.
+ */
+const WRONG_TOKEN_DELAY_MS = 1000
+
+/** Whether the request may use favorites; a wrong token is answered only after a pause. */
+export async function checkToken(request: Request): Promise<boolean> {
+  if (authorized(request)) {
+    return true
+  }
+  // No token at all is a device that has not asked yet: answer at once.
+  if (request.headers.has('authorization')) {
+    await new Promise((resolve) => setTimeout(resolve, WRONG_TOKEN_DELAY_MS))
+  }
+  return false
+}
+
 /** Whether the request carries FAVORITES_TOKEN; anyone may in development when it is unset. */
-export function authorized(request: Request): boolean {
+function authorized(request: Request): boolean {
   const expected = env.FAVORITES_TOKEN
   if (!expected) {
     return process.env.NODE_ENV !== 'production'

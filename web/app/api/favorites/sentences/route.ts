@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { audioUrl, getCatalog, getLesson } from '@/lib/content'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites'
-import { authorized, favoritesStore } from '@/lib/favorites-store'
+import { checkToken, favoritesStore } from '@/lib/favorites-store'
 import { lessonNumber } from '@/lib/lesson-id'
 
 function reply(body: unknown, status = 200) {
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   if (!store) {
     return reply({ error: 'favorites are not configured' }, 503)
   }
-  if (!authorized(request)) {
+  if (!(await checkToken(request))) {
     return reply({ error: 'wrong or missing token' }, 401)
   }
   const [{ favorites }, { lessons }] = await Promise.all([

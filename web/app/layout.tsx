@@ -6,6 +6,7 @@ import { FavoritesProvider } from '@/components/favorites-provider'
 import { LessonList, LessonListSkeleton } from '@/components/lesson-list'
 import { Logo } from '@/components/logo'
 import { NavProvider, Sidebar } from '@/components/nav'
+import { ProgressHydration } from '@/components/progress-hydration'
 import { ThemeToggle } from '@/components/theme'
 import { cn } from '@/lib/utils/style'
 import '@/styles/tailwindcss.css'
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           enableSystem
           disableTransitionOnChange
         >
+          <ProgressHydration />
           <FavoritesProvider>
             <NavProvider>
               <div className="flex h-dvh">
