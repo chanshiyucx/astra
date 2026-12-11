@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MobileHeader } from '@/components/nav'
+import {
+  FavoriteMarks,
+  type FavoriteMark,
+} from '@/components/reader/favorite-marks'
 import { PlayerBar } from '@/components/reader/player-bar'
 import { usePlayerKeys } from '@/components/reader/player-keys'
 import { Transcript, type LoopView } from '@/components/reader/transcript'
@@ -317,6 +321,27 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   })
 
   const onWordClick = useCallback((ms: number) => seek(ms, true), [seek])
+
+  // The favorites' ticks along the right edge. Picking one moves there and leaves playing or
+  // paused as it was; the text scrolls to it either way.
+  const favoriteMarks = useMemo<FavoriteMark[]>(
+    () =>
+      lesson.sentences.flatMap((s) =>
+        s.start != null && favoriteIds.has(s.id)
+          ? [{ id: s.id, start: s.start, text: s.text }]
+          : [],
+      ),
+    [lesson, favoriteIds],
+  )
+  const pickFavorite = useCallback(
+    (mark: FavoriteMark) => {
+      seek(mark.start, false)
+      scrollRef.current
+        ?.querySelector(`[data-sentence="${mark.id}"]`)
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    },
+    [seek],
+  )
   const onManualScroll = () => {
     manualScrollAt.current = Date.now()
   }
@@ -341,28 +366,35 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   return (
     <>
       <MobileHeader title={title} />
-      <div
-        ref={scrollRef}
-        onWheel={onManualScroll}
-        onTouchMove={onManualScroll}
-        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto"
-      >
-        <article className="mx-auto max-w-[720px] px-6 pt-6 pb-10 md:px-10 md:pt-16">
-          {/* On a phone the title is in the top bar. */}
-          <h1 className="mb-8 text-3xl font-extrabold max-md:hidden">
-            {title}
-          </h1>
-          <Transcript
-            lesson={lesson}
-            currentSentence={active?.sentence ?? -1}
-            currentWord={active?.word ?? -1}
-            loop={loopView}
-            favorites={favoriteIds}
-            onWordClick={onWordClick}
-            onLoopSelection={loopSentences}
-            onFavoriteSelection={favoritesEnabled ? toggleFavorites : null}
-          />
-        </article>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          onWheel={onManualScroll}
+          onTouchMove={onManualScroll}
+          className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto"
+        >
+          <article className="mx-auto max-w-[720px] px-6 pt-6 pb-10 md:px-10 md:pt-16">
+            {/* On a phone the title is in the top bar. */}
+            <h1 className="mb-8 text-3xl font-extrabold max-md:hidden">
+              {title}
+            </h1>
+            <Transcript
+              lesson={lesson}
+              currentSentence={active?.sentence ?? -1}
+              currentWord={active?.word ?? -1}
+              loop={loopView}
+              favorites={favoriteIds}
+              onWordClick={onWordClick}
+              onLoopSelection={loopSentences}
+              onFavoriteSelection={favoritesEnabled ? toggleFavorites : null}
+            />
+          </article>
+        </div>
+        <FavoriteMarks
+          marks={favoriteMarks}
+          duration={lesson.duration}
+          onPick={pickFavorite}
+        />
       </div>
       <PlayerBar
         audioRef={audioRef}

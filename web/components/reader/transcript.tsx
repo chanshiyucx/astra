@@ -1,5 +1,6 @@
 'use client'
 
+import { StarFilled } from '@mingcute/react/core-filled/star'
 import { RepeatRegular } from '@mingcute/react/core-regular/repeat'
 import { StarRegular } from '@mingcute/react/core-regular/star'
 import {
@@ -100,7 +101,7 @@ export const Transcript = memo(function Transcript({
                   <SentenceText
                     sentence={sentences.get(id)!}
                     currentWord={id === currentSentence ? currentWord : -1}
-                    looped={loop?.ids.has(id) ?? false}
+                    dimmed={!!loop && !loop.pending && !loop.ids.has(id)}
                     favorite={favorites.has(id)}
                     flagA={
                       loop?.a === id ? (loop.pending ? 'pending' : 'set') : null
@@ -120,14 +121,22 @@ export const Transcript = memo(function Transcript({
             onClick={() => onLoopSelection(selection.first, selection.last)}
           >
             <RepeatRegular size={14} aria-hidden />
-            循环这段
+            循环播放
           </SelectionButton>
           {onFavoriteSelection && (
             <SelectionButton onClick={() => onFavoriteSelection(selection.ids)}>
-              <StarRegular size={14} aria-hidden />
-              {selection.ids.every((id) => favorites.has(id))
-                ? '取消收藏'
-                : '收藏'}
+              {/* The star shows what is so now: filled, already favorites. */}
+              {selection.ids.every((id) => favorites.has(id)) ? (
+                <>
+                  <StarFilled size={14} aria-hidden />
+                  取消收藏
+                </>
+              ) : (
+                <>
+                  <StarRegular size={14} aria-hidden />
+                  收藏
+                </>
+              )}
             </SelectionButton>
           )}
         </SelectionPill>
@@ -287,7 +296,7 @@ export const SentenceText = memo(function SentenceText({
   sentence,
   mark = sentence.id,
   currentWord,
-  looped,
+  dimmed = false,
   favorite,
   flagA,
   flagB,
@@ -296,7 +305,8 @@ export const SentenceText = memo(function SentenceText({
   /** What the selection menu reports for this sentence: its id unless given. */
   mark?: number
   currentWord: number
-  looped: boolean
+  /** Outside the loop while one plays: faded, so the looped sentences stand out. */
+  dimmed?: boolean
   favorite: boolean
   flagA: 'set' | 'pending' | null
   flagB: boolean
@@ -322,7 +332,7 @@ export const SentenceText = memo(function SentenceText({
             'cursor-pointer rounded-[4px] transition-colors duration-100',
             // A tint and an underline in the accent; the text keeps its color so it stays readable.
             current
-              ? '-mx-[3px] bg-accent/15 px-[3px] py-px shadow-[inset_0_-2px_0_var(--color-accent)]'
+              ? '-mx-[3px] bg-accent/30 px-[3px] py-px shadow-[inset_0_-2px_0_var(--color-accent)]'
               : 'hover:text-accent',
           )}
         >
@@ -340,9 +350,11 @@ export const SentenceText = memo(function SentenceText({
     <span
       data-sentence={mark}
       className={cn(
-        '-mx-1 rounded-[5px] box-decoration-clone px-1 py-[3px] transition-colors',
-        // The sentence playing now, else a faint accent wash over the ones being looped.
-        currentWord >= 0 ? 'bg-overlay' : looped && 'bg-accent/10',
+        '-mx-1 rounded-[5px] box-decoration-clone px-1 py-[3px] transition-[background-color,opacity] duration-200',
+        // The sentence playing now: the same fill in a loop or not. A loop is shown by fading
+        // everything outside it, not by marking the sentences in it.
+        currentWord >= 0 && 'bg-overlay',
+        dimmed && 'opacity-40',
         // A highlighter stroke along the lower part of each line: an image, so it shows
         // over the color fills above.
         favorite &&

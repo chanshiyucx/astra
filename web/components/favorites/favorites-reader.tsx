@@ -700,6 +700,9 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
                   const i = index++
                   const current = i === cur
                   const isKept = kept.has(s)
+                  const looped =
+                    inRange(i) ||
+                    (loop?.kind === 'sentence' && loop.first === i)
                   return (
                     <div
                       key={s.id}
@@ -738,10 +741,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
                             sentence={s}
                             mark={i}
                             currentWord={current ? Math.max(word, 0) : -1}
-                            looped={
-                              inRange(i) ||
-                              (loop?.kind === 'sentence' && loop.first === i)
-                            }
+                            dimmed={loop !== null && !looped}
                             favorite={false}
                             flagA={
                               loop?.kind === 'range' && loop.first === i
@@ -774,10 +774,14 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
                   }}
                 >
                   <RepeatRegular size={14} aria-hidden />
-                  循环这几句
+                  循环播放
                 </SelectionButton>
                 <SelectionButton onClick={() => toggleSelection(selection.ids)}>
-                  <StarRegular size={14} aria-hidden />
+                  {selectionKept ? (
+                    <StarFilled size={14} aria-hidden />
+                  ) : (
+                    <StarRegular size={14} aria-hidden />
+                  )}
                   {selectionKept ? '取消收藏' : '收藏'}
                 </SelectionButton>
               </SelectionPill>
@@ -787,10 +791,10 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
       </div>
 
       <div className="relative shrink-0 bg-base px-4 py-2 md:bg-transparent md:px-10 md:py-3">
-        {/* One segment per sentence along the top edge; the A-B run stands taller. */}
+        {/* One segment per sentence along the top edge, as thick as the lesson page's bar. */}
         <div
           aria-hidden
-          className="absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px"
+          className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px pointer-coarse:h-5"
         >
           {items.map((_, i) => (
             <span
@@ -801,19 +805,29 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
               <span
                 className={cn(
                   'w-full rounded-[1px] transition-[height,background-color]',
-                  inRange(i) ? 'h-2' : 'h-1',
+                  'h-[3px] group-hover/bar:h-[5px]',
                   cur !== null && i <= cur
                     ? i < cur
                       ? 'bg-accent/60'
                       : 'bg-accent'
-                    : inRange(i)
-                      ? 'bg-accent/35'
-                      : 'bg-highlight-med',
+                    : 'bg-highlight-med',
                 )}
               />
             </span>
           ))}
         </div>
+        {/* The A-B run as a see-through band over its segments, bracketed at both ends, the
+            same as the lesson page's. */}
+        {loop?.kind === 'range' && (
+          <div
+            aria-hidden
+            style={{
+              left: `${(loop.first / items.length) * 100}%`,
+              right: `${((items.length - 1 - loop.last) / items.length) * 100}%`,
+            }}
+            className="pointer-events-none absolute top-0 z-20 h-2.5 -translate-y-1/2 rounded-[2px] border-x-2 border-accent bg-accent/25"
+          />
+        )}
         <PlayerControls
           playing={playing}
           loop={loop?.kind ?? null}
