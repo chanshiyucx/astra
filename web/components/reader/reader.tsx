@@ -57,6 +57,17 @@ export function Reader({ lesson, title, audioSrc }: Props) {
   // "A" pressed, waiting for "B": an index into `spans`.
   const [pendingA, setPendingA] = useState<number | null>(null)
 
+  // Where the last seek was aimed, before PREROLL_MS was taken off. Until playback
+  // reaches it, highlight the target rather than the word before it.
+  const targetRef = useRef<number | null>(null)
+  const jumpTo = useCallback((ms: number, exact = false) => {
+    const audio = audioRef.current
+    if (audio) {
+      targetRef.current = exact ? null : ms
+      audio.currentTime = (exact ? ms : Math.max(0, ms - PREROLL_MS)) / 1000
+    }
+  }, [])
+
   // Poll the audio clock every frame: `timeupdate` fires only ~4 times a second, too coarse for words.
   const [current, setCurrent] = useState(-1)
   useEffect(() => {
@@ -67,20 +78,25 @@ export function Reader({ lesson, title, audioSrc }: Props) {
         const ms = audio.currentTime * 1000
         const l = loopRef.current
         if (l && (audio.ended || (!audio.paused && ms >= spans[l.last].end))) {
-          audio.currentTime =
-            Math.max(0, spans[l.first].start - PREROLL_MS) / 1000
+          jumpTo(spans[l.first].start)
           if (audio.ended) {
             void audio.play()
           }
         } else {
-          setCurrent(indexAt(wordStarts, ms))
+          const target = targetRef.current
+          const inPreroll =
+            target !== null && ms < target && ms >= target - PREROLL_MS - 1
+          if (!inPreroll) {
+            targetRef.current = null
+          }
+          setCurrent(indexAt(wordStarts, inPreroll ? target : ms))
         }
       }
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [wordStarts, spans])
+  }, [wordStarts, spans, jumpTo])
 
   const active = timeline[current]
 
@@ -121,7 +137,7 @@ export function Reader({ lesson, title, audioSrc }: Props) {
       if (!audio) {
         return
       }
-      audio.currentTime = (exact ? ms : Math.max(0, ms - PREROLL_MS)) / 1000
+      jumpTo(ms, exact)
       manualScrollAt.current = 0
       const l = loopRef.current
       if (l) {
@@ -136,7 +152,7 @@ export function Reader({ lesson, title, audioSrc }: Props) {
         void audio.play()
       }
     },
-    [sentenceStarts, setLoop],
+    [sentenceStarts, setLoop, jumpTo],
   )
 
   const toggleSentenceLoop = useCallback(() => {
