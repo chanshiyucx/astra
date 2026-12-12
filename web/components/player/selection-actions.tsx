@@ -29,6 +29,7 @@ export function SelectionActions({
       lang="zh-CN"
       // Preserve the text selection.
       onPointerDown={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
       style={{ left: menu.x, top: menu.y }}
       className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
     >
@@ -120,9 +121,29 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         timer = window.setTimeout(update, 200)
       }
     }
+    // The browser can open its menu before the debounced selection update.
+    const box = boxRef.current
+    const onContextMenu = (event: MouseEvent) => {
+      const sentence =
+        event.target instanceof Element &&
+        event.target.closest('[data-sentence]')
+      const sel = document.getSelection()
+      if (!sentence || !sel || sel.isCollapsed || !sel.rangeCount) {
+        return
+      }
+      const range = sel.getRangeAt(0)
+      if (
+        box?.contains(range.commonAncestorContainer) &&
+        hasSelectedText(range, sentence)
+      ) {
+        event.preventDefault()
+      }
+    }
+    box?.addEventListener('contextmenu', onContextMenu)
     document.addEventListener('selectionchange', onChange)
     return () => {
       window.clearTimeout(timer)
+      box?.removeEventListener('contextmenu', onContextMenu)
       document.removeEventListener('selectionchange', onChange)
     }
   }, [boxRef])
