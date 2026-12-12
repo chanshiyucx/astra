@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pipeline/library/ 与网页读取的 Cloudflare R2 桶之间同步。
 #
-#   ./sync_r2.sh [--dry-run]        推送：library/ → R2，完整镜像（本地删掉的文件远端也删；user/ 除外）
+#   ./sync_r2.sh [--dry-run]        推送：library/ → R2，完整镜像（涉及删除远端文件时需确认；user/ 除外）
 #   ./sync_r2.sh pull [--dry-run]   拉取：R2 → library/，用于新机器恢复；不删除本地文件
 #
 # 推送前先运行 `python -m align catalog` 重新生成 catalog.json，slug 冲突时中止。
@@ -61,6 +61,28 @@ rclone check "$LOCAL" "$REMOTE" "${RCLONE_FLAGS[@]}" --combined "$work/combined.
   --log-level ERROR >/dev/null 2>"$work/check.log" || true
 [ -f "$work/combined.txt" ] || { cat "$work/check.log" >&2; echo "❌ rclone check 失败" >&2; exit 1; }
 grep -E '^[*-] ' "$work/combined.txt" | cut -c3- > "$work/stale.txt" || true
+grep -E '^- ' "$work/combined.txt" | cut -c3- > "$work/delete.txt" || true
+
+if [ -s "$work/delete.txt" ]; then
+  delete_count=$(wc -l < "$work/delete.txt" | tr -d ' ')
+  echo "⚠️  即将从 $REMOTE 删除以下 $delete_count 个远端文件（新设备或本地不完整请先运行 ./sync_r2.sh pull）："
+  head -n 20 "$work/delete.txt" | sed 's/^/  - /'
+  if [ "$delete_count" -gt 20 ]; then
+    echo "  ... 以及另外 $((delete_count - 20)) 个文件"
+  fi
+  if ! $DRY_RUN; then
+    if [ ! -t 0 ]; then
+      echo "❌ 非交互终端禁止自动删除远端文件，已中止" >&2
+      exit 1
+    fi
+    printf '确认删除以上 %s 个远端文件？输入 yes 继续: ' "$delete_count"
+    IFS= read -r answer || answer=""
+    if [ "$answer" != "yes" ]; then
+      echo "已取消同步。"
+      exit 1
+    fi
+  fi
+fi
 
 rclone sync "$LOCAL" "$REMOTE" "${TRANSFER_FLAGS[@]}"
 
