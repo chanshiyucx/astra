@@ -304,7 +304,7 @@ function PlayerShell({
       ? '设置终点 B'
       : '设置起点 A'
   return (
-    <div className="relative shrink-0 bg-base px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-colors max-[370px]:px-2 md:bg-transparent md:px-10 md:py-3">
+    <div className="relative shrink-0 bg-base px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] transition-colors max-[370px]:px-2 md:bg-transparent md:px-10 md:py-3">
       {awaitingEnd && (
         <span
           role="status"
@@ -373,7 +373,7 @@ function PlayerShell({
           <button
             type="button"
             onClick={onTogglePlay}
-            className="grid size-11 place-items-center rounded-full bg-accent text-surface shadow-card transition-transform duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95 md:size-10 dark:text-base"
+            className="grid size-12 place-items-center rounded-full bg-accent text-surface shadow-card transition-transform duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95 md:size-10 dark:text-base"
             aria-label={playing ? '暂停' : '播放'}
             data-tip={`${playing ? '暂停' : '播放'} · 空格`}
           >
