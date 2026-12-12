@@ -1,6 +1,5 @@
 import { LessonNav, type LessonItem } from '@/components/lesson-nav'
-import { getCatalog } from '@/lib/content'
-import { lessonNumber } from '@/lib/lesson-id'
+import { getCatalog, lessonNumber } from '@/lib/content'
 
 export async function LessonList() {
   const { lessons } = await getCatalog()

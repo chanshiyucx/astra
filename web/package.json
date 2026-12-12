@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type-check": "next typegen && tsc --noEmit",
-    "check": "pnpm run lint && pnpm run type-check && pnpm run format:check"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test 'lib/**/*.test.ts'",
+    "check": "pnpm run lint && pnpm run type-check && pnpm run format:check && pnpm run test"
   },
   "dependencies": {
     "@mingcute/react": "^3.1.0",

@@ -72,12 +72,15 @@ export function subscribeLockout(listener: () => void) {
 /** The lockout in force now, or null. */
 export function getLockout(): TokenLockout | null {
   const raw = readRaw()
-  // useSyncExternalStore needs the same object back until the stored value changes.
+  // useSyncExternalStore needs the same object back until the stored value changes, or the
+  // lockout runs out while it stays the same.
   if (raw !== cachedRaw) {
     const { lockedUntil, durationMs } = readRecord(raw)
     cachedRaw = raw
     cachedLockout =
       lockedUntil > Date.now() ? { lockedUntil, durationMs } : null
+  } else if (cachedLockout && cachedLockout.lockedUntil <= Date.now()) {
+    cachedLockout = null
   }
   return cachedLockout
 }

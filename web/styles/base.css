@@ -22,4 +22,14 @@
   ::selection {
     background-color: var(--color-highlight-med);
   }
+
+  /* Prevent page scrolling behind open modal dialogs. */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }

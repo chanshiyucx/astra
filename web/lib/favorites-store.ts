@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { AwsClient } from 'aws4fetch'
+import { NextResponse } from 'next/server'
 import { env } from '@/env'
 import { favoritesSchema, NO_FAVORITES, type Favorites } from '@/lib/favorites'
 
@@ -35,6 +36,28 @@ export function favoritesStore(): Store | null {
   return production ? null : fileStore()
 }
 
+/** A JSON answer that no cache keeps: favorites change from any device. */
+export function jsonNoStore(body: unknown, status = 200) {
+  return NextResponse.json(body, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  })
+}
+
+/** The store, or the response to send instead: 503 while favorites are off, 401 without the token. */
+export async function openFavorites(request: Request) {
+  const store = favoritesStore()
+  if (!store) {
+    return {
+      error: jsonNoStore({ error: 'favorites are not configured' }, 503),
+    }
+  }
+  if (!(await checkToken(request))) {
+    return { error: jsonNoStore({ error: 'wrong or missing token' }, 401) }
+  }
+  return { store }
+}
+
 /**
  * A wrong token waits this long for its 401, to slow guessing. The page also locks the field after
  * a few misses (components/favorites/token-lockout.ts); stopping scripts is the Vercel Firewall's job.
@@ -59,7 +82,9 @@ function authorized(request: Request): boolean {
   if (!expected) {
     return process.env.NODE_ENV !== 'production'
   }
-  const given = request.headers.get('authorization')?.replace(/^Bearer /, '')
+  const given = /^Bearer (.+)$/.exec(
+    request.headers.get('authorization') ?? '',
+  )?.[1]
   // Compare digests: timingSafeEqual needs equal lengths, and this hides the token's length.
   return given != null && timingSafeEqual(sha256(given), sha256(expected))
 }

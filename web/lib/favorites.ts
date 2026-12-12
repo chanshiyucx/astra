@@ -46,11 +46,12 @@ export function applyChange(
   const current = favorites.lessons[lesson] ?? []
   let next: Favorite[]
   if (on) {
-    // Saving a sentence again replaces it, so its text is the latest.
-    const ids = new Set(sentences.map((s) => s.sentence))
+    // Saving a sentence again replaces it, so its text is the latest. Keyed by id, so a
+    // request naming one twice still files it once.
+    const added = new Map(sentences.map((s) => [s.sentence, { ...s, at }]))
     next = [
-      ...current.filter((f) => !ids.has(f.sentence)),
-      ...sentences.map((s) => ({ ...s, at })),
+      ...current.filter((f) => !added.has(f.sentence)),
+      ...added.values(),
     ].sort((a, b) => a.sentence - b.sentence)
   } else {
     const gone = new Set(sentences.map((s) => key(s)))

@@ -7,31 +7,24 @@ import {
   Fragment,
   memo,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type MouseEvent,
+  type ReactNode,
+  type RefObject,
 } from 'react'
 import type { Lesson, Sentence } from '@/lib/content'
+import { loopMarks, type LoopState } from '@/lib/playback'
 import { cn } from '@/lib/utils/style'
-
-/** What the text shows of a loop, by sentence id. */
-export type LoopView = {
-  /** Sentences being repeated. */
-  ids: Set<number>
-  /** Where the A and B flags go; null for a single-sentence loop. */
-  a: number | null
-  b: number | null
-  /** A is marked and B is not yet. */
-  pending: boolean
-}
 
 type Props = {
   lesson: Lesson
+  /** Sentence id → index among the spoken sentences, which the loop counts in. */
+  spanIndex: Map<number, number>
   currentSentence: number
   /** Index into the current sentence's words. */
   currentWord: number
-  loop: LoopView | null
+  loop: LoopState
   /** Ids of the favorite sentences. */
   favorites: Set<number>
   onWordClick: (ms: number) => void
@@ -41,8 +34,9 @@ type Props = {
   onFavoriteSelection: ((ids: number[]) => void) | null
 }
 
-export const Transcript = memo(function Transcript({
+export function Transcript({
   lesson,
+  spanIndex,
   currentSentence,
   currentWord,
   loop,
@@ -51,10 +45,7 @@ export const Transcript = memo(function Transcript({
   onLoopSelection,
   onFavoriteSelection,
 }: Props) {
-  const sentences = useMemo(
-    () => new Map(lesson.sentences.map((s) => [s.id, s])),
-    [lesson],
-  )
+  const sentences = new Map(lesson.sentences.map((s) => [s.id, s]))
   const boxRef = useRef<HTMLDivElement>(null)
   const selection = useSentenceSelection(boxRef)
 
@@ -101,12 +92,8 @@ export const Transcript = memo(function Transcript({
                   <SentenceText
                     sentence={sentences.get(id)!}
                     currentWord={id === currentSentence ? currentWord : -1}
-                    dimmed={!!loop && !loop.pending && !loop.ids.has(id)}
                     favorite={favorites.has(id)}
-                    flagA={
-                      loop?.a === id ? (loop.pending ? 'pending' : 'set') : null
-                    }
-                    flagB={loop?.b === id}
+                    {...loopMarks(loop, spanIndex.get(id) ?? -1)}
                   />
                 </Fragment>
               ))}
@@ -116,42 +103,32 @@ export const Transcript = memo(function Transcript({
       </div>
 
       {selection && (
-        <SelectionPill menu={selection}>
-          <SelectionButton
-            onClick={() => onLoopSelection(selection.first, selection.last)}
-          >
-            <RepeatRegular size={14} aria-hidden />
-            循环播放
-          </SelectionButton>
-          {onFavoriteSelection && (
-            <SelectionButton onClick={() => onFavoriteSelection(selection.ids)}>
-              {/* The star shows what is so now: filled, already favorites. */}
-              {selection.ids.every((id) => favorites.has(id)) ? (
-                <>
-                  <StarFilled size={14} aria-hidden />
-                  取消收藏
-                </>
-              ) : (
-                <>
-                  <StarRegular size={14} aria-hidden />
-                  收藏
-                </>
-              )}
-            </SelectionButton>
-          )}
-        </SelectionPill>
+        <SelectionActions
+          menu={selection}
+          allFavorited={selection.ids.every((id) => favorites.has(id))}
+          onLoop={() => onLoopSelection(selection.first, selection.last)}
+          onFavorite={
+            onFavoriteSelection
+              ? () => onFavoriteSelection(selection.ids)
+              : null
+          }
+        />
       )}
     </div>
   )
-})
+}
 
-/** The menu over a selection, placed by useSentenceSelection. */
-export function SelectionPill({
+/** The menu over a selection, placed by useSentenceSelection: loop it, favorite it. */
+export function SelectionActions({
   menu,
-  children,
+  allFavorited,
+  onLoop,
+  onFavorite,
 }: {
   menu: SelectionMenu
-  children: React.ReactNode
+  allFavorited: boolean
+  onLoop: () => void
+  onFavorite: (() => void) | null
 }) {
   return (
     <div
@@ -161,18 +138,37 @@ export function SelectionPill({
       style={{ left: menu.x, top: menu.y }}
       className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
     >
-      {children}
+      <SelectionButton onClick={onLoop}>
+        <RepeatRegular size={14} aria-hidden />
+        循环播放
+      </SelectionButton>
+      {onFavorite && (
+        <SelectionButton onClick={onFavorite}>
+          {/* The star shows what is so now: filled, already favorites. */}
+          {allFavorited ? (
+            <>
+              <StarFilled size={14} aria-hidden />
+              取消收藏
+            </>
+          ) : (
+            <>
+              <StarRegular size={14} aria-hidden />
+              收藏
+            </>
+          )}
+        </SelectionButton>
+      )}
     </div>
   )
 }
 
 /** A button in the menu over a selection; clears the selection once used. */
-export function SelectionButton({
+function SelectionButton({
   onClick,
   children,
 }: {
   onClick: () => void
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return (
     <button
@@ -198,12 +194,10 @@ export type SelectionMenu = {
 }
 
 /**
- * The sentences a text selection inside `boxRef` covers, and where to put the button
- * that loops them: just below the end of the selection, in the box's coordinates.
+ * The sentences a text selection inside `boxRef` covers, and where to put the menu over
+ * it: just below the end of the selection, in the box's coordinates.
  */
-export function useSentenceSelection(
-  boxRef: React.RefObject<HTMLDivElement | null>,
-) {
+export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
   const [menu, setMenu] = useState<SelectionMenu | null>(null)
 
   useEffect(() => {
@@ -231,11 +225,13 @@ export function useSentenceSelection(
       const rects = range.getClientRects()
       const end = rects[rects.length - 1] ?? range.getBoundingClientRect()
       const b = box.getBoundingClientRect()
+      // Keep the menu inside the box, even a narrow one.
+      const pad = Math.min(56, b.width / 2)
       setMenu({
         ids,
         first: ids[0],
         last: ids[ids.length - 1],
-        x: Math.min(Math.max(end.right - b.left, 56), b.width - 56),
+        x: Math.min(Math.max(end.right - b.left, pad), b.width - pad),
         y: end.bottom - b.top + 8,
       })
     }
@@ -291,7 +287,10 @@ function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
   )
 }
 
-/** Only the sentences whose props changed re-render. */
+/**
+ * Only the sentences whose props changed re-render: React Compiler does not memoize per item
+ * inside a list, and the current word changes many times a second.
+ */
 export const SentenceText = memo(function SentenceText({
   sentence,
   mark = sentence.id,
@@ -312,7 +311,7 @@ export const SentenceText = memo(function SentenceText({
   flagB: boolean
 }) {
   const { text, words } = sentence
-  const parts: React.ReactNode[] = []
+  const parts: ReactNode[] = []
   let cursor = 0
   words.forEach((w, i) => {
     if (w.charStart > cursor) {

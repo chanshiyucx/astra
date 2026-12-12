@@ -3,8 +3,8 @@
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ReactNode,
@@ -14,9 +14,8 @@ import {
   applyChange,
   favoritesSchema,
   NO_FAVORITES,
-  type Favorite,
+  toggleChange,
   type Favorites,
-  type FavoritesChange,
 } from '@/lib/favorites'
 
 /** Each device asks for the token once and keeps it here. */
@@ -60,13 +59,11 @@ type FavoritesContext = {
   status: FavoritesStatus
   /** Try a token: kept and loaded with if right; resolves to whether it was. */
   tryToken: (token: string) => Promise<boolean>
-  /**
-   * Change one lesson's favorites. `build` gets that lesson's favorites as they are now and
-   * returns the change, or null for none. Shows at once; requests go out one at a time, in order.
-   */
-  change: (
+  /** Favorite these sentences of a lesson, or remove them if all already are. */
+  toggle: (
     lesson: string,
-    build: (current: Favorite[]) => FavoritesChange | null,
+    sentences: { id: number; text: string }[],
+    ids: number[],
   ) => Promise<void>
   /** Resolves once every change made so far has been saved (or has failed). */
   saved: () => Promise<void>
@@ -82,112 +79,108 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const favoritesRef = useRef(favorites)
   const statusRef = useRef(status)
   const queue = useRef<Promise<void>>(Promise.resolve())
-  const setFavorites = useCallback((next: Favorites) => {
+
+  const setFavorites = (next: Favorites) => {
     favoritesRef.current = next
     setFavoritesState(next)
-  }, [])
-  const setStatusBoth = useCallback((next: FavoritesStatus) => {
+  }
+  const setStatusBoth = (next: FavoritesStatus) => {
     statusRef.current = next
     setStatus(next)
+  }
+
+  const load = () =>
+    callFavorites().then(
+      (body) => {
+        setFavorites(favoritesSchema.parse(body))
+        setStatusBoth('ready')
+        return true
+      },
+      (e: unknown) => {
+        if (e instanceof HttpError && e.status === 401) {
+          localStorage.removeItem(TOKEN_KEY)
+          setStatusBoth('locked')
+        } else {
+          // 503: not set up on this site. Anything else also hides favorites until a reload.
+          if (!(e instanceof HttpError && e.status === 503)) {
+            console.error(e)
+          }
+          setStatusBoth('off')
+        }
+        return false
+      },
+    )
+
+  const loadOnMount = useEffectEvent(() => void load())
+  useEffect(() => {
+    loadOnMount()
   }, [])
 
-  const load = useCallback(
-    () =>
-      callFavorites().then(
-        (body) => {
-          setFavorites(favoritesSchema.parse(body))
-          setStatusBoth('ready')
-          return true
-        },
-        (e: unknown) => {
-          if (e instanceof HttpError && e.status === 401) {
-            localStorage.removeItem(TOKEN_KEY)
-            setStatusBoth('locked')
-          } else {
-            // 503: not set up on this site. Anything else also hides favorites until a reload.
-            if (!(e instanceof HttpError && e.status === 503)) {
-              console.error(e)
-            }
-            setStatusBoth('off')
-          }
-          return false
-        },
-      ),
-    [setFavorites, setStatusBoth],
-  )
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const tryToken = useCallback(
-    (token: string) => {
-      localStorage.setItem(TOKEN_KEY, token)
-      return load()
-    },
-    [load],
-  )
+  const tryToken = (token: string) => {
+    localStorage.setItem(TOKEN_KEY, token)
+    return load()
+  }
 
   // Changing favorites on a locked device asks for the token in a dialog first.
   const [asking, setAsking] = useState(false)
   const answer = useRef<((ok: boolean) => void) | null>(null)
-  const unlock = useCallback(
-    () =>
-      new Promise<boolean>((resolve) => {
-        answer.current?.(false)
-        answer.current = resolve
-        setAsking(true)
-      }),
-    [],
-  )
-  const closeDialog = useCallback((ok: boolean) => {
+  const unlock = () =>
+    new Promise<boolean>((resolve) => {
+      answer.current?.(false)
+      answer.current = resolve
+      setAsking(true)
+    })
+  const closeDialog = (ok: boolean) => {
     answer.current?.(ok)
     answer.current = null
     setAsking(false)
-  }, [])
+  }
 
-  const change = useCallback<FavoritesContext['change']>(
-    async (lesson, build) => {
-      const now = statusRef.current
-      if (now === 'loading' || now === 'off') {
-        return
-      }
-      if (now === 'locked' && !(await unlock())) {
-        return
-      }
-      const next = build(favoritesRef.current.lessons[lesson] ?? [])
-      if (!next || next.sentences.length === 0) {
-        return
-      }
-      setFavorites(
-        applyChange(favoritesRef.current, next, new Date().toISOString()),
-      )
-      const send = async () => {
-        try {
-          const body = await callFavorites('', {
-            method: 'POST',
-            body: JSON.stringify(next),
-          })
-          setFavorites(favoritesSchema.parse(body))
-        } catch (e) {
-          console.error(e)
-          if (!(e instanceof HttpError && e.status === 401)) {
-            window.alert('收藏没有保存，请稍后再试')
-          }
-          // A 401 here means the token changed: load() forgets it and the token is asked again.
-          await load()
+  /** Shows at once; requests go out one at a time, in order. */
+  const toggle: FavoritesContext['toggle'] = async (lesson, sentences, ids) => {
+    const now = statusRef.current
+    if (now === 'loading' || now === 'off') {
+      return
+    }
+    if (now === 'locked' && !(await unlock())) {
+      return
+    }
+    const next = toggleChange(
+      lesson,
+      favoritesRef.current.lessons[lesson] ?? [],
+      sentences,
+      ids,
+    )
+    if (next.sentences.length === 0) {
+      return
+    }
+    setFavorites(
+      applyChange(favoritesRef.current, next, new Date().toISOString()),
+    )
+    const send = async () => {
+      try {
+        const body = await callFavorites('', {
+          method: 'POST',
+          body: JSON.stringify(next),
+        })
+        setFavorites(favoritesSchema.parse(body))
+      } catch (e) {
+        console.error(e)
+        if (!(e instanceof HttpError && e.status === 401)) {
+          window.alert('收藏没有保存，请稍后再试')
         }
+        // A 401 here means the token changed: load() forgets it and the token is asked again.
+        await load()
       }
-      queue.current = queue.current.then(send)
-      await queue.current
-    },
-    [unlock, setFavorites, load],
-  )
+    }
+    queue.current = queue.current.then(send)
+    await queue.current
+  }
 
-  const saved = useCallback(() => queue.current, [])
+  const saved = () => queue.current
 
   return (
-    <Context value={{ favorites, status, tryToken, change, saved }}>
+    <Context value={{ favorites, status, tryToken, toggle, saved }}>
       {children}
       {asking && (
         <TokenDialog
@@ -215,7 +208,10 @@ export function useFavoritesContext(): FavoritesContext {
   return context
 }
 
-/** The token field over the page, for a change made before this device has the token. */
+/**
+ * The token field over the page, for a change made before this device has the token. A modal
+ * <dialog>: it keeps the focus, Esc closes it, and the page behind does not take keys.
+ */
 function TokenDialog({
   onSubmit,
   onClose,
@@ -223,35 +219,40 @@ function TokenDialog({
   onSubmit: (token: string) => Promise<boolean>
   onClose: () => void
 }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  // A click on the backdrop lands on the dialog itself (the content fills it). Only a press
+  // that started there too closes it, not a drag out of the field.
+  const pressedOutside = useRef(false)
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopImmediatePropagation()
-        onClose()
-      }
-    }
-    // Capture, so Esc closes this before the player sees it.
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
 
   return (
-    <div
-      role="dialog"
-      aria-modal
+    <dialog
+      ref={ref}
       aria-label="输入收藏口令"
-      className="fixed inset-0 z-50 grid place-items-center p-6"
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        if (pressedOutside.current && e.target === e.currentTarget) {
+          e.currentTarget.close()
+        }
+      }}
+      // Strict Mode's remount reopens it before the first close event arrives: ignore that one.
+      onClose={(e) => {
+        if (!e.currentTarget.open) {
+          onClose()
+        }
+      }}
+      className="m-auto w-[min(calc(100%-3rem),24rem)] rounded-2xl border-0 bg-base p-0 text-text shadow-card backdrop:bg-text/20 backdrop:backdrop-blur-[2px]"
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="关闭"
-        onClick={onClose}
-        className="absolute inset-0 bg-text/20 backdrop-blur-[2px]"
-      />
-      <div className="relative flex w-full max-w-sm justify-center rounded-2xl bg-base p-8 shadow-card">
+      <div className="flex justify-center p-8">
         <TokenUnlock onSubmit={onSubmit} />
       </div>
-    </div>
+    </dialog>
   )
 }

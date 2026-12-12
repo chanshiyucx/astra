@@ -105,8 +105,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
       return
     }
     setPending(true)
-    const ok = await onSubmit(token)
-    setPending(false)
+    const ok = await onSubmit(token).finally(() => setPending(false))
     if (ok) {
       clearLockout()
       return

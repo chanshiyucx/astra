@@ -21,6 +21,21 @@ export function buildTimeline(sentences: Sentence[]): TimedWord[] {
   return words.sort((a, b) => a.start - b.start)
 }
 
+/** A spoken sentence on the timeline, in ms. */
+export type SentenceSpan = { id: number; start: number; end: number }
+
+/** Spoken sentences in order; one without an end runs until the next one starts. */
+export function buildSpans(sentences: Sentence[]): SentenceSpan[] {
+  const timed = sentences.flatMap((s) =>
+    s.start == null ? [] : [{ id: s.id, start: s.start, end: s.end }],
+  )
+  return timed.map((s, i) => ({
+    id: s.id,
+    start: s.start,
+    end: s.end ?? timed[i + 1]?.start ?? Infinity,
+  }))
+}
+
 /**
  * Index of the last start time at or before `ms` in ascending `starts`, or -1 before the first.
  * Used for words, a word stays current through the pause after it, so the highlight never flickers off.
@@ -42,6 +57,6 @@ export function indexAt(starts: number[], ms: number): number {
 }
 
 export function formatTime(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds))
+  const s = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }

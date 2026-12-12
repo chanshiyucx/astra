@@ -1,27 +1,15 @@
-import { NextResponse } from 'next/server'
-import { audioUrl, getCatalog, getLesson } from '@/lib/content'
+import { audioUrl, getCatalog, getLesson, lessonNumber } from '@/lib/content'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites'
-import { checkToken, favoritesStore } from '@/lib/favorites-store'
-import { lessonNumber } from '@/lib/lesson-id'
-
-function reply(body: unknown, status = 200) {
-  return NextResponse.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
-}
+import { jsonNoStore, openFavorites } from '@/lib/favorites-store'
 
 /**
  * Every favorite sentence with what playing it needs, lessons in catalog order. Only these
  * sentences are sent, not the lessons' whole alignments.
  */
 export async function GET(request: Request) {
-  const store = favoritesStore()
-  if (!store) {
-    return reply({ error: 'favorites are not configured' }, 503)
-  }
-  if (!(await checkToken(request))) {
-    return reply({ error: 'wrong or missing token' }, 401)
+  const { store, error } = await openFavorites(request)
+  if (error) {
+    return error
   }
   const [{ favorites }, { lessons }] = await Promise.all([
     store.read(),
@@ -50,5 +38,5 @@ export async function GET(request: Request) {
         }
       }),
   )
-  return reply(found.filter((l) => l !== null && l.sentences.length > 0))
+  return jsonNoStore(found.filter((l) => l !== null && l.sentences.length > 0))
 }

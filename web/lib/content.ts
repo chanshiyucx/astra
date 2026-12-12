@@ -72,6 +72,11 @@ export type Lesson = z.infer<typeof lessonSchema>
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>
 export type Catalog = z.infer<typeof catalogSchema>
 
+/** The leading number of a lesson directory name ("0016-Attending an Ex’s Wedding" -> "0016"). */
+export function lessonNumber(dir: string): string | null {
+  return /^\d+/.exec(dir)?.[0] ?? null
+}
+
 /** Directory names may contain spaces and symbols such as "’", so every path segment is encoded. */
 function lessonPath(dir: string, file: string): string {
   return `lessons/${encodeURIComponent(dir)}/${encodeURIComponent(file)}`

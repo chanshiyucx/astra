@@ -3,7 +3,7 @@
 import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites-provider'
 import { useNav } from '@/components/nav'
 import { useProgress } from '@/lib/progress'
@@ -20,11 +20,6 @@ export type LessonItem = {
 
 const FAVORITES = '/favorites'
 
-/** The id at the start of a lesson's group on the favorites page. */
-export function favoritesGroupId(lesson: string): string {
-  return `favorites-${lesson}`
-}
-
 /**
  * Two tabs over one lesson list. 全部课程: a lesson opens its text. 我的收藏: the page lists
  * every favorite sentence, and a lesson scrolls it to that lesson's.
@@ -38,12 +33,14 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const jumpFavorites = useProgress((s) => s.jumpFavorites)
   const { favorites, status } = useFavoritesContext()
   const onFavorites = pathname === FAVORITES
-  const opened = /^\/lessons\/([^/]+)$/.exec(pathname)?.[1] ?? null
+  // The slug of the lesson open now; the path has it URL-encoded.
+  const path = /^\/lessons\/([^/]+)$/.exec(pathname)
+  const opened = path ? decodeURIComponent(path[1]) : null
 
   // The lesson open now is the one the favorites tab starts at.
   useEffect(() => {
     if (opened) {
-      setLesson(decodeURIComponent(opened))
+      setLesson(opened)
     }
   }, [opened, setLesson])
 
@@ -80,46 +77,16 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
         ) : (
           <ul className="space-y-0.5">
             {lessons.map((lesson) => {
-              const count = favorites.lessons[lesson.id]?.length ?? 0
-              const row = (active: boolean, side: React.ReactNode) => (
-                <>
-                  <span
-                    className={cn(
-                      'font-mono text-[11px]',
-                      active ? 'text-text' : 'text-subtle',
-                    )}
-                  >
-                    {lesson.number}
-                  </span>
-                  <span
-                    className={cn(
-                      'min-w-0 flex-1 truncate text-[13px]',
-                      active && 'font-bold',
-                    )}
-                  >
-                    {lesson.title}
-                  </span>
-                  <span className="font-mono text-[11px] text-subtle">
-                    {side}
-                  </span>
-                </>
-              )
-              const rowClass = (active: boolean) =>
-                cn(
-                  'flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors',
-                  active ? 'bg-surface' : 'hover:bg-highlight-low',
-                )
-
               if (onFavorites) {
                 // Until favorites have loaded (no token yet, say) there is nothing to go to.
                 // The lesson the list's place is in, which is not always the one in focus.
+                const count = favorites.lessons[lesson.id]?.length ?? 0
                 const active = counts && lesson.id === favoritesAt
-                const empty = !counts || count === 0
                 return (
                   <li key={lesson.id}>
                     <button
                       type="button"
-                      disabled={empty}
+                      disabled={!counts || count === 0}
                       aria-current={active ? 'location' : undefined}
                       onClick={() => {
                         setLesson(lesson.id)
@@ -131,23 +98,30 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                         'disabled:pointer-events-none disabled:opacity-45',
                       )}
                     >
-                      {row(active, counts ? count || '–' : '')}
+                      <LessonRow
+                        lesson={lesson}
+                        active={active}
+                        side={counts ? count || '–' : ''}
+                      />
                     </button>
                   </li>
                 )
               }
 
-              const href = `/lessons/${lesson.id}` as Route
-              const active = pathname === href
+              const active = opened === lesson.id
               return (
                 <li key={lesson.id}>
                   <Link
-                    href={href}
+                    href={`/lessons/${lesson.id}` as Route}
                     onClick={() => setOpen(false)}
                     aria-current={active ? 'page' : undefined}
                     className={rowClass(active)}
                   >
-                    {row(active, formatTime(lesson.duration / 1000))}
+                    <LessonRow
+                      lesson={lesson}
+                      active={active}
+                      side={formatTime(lesson.duration / 1000)}
+                    />
                   </Link>
                 </li>
               )
@@ -155,6 +129,45 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           </ul>
         )}
       </nav>
+    </>
+  )
+}
+
+function rowClass(active: boolean) {
+  return cn(
+    'flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors',
+    active ? 'bg-surface' : 'hover:bg-highlight-low',
+  )
+}
+
+function LessonRow({
+  lesson,
+  active,
+  side,
+}: {
+  lesson: LessonItem
+  active: boolean
+  side: ReactNode
+}) {
+  return (
+    <>
+      <span
+        className={cn(
+          'font-mono text-[11px]',
+          active ? 'text-text' : 'text-subtle',
+        )}
+      >
+        {lesson.number}
+      </span>
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate text-[13px]',
+          active && 'font-bold',
+        )}
+      >
+        {lesson.title}
+      </span>
+      <span className="font-mono text-[11px] text-subtle">{side}</span>
     </>
   )
 }
@@ -170,7 +183,7 @@ function Tab({
   active: boolean
   count: number | null
   onClick?: () => void
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return (
     <Link

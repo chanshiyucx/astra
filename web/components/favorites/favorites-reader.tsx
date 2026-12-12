@@ -1,36 +1,42 @@
 'use client'
 
 import { StarFilled } from '@mingcute/react/core-filled/star'
-import { RepeatRegular } from '@mingcute/react/core-regular/repeat'
 import { StarRegular } from '@mingcute/react/core-regular/star'
 import {
-  useCallback,
   useEffect,
-  useMemo,
+  useEffectEvent,
   useRef,
   useState,
   type MouseEvent,
+  type ReactNode,
 } from 'react'
 import {
   callFavorites,
   useFavoritesContext,
 } from '@/components/favorites-provider'
 import { TokenUnlock } from '@/components/favorites/token-unlock'
-import { favoritesGroupId } from '@/components/lesson-nav'
-import { PlayerControls, usePlaying } from '@/components/reader/player-bar'
-import { usePlayerKeys } from '@/components/reader/player-keys'
+import { SegmentedPlayerBar, usePlaying } from '@/components/reader/player-bar'
 import {
-  SelectionButton,
-  SelectionPill,
+  SelectionActions,
   SentenceText,
   useSentenceSelection,
 } from '@/components/reader/transcript'
-import type { Sentence } from '@/lib/content'
 import {
-  placeFavorites,
-  toggleChange,
-  type FavoriteLesson,
-} from '@/lib/favorites'
+  useAudioClock,
+  useAutoScroll,
+  useLoop,
+  usePlayerKeys,
+} from '@/components/reader/use-player'
+import type { Sentence } from '@/lib/content'
+import { placeFavorites, type FavoriteLesson } from '@/lib/favorites'
+import {
+  GAP_MS,
+  loopMarks,
+  nextAfter,
+  prerollStart,
+  resolvePreroll,
+  stepSentence,
+} from '@/lib/playback'
 import {
   useProgress,
   useProgressLoaded,
@@ -39,15 +45,6 @@ import {
 } from '@/lib/progress'
 import { indexAt } from '@/lib/timeline'
 import { cn } from '@/lib/utils/style'
-
-/** Start a little before a sentence so its onset is not clipped (as the lesson page does). */
-const PREROLL_MS = 150
-/** "Previous" restarts the current sentence if it has played this long. */
-const RESTART_SENTENCE_MS = 1000
-/** After the reader scrolls by hand, stop following the audio for this long. */
-const MANUAL_SCROLL_HOLD_MS = 4000
-/** Silence between one sentence and the next (or the same one again, when looping), to breathe. */
-const GAP_MS = 800
 
 /** One favorite sentence in the list, with what playing it needs. */
 type Item = {
@@ -60,8 +57,8 @@ type Item = {
   words: number[]
 }
 
-/** Indexes into the list: one sentence (R), or a run of them (A-B). */
-type Loop = { kind: 'sentence' | 'range'; first: number; last: number }
+/** The id at the start of a lesson's group, which the sidebar scrolls to. */
+const groupId = (lesson: string) => `favorites-${lesson}`
 
 /** Where an item is, for the saved progress. */
 function spotOf(item: Item): FavoriteSpot {
@@ -121,14 +118,6 @@ function startingPlace(
   return spot !== null && items[spot].lesson.id === lesson ? spot : first
 }
 
-/** What plays after item `i`: itself again, back to A, or the next one (past the end: none). */
-function after(i: number, loop: Loop | null): number {
-  if (loop?.kind === 'sentence') {
-    return i
-  }
-  return loop?.kind === 'range' && i >= loop.last ? loop.first : i + 1
-}
-
 /** Which sentences the list holds, in order. */
 function signature(groups: FavoriteLesson[]): string {
   return groups
@@ -156,19 +145,20 @@ function toItem(lesson: FavoriteLesson, sentence: Sentence): Item {
  * so the browser fetches just those parts (HTTP Range).
  */
 export function FavoritesReader() {
-  const { status, tryToken, saved, favorites, change } = useFavoritesContext()
+  const { status, tryToken, saved, favorites, toggle } = useFavoritesContext()
   const loaded = useProgressLoaded()
   const [groups, setGroups] = useState<FavoriteLesson[] | null>(null)
   const [failed, setFailed] = useState(false)
 
   // Fetched after any change still being saved, so the list includes it. Again each time the
   // page is shown: Next keeps it mounted while another page is open, and favorites may change there.
+  const whenSaved = useEffectEvent(() => saved())
   useEffect(() => {
     if (status !== 'ready') {
       return
     }
     let live = true
-    saved()
+    whenSaved()
       .then(() => callFavorites('/sentences'))
       .then(
         (body) => {
@@ -189,30 +179,7 @@ export function FavoritesReader() {
     return () => {
       live = false
     }
-  }, [status, saved])
-
-  const items = useMemo(
-    () => groups?.flatMap((g) => g.sentences.map((s) => toItem(g, s))) ?? [],
-    [groups],
-  )
-
-  // A sentence taken out stays in the list, dimmed, until the page is reloaded: it can be put back.
-  const kept = useMemo(() => {
-    const set = new Set<Sentence>()
-    for (const g of groups ?? []) {
-      const placed = placeFavorites(favorites.lessons[g.id] ?? [], g.sentences)
-      g.sentences.forEach((s) => placed.has(s.id) && set.add(s))
-    }
-    return set
-  }, [groups, favorites])
-
-  const toggle = useCallback(
-    (lesson: FavoriteLesson, ids: number[]) =>
-      change(lesson.id, (stored) =>
-        toggleChange(lesson.id, stored, lesson.sentences, ids),
-      ),
-    [change],
-  )
+  }, [status])
 
   if (status === 'off') {
     return <Notice>这个网站没有开启收藏。</Notice>
@@ -230,6 +197,7 @@ export function FavoritesReader() {
   if (!groups || !loaded) {
     return <ListSkeleton />
   }
+  const items = groups.flatMap((g) => g.sentences.map((s) => toItem(g, s)))
   if (items.length === 0) {
     return (
       <Notice>
@@ -237,6 +205,14 @@ export function FavoritesReader() {
       </Notice>
     )
   }
+
+  // A sentence taken out stays in the list, dimmed, until the page is reloaded: it can be put back.
+  const kept = new Set<Sentence>()
+  for (const g of groups) {
+    const placed = placeFavorites(favorites.lessons[g.id] ?? [], g.sentences)
+    g.sentences.forEach((s) => placed.has(s.id) && kept.add(s))
+  }
+
   return (
     // A different list starts a fresh player: positions and loops are indexes into it.
     <Player
@@ -244,7 +220,7 @@ export function FavoritesReader() {
       groups={groups}
       items={items}
       kept={kept}
-      onToggle={toggle}
+      onToggle={(lesson, ids) => toggle(lesson.id, lesson.sentences, ids)}
     />
   )
 }
@@ -261,251 +237,198 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const manualScrollAt = useRef(0)
-  const audioPlaying = usePlaying(audioRef)
   // In the pause between two sentences: the audio is stopped, but playback is still on.
   const gapRef = useRef<number | null>(null)
   const [resting, setResting] = useState(false)
-  const playing = audioPlaying || resting
-  const cancelGap = useCallback(() => {
+  const playing = usePlaying(audioRef) || resting
+  const cancelGap = () => {
     if (gapRef.current !== null) {
       window.clearTimeout(gapRef.current)
       gapRef.current = null
       setResting(false)
     }
-  }, [])
+  }
+  useEffect(() => cancelGap, [])
 
-  // Refs for the frame loop; state mirrors them for rendering. The cursor starts where the
+  // A ref for the audio clock; state mirrors it for rendering. The cursor starts where the
   // saved progress puts it, paused and with nothing loaded yet.
   const [startAt] = useState(() => startingPlace(items, useProgress.getState()))
   const curRef = useRef<number | null>(startAt)
   const [cur, setCurState] = useState<number | null>(startAt)
-  const loopRef = useRef<Loop | null>(null)
-  const [loop, setLoopState] = useState<Loop | null>(null)
-  const [pendingA, setPendingA] = useState<number | null>(null)
   const [word, setWord] = useState(-1)
-  // The lesson file the audio has loaded, and where the last seek was aimed (see the lesson page).
+  const loop = useLoop(items.length)
+  // The lesson file the audio has loaded, where the last seek was aimed (see the lesson page),
+  // and a position waiting for a new file's metadata, which a newer move cancels.
   const srcRef = useRef<string | null>(null)
   const targetRef = useRef<number | null>(null)
+  const pendingSeek = useRef<AbortController | null>(null)
 
   /** Move the cursor and keep the place; `focus` also makes its lesson the one in focus. */
-  const setCur = useCallback(
-    (i: number | null, focus = true) => {
-      curRef.current = i
-      setCurState(i)
-      const { saveFavorite, setLesson } = useProgress.getState()
-      saveFavorite(i === null ? null : spotOf(items[i]))
-      if (i !== null && focus) {
-        setLesson(items[i].lesson.id)
-      }
-    },
-    [items],
-  )
-  const setLoop = useCallback((next: Loop | null) => {
-    loopRef.current = next
-    setLoopState(next)
-  }, [])
-
-  // Next keeps a page it leaves mounted, hidden (for going back): stop the sound when it does.
-  useEffect(() => {
-    const audio = audioRef.current
-    return () => {
-      audio?.pause()
-      if (gapRef.current !== null) {
-        window.clearTimeout(gapRef.current)
-        gapRef.current = null
-        setResting(false)
-      }
+  const setCur = (i: number | null, focus = true) => {
+    curRef.current = i
+    setCurState(i)
+    const { saveFavorite, setLesson } = useProgress.getState()
+    saveFavorite(i === null ? null : spotOf(items[i]))
+    if (i !== null && focus) {
+      setLesson(items[i].lesson.id)
     }
-  }, [])
+  }
+
+  const { onManualScroll, resetManualScroll } = useAutoScroll(
+    scrollRef,
+    cur === null ? null : `${cur}:${word}`,
+    (container) =>
+      container.querySelector<HTMLElement>('[data-current]') ??
+      container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`),
+  )
 
   /**
    * Go to item `i`, at `ms` (a word) or its start, a little early; play if asked. `quiet`
    * leaves the lesson in focus alone (moves the page makes on its own, not the reader's).
    */
-  const go = useCallback(
-    (i: number, play: boolean, ms?: number, quiet = false) => {
-      const audio = audioRef.current
-      const item = items[i]
-      if (!audio || !item) {
-        return
-      }
-      cancelGap()
-      const target = ms ?? item.start
-      const at = Math.max(0, target - PREROLL_MS) / 1000
-      targetRef.current = target
-      setCur(i, !quiet)
-      manualScrollAt.current = 0
-      if (srcRef.current !== item.lesson.audio) {
-        // Another lesson: load its file from this point (media fragment), not from the start.
-        srcRef.current = item.lesson.audio
-        audio.src = `${item.lesson.audio}#t=${at}`
-        audio.addEventListener(
-          'loadedmetadata',
-          () => {
-            audio.currentTime = at
-          },
-          { once: true },
-        )
-      } else {
-        audio.currentTime = at
-      }
-      if (play) {
-        void audio.play()
-      }
-      // Leaving the loop's sentences ends it; the sentence loop follows along.
-      const l = loopRef.current
-      if (l?.kind === 'sentence' && l.first !== i) {
-        setLoop({ kind: 'sentence', first: i, last: i })
-      } else if (l?.kind === 'range' && (i < l.first || i > l.last)) {
-        setLoop(null)
-      }
-    },
-    [items, setCur, setLoop, cancelGap],
-  )
+  const go = (i: number, play: boolean, ms?: number, quiet = false) => {
+    const audio = audioRef.current
+    const item = items[i]
+    if (!audio || !item) {
+      return
+    }
+    cancelGap()
+    pendingSeek.current?.abort()
+    const target = ms ?? item.start
+    const at = prerollStart(target) / 1000
+    targetRef.current = target
+    setCur(i, !quiet)
+    // Shown at once: a file still loading does not tick the clock.
+    const k = indexAt(item.starts, target)
+    setWord(k < 0 ? -1 : item.words[k])
+    resetManualScroll()
+    if (srcRef.current !== item.lesson.audio) {
+      // Another lesson: load its file from this point (media fragment), not from the start.
+      srcRef.current = item.lesson.audio
+      audio.src = `${item.lesson.audio}#t=${at}`
+      const ac = new AbortController()
+      pendingSeek.current = ac
+      audio.addEventListener(
+        'loadedmetadata',
+        () => {
+          audio.currentTime = at
+        },
+        { once: true, signal: ac.signal },
+      )
+    } else {
+      audio.currentTime = at
+    }
+    if (play) {
+      void audio.play()
+    }
+    loop.follow(i)
+  }
 
   /** At the end of item `i`: repeat, move on, or stop after the last one. */
-  const finished = useCallback(
-    (i: number) => {
-      const audio = audioRef.current!
-      const next = after(i, loopRef.current)
-      audio.pause()
-      if (next < items.length) {
-        setResting(true)
-        gapRef.current = window.setTimeout(() => {
-          gapRef.current = null
-          setResting(false)
-          go(next, true)
-        }, GAP_MS)
-      } else {
-        // The end of the list: stop, and stop the download too.
-        audio.removeAttribute('src')
-        audio.load()
-        srcRef.current = null
-        setCur(null)
-        setWord(-1)
-      }
-    },
-    [items, go, setCur],
-  )
+  const finished = (audio: HTMLAudioElement, i: number) => {
+    const next = nextAfter(i, loop.getLoop())
+    audio.pause()
+    if (next < items.length) {
+      setResting(true)
+      gapRef.current = window.setTimeout(() => {
+        gapRef.current = null
+        setResting(false)
+        go(next, true)
+      }, GAP_MS)
+    } else {
+      // The end of the list: stop, and stop the download too.
+      audio.removeAttribute('src')
+      audio.load()
+      srcRef.current = null
+      setCur(null)
+      setWord(-1)
+    }
+  }
+
+  // The word playing now, and the end of the sentence.
+  useAudioClock(audioRef, (audio) => {
+    const i = curRef.current
+    const item = i === null ? undefined : items[i]
+    if (i === null || !item || audio.readyState < 1) {
+      return
+    }
+    const ms = audio.currentTime * 1000
+    // Unbounded: a new file plays from 0 until it can take the position.
+    const { time, inPreroll } = resolvePreroll(ms, targetRef.current, false)
+    if (!inPreroll) {
+      targetRef.current = null
+    }
+    if (!audio.paused && !audio.seeking && !inPreroll && ms >= item.end) {
+      finished(audio, i)
+    } else {
+      const k = indexAt(item.starts, time)
+      setWord(k < 0 ? -1 : item.words[k])
+    }
+  })
 
   /** Bring item `i` into view: its lesson's heading if it is the first there, else the row. */
-  const reveal = useCallback(
-    (i: number, smooth: boolean) => {
-      const behavior = smooth ? 'smooth' : 'instant'
-      if (i === 0 || items[i - 1].lesson !== items[i].lesson) {
-        document
-          .getElementById(favoritesGroupId(items[i].lesson.id))
-          ?.scrollIntoView({ block: 'start', behavior })
-      } else {
-        listRef.current
-          ?.querySelector(`[data-row="${i}"]`)
-          ?.scrollIntoView({ block: 'center', behavior })
-      }
-    },
-    [items],
-  )
+  const reveal = (i: number, smooth: boolean) => {
+    const behavior = smooth ? 'smooth' : 'instant'
+    if (i === 0 || items[i - 1].lesson !== items[i].lesson) {
+      document
+        .getElementById(groupId(items[i].lesson.id))
+        ?.scrollIntoView({ block: 'start', behavior })
+    } else {
+      listRef.current
+        ?.querySelector(`[data-row="${i}"]`)
+        ?.scrollIntoView({ block: 'center', behavior })
+    }
+  }
 
   // Open at the starting place, and keep it as the place from now on. Once: the effect runs
   // again each time Next shows the page, and by then the reader may have moved on.
   const opened = useRef(false)
-  useEffect(() => {
-    if (opened.current) {
-      return
-    }
-    opened.current = true
+  const open = useEffectEvent(() => {
     if (startAt !== null) {
       reveal(startAt, false)
       useProgress.getState().saveFavorite(spotOf(items[startAt]))
     }
-  }, [startAt, items, reveal])
+  })
+  useEffect(() => {
+    if (!opened.current) {
+      opened.current = true
+      open()
+    }
+  }, [])
 
   // Requests to go to a lesson (lib/progress.ts), including one made while the page was hidden.
   const handledJump = useRef(useProgress.getState().jump?.n ?? 0)
-  useEffect(() => {
-    const handle = (jump: FavoritesJump | null) => {
-      if (!jump || jump.n === handledJump.current) {
-        return
-      }
-      handledJump.current = jump.n
-      const first = items.findIndex((it) => it.lesson.id === jump.lesson)
-      const i = curRef.current
-      // A lesson without favorites leaves the list where it was.
-      if (first < 0) {
-        return
-      }
-      if (
-        jump.mode === 'keep' &&
-        i !== null &&
-        items[i].lesson.id === jump.lesson
-      ) {
-        reveal(i, false)
-        return
-      }
-      const audio = audioRef.current
-      const playingNow =
-        (audio !== null && !audio.paused) || gapRef.current !== null
-      go(first, playingNow, undefined, jump.mode === 'keep')
-      reveal(first, jump.mode === 'first')
-    }
-    queueMicrotask(() => handle(useProgress.getState().jump))
-    return useProgress.subscribe((state) => handle(state.jump))
-  }, [items, go, reveal])
-
-  // Every frame: the word playing now, and the end of the sentence.
-  useEffect(() => {
-    let frame = 0
-    const tick = () => {
-      const audio = audioRef.current
-      const i = curRef.current
-      if (audio && i !== null && items[i] && audio.readyState >= 1) {
-        const item = items[i]
-        const ms = audio.currentTime * 1000
-        const target = targetRef.current
-        const inPreroll = target !== null && ms < target
-        if (!inPreroll) {
-          targetRef.current = null
-        }
-        if (!audio.paused && !audio.seeking && !inPreroll && ms >= item.end) {
-          finished(i)
-        } else {
-          const k = indexAt(item.starts, inPreroll ? target : ms)
-          setWord(k < 0 ? -1 : item.words[k])
-        }
-      }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [items, finished])
-
-  // Keep the current word in the comfortable middle of the view.
-  useEffect(() => {
-    const container = scrollRef.current
-    if (
-      cur === null ||
-      !container ||
-      Date.now() - manualScrollAt.current < MANUAL_SCROLL_HOLD_MS
-    ) {
+  const handleJump = useEffectEvent((jump: FavoritesJump | null) => {
+    if (!jump || jump.n === handledJump.current) {
       return
     }
-    const el =
-      container.querySelector<HTMLElement>('[data-current]') ??
-      container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`)
-    if (!el) {
+    handledJump.current = jump.n
+    const first = items.findIndex((it) => it.lesson.id === jump.lesson)
+    const i = curRef.current
+    // A lesson without favorites leaves the list where it was.
+    if (first < 0) {
       return
     }
-    const view = container.getBoundingClientRect()
-    const rect = el.getBoundingClientRect()
     if (
-      rect.top < view.top + view.height * 0.2 ||
-      rect.bottom > view.bottom - view.height * 0.3
+      jump.mode === 'keep' &&
+      i !== null &&
+      items[i].lesson.id === jump.lesson
     ) {
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      reveal(i, false)
+      return
     }
-  }, [cur, word])
+    const audio = audioRef.current
+    const playingNow =
+      (audio !== null && !audio.paused) || gapRef.current !== null
+    go(first, playingNow, undefined, jump.mode === 'keep')
+    reveal(first, jump.mode === 'first')
+  })
+  useEffect(() => {
+    queueMicrotask(() => handleJump(useProgress.getState().jump))
+    return useProgress.subscribe((state) => handleJump(state.jump))
+  }, [])
 
-  const togglePlay = useCallback(() => {
+  const togglePlay = () => {
     const audio = audioRef.current
     if (!audio) {
       return
@@ -520,7 +443,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     } else if (audio.paused) {
       // Stopped in the pause after a sentence: go on to the next one rather than past its end.
       if (audio.currentTime * 1000 >= items[i].end) {
-        const next = after(i, loopRef.current)
+        const next = nextAfter(i, loop.getLoop())
         go(next < items.length ? next : i, true)
       } else {
         void audio.play()
@@ -528,119 +451,55 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     } else {
       audio.pause()
     }
-  }, [items, go, cancelGap])
+  }
 
-  const step = useCallback(
-    (direction: -1 | 1) => {
-      const audio = audioRef.current
-      const i = curRef.current
-      if (!audio || i === null) {
-        go(0, false)
-        return
-      }
-      const restart =
-        direction < 0 &&
-        audio.currentTime * 1000 - items[i].start > RESTART_SENTENCE_MS
-      let target = Math.min(
-        Math.max(restart ? i : i + direction, 0),
-        items.length - 1,
-      )
-      // Inside an A-B loop, prev / next wrap around within it.
-      const l = loopRef.current
-      if (l?.kind === 'range') {
-        if (target > l.last) {
-          target = l.first
-        } else if (target < l.first) {
-          target = l.last
-        }
-      }
-      go(target, !audio.paused || gapRef.current !== null)
-    },
-    [items, go],
-  )
-
-  const toggleSentenceLoop = useCallback(() => {
-    setPendingA(null)
+  const step = (direction: -1 | 1) => {
+    const audio = audioRef.current
     const i = curRef.current
-    if (loopRef.current?.kind === 'sentence') {
-      setLoop(null)
-    } else if (i !== null) {
-      setLoop({ kind: 'sentence', first: i, last: i })
-    }
-  }, [setLoop])
-
-  const markA = useCallback(() => {
-    const i = curRef.current
-    const l = loopRef.current
-    if (i === null) {
+    if (!audio || i === null) {
+      go(0, false)
       return
     }
-    if (l?.kind === 'range') {
-      setLoop({
-        kind: 'range',
-        first: Math.min(i, l.last),
-        last: Math.max(i, l.last),
-      })
-    } else {
-      setPendingA(i)
-    }
-  }, [setLoop])
-
-  const markB = useCallback(() => {
-    const i = curRef.current
-    const l = loopRef.current
-    if (i === null) {
-      return
-    }
-    const a = l?.kind === 'range' ? l.first : (pendingA ?? i)
-    setLoop({ kind: 'range', first: Math.min(a, i), last: Math.max(a, i) })
-    setPendingA(null)
-  }, [pendingA, setLoop])
-
-  const exitRange = useCallback(() => {
-    setPendingA(null)
-    if (loopRef.current?.kind === 'range') {
-      setLoop(null)
-    }
-  }, [setLoop])
-
-  const toggleFavoriteNow = useCallback(() => {
-    const i = curRef.current
-    if (i !== null) {
-      void onToggle(items[i].lesson, [items[i].sentence.id])
-    }
-  }, [items, onToggle])
+    const target = stepSentence(
+      i,
+      audio.currentTime * 1000 - items[i].start,
+      direction,
+      items.length,
+      loop.getLoop(),
+    )
+    go(target, !audio.paused || gapRef.current !== null)
+  }
 
   usePlayerKeys({
     togglePlay,
     prev: () => step(-1),
     next: () => step(1),
-    toggleSentenceLoop,
-    markA,
-    markB,
-    toggleFavorite: toggleFavoriteNow,
-    exitRange,
+    toggleSentenceLoop: () => loop.toggleSentence(curRef.current),
+    markA: () => loop.markA(curRef.current),
+    markB: () => loop.markB(curRef.current),
+    toggleFavorite: () => {
+      const i = curRef.current
+      if (i !== null) {
+        void onToggle(items[i].lesson, [items[i].sentence.id])
+      }
+    },
+    exitRange: loop.exitRange,
   })
 
   // A selection covers list positions (data-sentence holds the index).
   const selection = useSentenceSelection(listRef)
   const selectionKept =
     selection?.ids.every((i) => kept.has(items[i].sentence)) ?? false
+  // All of them one way: out if every one is in, else in.
   const toggleSelection = (indexes: number[]) => {
-    const byLesson = new Map<FavoriteLesson, number[]>()
-    for (const i of indexes) {
-      const { lesson, sentence } = items[i]
-      byLesson.set(lesson, [...(byLesson.get(lesson) ?? []), sentence.id])
-    }
-    // All of them one way: out if every one is in, else in.
-    for (const [lesson, ids] of byLesson) {
-      const want = !selectionKept
-      const todo = ids.filter(
-        (id) => kept.has(lesson.sentences.find((s) => s.id === id)!) !== want,
+    const todo = indexes
+      .map((i) => items[i])
+      .filter((it) => kept.has(it.sentence) === selectionKept)
+    for (const [lesson, list] of Map.groupBy(todo, (it) => it.lesson)) {
+      void onToggle(
+        lesson,
+        list.map((it) => it.sentence.id),
       )
-      if (todo.length > 0) {
-        void onToggle(lesson, todo)
-      }
     }
   }
 
@@ -648,11 +507,9 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     if (
       !document.getSelection()?.isCollapsed ||
-      !(e.target instanceof Element)
+      !(e.target instanceof Element) ||
+      e.target.closest('a, button')
     ) {
-      return
-    }
-    if (e.target.closest('a, button')) {
       return
     }
     const row = e.target.closest<HTMLElement>('[data-row]')
@@ -667,12 +524,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     )
   }
 
-  const onManualScroll = () => {
-    manualScrollAt.current = Date.now()
-  }
-
-  const inRange = (i: number) =>
-    loop?.kind === 'range' && i >= loop.first && i <= loop.last
+  const { loop: activeLoop } = loop.state
   let index = 0
 
   return (
@@ -686,11 +538,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
         <article className="mx-auto max-w-[720px] px-6 pt-2 pb-10 md:px-10 md:pt-6">
           <div ref={listRef} onClick={onClick} className="relative">
             {groups.map((g) => (
-              <section
-                key={g.id}
-                id={favoritesGroupId(g.id)}
-                className="scroll-mt-2"
-              >
+              <section key={g.id} id={groupId(g.id)} className="scroll-mt-2">
                 <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-[13px] font-normal text-subtle">
                   <span className="font-mono text-[11px]">{g.number}</span>
                   <span className="italic">{g.title}</span>
@@ -698,11 +546,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
                 </h2>
                 {g.sentences.map((s) => {
                   const i = index++
-                  const current = i === cur
                   const isKept = kept.has(s)
-                  const looped =
-                    inRange(i) ||
-                    (loop?.kind === 'sentence' && loop.first === i)
                   return (
                     <div
                       key={s.id}
@@ -740,17 +584,14 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
                           <SentenceText
                             sentence={s}
                             mark={i}
-                            currentWord={current ? Math.max(word, 0) : -1}
-                            dimmed={loop !== null && !looped}
-                            favorite={false}
-                            flagA={
-                              loop?.kind === 'range' && loop.first === i
-                                ? 'set'
-                                : pendingA === i
-                                  ? 'pending'
-                                  : null
+                            // Before its first word plays (in the preroll), mark that word.
+                            currentWord={
+                              i === cur
+                                ? Math.max(word, items[i].words[0] ?? 0)
+                                : -1
                             }
-                            flagB={loop?.kind === 'range' && loop.last === i}
+                            favorite={false}
+                            {...loopMarks(loop.state, i)}
                           />
                         </p>
                       </div>
@@ -761,96 +602,39 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
             ))}
 
             {selection && (
-              <SelectionPill menu={selection}>
-                <SelectionButton
-                  onClick={() => {
-                    setPendingA(null)
-                    setLoop({
-                      kind: 'range',
-                      first: selection.first,
-                      last: selection.last,
-                    })
-                    go(selection.first, true)
-                  }}
-                >
-                  <RepeatRegular size={14} aria-hidden />
-                  循环播放
-                </SelectionButton>
-                <SelectionButton onClick={() => toggleSelection(selection.ids)}>
-                  {selectionKept ? (
-                    <StarFilled size={14} aria-hidden />
-                  ) : (
-                    <StarRegular size={14} aria-hidden />
-                  )}
-                  {selectionKept ? '取消收藏' : '收藏'}
-                </SelectionButton>
-              </SelectionPill>
+              <SelectionActions
+                menu={selection}
+                allFavorited={selectionKept}
+                onLoop={() => {
+                  loop.setRange(selection.first, selection.last)
+                  go(selection.first, true)
+                }}
+                onFavorite={() => toggleSelection(selection.ids)}
+              />
             )}
           </div>
         </article>
       </div>
 
-      <div className="relative shrink-0 bg-base px-4 py-2 md:bg-transparent md:px-10 md:py-3">
-        {/* One segment per sentence along the top edge, as thick as the lesson page's bar. */}
-        <div
-          aria-hidden
-          className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px pointer-coarse:h-5"
-        >
-          {items.map((_, i) => (
-            <span
-              key={i}
-              onClick={() => go(i, true)}
-              className="flex h-full flex-1 items-center"
-            >
-              <span
-                className={cn(
-                  'w-full rounded-[1px] transition-[height,background-color]',
-                  'h-[3px] group-hover/bar:h-[5px]',
-                  cur !== null && i <= cur
-                    ? i < cur
-                      ? 'bg-accent/60'
-                      : 'bg-accent'
-                    : 'bg-highlight-med',
-                )}
-              />
-            </span>
-          ))}
-        </div>
-        {/* The A-B run as a see-through band over its segments, bracketed at both ends, the
-            same as the lesson page's. */}
-        {loop?.kind === 'range' && (
-          <div
-            aria-hidden
-            style={{
-              left: `${(loop.first / items.length) * 100}%`,
-              right: `${((items.length - 1 - loop.last) / items.length) * 100}%`,
-            }}
-            className="pointer-events-none absolute top-0 z-20 h-2.5 -translate-y-1/2 rounded-[2px] border-x-2 border-accent bg-accent/25"
-          />
-        )}
-        <PlayerControls
-          playing={playing}
-          loop={loop?.kind ?? null}
-          abHint="选中几句，或按 A、B 设置起点和终点"
-          onTogglePlay={togglePlay}
-          onPrevSentence={() => step(-1)}
-          onNextSentence={() => step(1)}
-          onToggleLoop={toggleSentenceLoop}
-          onExitRange={exitRange}
-          status={
-            <>
-              <span className="text-text">{cur === null ? '–' : cur + 1}</span>{' '}
-              / {items.length}
-            </>
-          }
-        />
-      </div>
+      <SegmentedPlayerBar
+        playing={playing}
+        total={items.length}
+        current={cur}
+        loop={activeLoop?.kind ?? null}
+        range={activeLoop?.kind === 'range' ? activeLoop : null}
+        onPick={(i) => go(i, true)}
+        onTogglePlay={togglePlay}
+        onPrevSentence={() => step(-1)}
+        onNextSentence={() => step(1)}
+        onToggleLoop={() => loop.toggleSentence(curRef.current)}
+        onExitRange={loop.exitRange}
+      />
       <audio ref={audioRef} preload="none" />
     </>
   )
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
+function Notice({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-subtle">
       <div>{children}</div>
