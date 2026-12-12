@@ -230,7 +230,7 @@ function LessonRow({
       <span className="w-[5ch] shrink-0 text-right font-mono text-[11px] text-subtle">
         {side}
       </span>
-      {hasProgress && (
+      {active && hasProgress && (
         <span
           aria-hidden
           className="absolute inset-x-2.5 bottom-0 h-0.5 overflow-hidden rounded-full bg-accent/8"
