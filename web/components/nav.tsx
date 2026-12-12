@@ -54,8 +54,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
       />
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-72 flex-col gap-5 bg-base px-4 py-5 transition-[translate,visibility] duration-300',
-          'md:visible md:static md:z-auto md:w-68 md:shrink-0 md:translate-x-0 md:pr-4 md:pl-5 md:transition-none',
+          'fixed inset-y-0 left-0 z-40 flex w-72 flex-col gap-5 bg-base px-3 py-5 transition-[translate,visibility] duration-300',
+          'md:visible md:static md:z-auto md:w-68 md:shrink-0 md:translate-x-0 md:transition-none',
           open ? 'translate-x-0 shadow-card' : 'invisible -translate-x-full',
         )}
       >
