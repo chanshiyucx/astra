@@ -26,7 +26,7 @@ export function audioUrl(entry: CatalogEntry, lesson: Lesson): string {
 
 export async function getCatalog(): Promise<Catalog> {
   'use cache'
-  cacheLife('hours')
+  cacheLife('minutes')
   const res = await fetch(assetUrl('catalog.json'), NO_FETCH_CACHE)
   if (!res.ok) {
     throw new Error(`catalog.json: HTTP ${res.status}`)
