@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { isUnauthorized } from '@/lib/api-client'
 import { fetchProgress, uploadProgress } from '@/lib/progress/client'
-import { useProgressLoaded } from '@/lib/progress/local'
+import { progressStore, useProgressLoaded } from '@/lib/progress/local'
 import { createProgressSync } from '@/lib/progress/sync'
 
 /** Sync only after local hydration and while the shared token works. */
@@ -22,7 +22,10 @@ export function ProgressSync() {
     const refresh = () => void sync.refresh()
     const onVisibility = () =>
       void sync.refresh(document.visibilityState === 'hidden')
-    refresh()
+    // The home page waits for this before resuming the last lesson.
+    void sync
+      .refresh()
+      .finally(() => progressStore.setState({ remoteChecked: true }))
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('online', refresh)
     return () => {

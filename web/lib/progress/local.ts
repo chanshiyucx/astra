@@ -18,6 +18,8 @@ type Progress = ProgressData & {
   dirty: boolean
   /** Local edits only. An upload can acknowledge this revision, never a later one. */
   revision: number
+  /** The first sync with the server has finished, or failed. Not persisted. */
+  remoteChecked: boolean
   jump: { lesson: string } | null
   displayedFavorite: string | null
   setLesson: (lesson: string) => void
@@ -42,6 +44,7 @@ export const progressStore = createStore<Progress>()(
       ...NO_PROGRESS,
       dirty: false,
       revision: 0,
+      remoteChecked: false,
       jump: null,
       displayedFavorite: null,
       setLesson: (id) => {
