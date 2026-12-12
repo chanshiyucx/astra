@@ -16,7 +16,6 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { usePlaying } from '@/components/player/use-player'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/timeline'
 
@@ -26,6 +25,9 @@ type Controls = {
   onPrevSentence: () => void
   onNextSentence: () => void
   onToggleLoop: () => void
+  awaitingEnd: boolean
+  onMarkA: () => void
+  onMarkB: () => void
   onExitRange: () => void
 }
 
@@ -38,12 +40,15 @@ export function PlayerBar({
   ...controls
 }: Controls & {
   audioRef: RefObject<HTMLAudioElement | null>
+  playing: boolean
   initialDuration: number
   range: { start: number; end: number } | null
   pendingA: number | null
   onSeek: (ms: number) => void
 }) {
-  const playing = usePlaying(audioRef)
+  const [remaining, setRemaining] = useState(false)
+  const [preview, setPreview] = useState<number | null>(null)
+  const [draft, setDraft] = useState<number | null>(null)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(initialDuration)
 
@@ -75,25 +80,33 @@ export function PlayerBar({
     return () => ac.abort()
   }, [audioRef])
 
-  const position = Math.min(time, duration || 0)
+  const position = Math.min(draft ?? time, duration || 0)
   const progress = duration > 0 ? (position / duration) * 100 : 0
   const at = (ms: number) =>
     duration > 0 ? `${Math.min((ms / 1000 / duration) * 100, 100)}%` : '0%'
 
   return (
     <PlayerShell
-      playing={playing}
-      abHint="在正文中选中一段，或按 A、B 设置起点和终点"
       band={
         range
           ? { left: at(range.start), right: `calc(100% - ${at(range.end)})` }
           : null
       }
       status={
-        <>
-          <span className="text-text">{formatTime(position)}</span> /{' '}
-          {formatTime(duration)}
-        </>
+        <button
+          type="button"
+          className="h-10 min-w-11 whitespace-nowrap transition-colors hover:text-text"
+          aria-label={remaining ? '显示总时长' : '显示剩余时间'}
+          onClick={() => setRemaining(!remaining)}
+        >
+          <span className="text-text">{formatTime(position)}</span>
+          <span className="max-[370px]:hidden"> / </span>
+          <span className="max-[370px]:block">
+            {remaining
+              ? '−' + formatTime(Math.ceil(duration - position))
+              : formatTime(duration)}
+          </span>
+        </button>
       }
       {...controls}
     >
@@ -103,12 +116,52 @@ export function PlayerBar({
         max={duration || 0}
         step={0.1}
         value={position}
-        onChange={(e) => onSeek(Number(e.target.value) * 1000)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setDraft(position)
+          setPreview(null)
+        }}
+        onPointerMove={(e) => {
+          if (draft !== null || e.pointerType === 'touch') return
+          const rect = e.currentTarget.getBoundingClientRect()
+          setPreview(
+            Math.min(
+              1,
+              Math.max(0, (e.clientX - rect.left - 6) / (rect.width - 12)),
+            ) * duration,
+          )
+        }}
+        onPointerLeave={() => setPreview(null)}
+        onPointerCancel={() => setDraft(null)}
+        onLostPointerCapture={() => setDraft(null)}
+        onPointerUp={(e) => {
+          if (draft === null) return
+          const value = e.currentTarget.valueAsNumber
+          setDraft(null)
+          setTime(value)
+          onSeek(value * 1000)
+        }}
+        onChange={(e) => {
+          if (draft !== null) setDraft(e.target.valueAsNumber)
+          else onSeek(e.target.valueAsNumber * 1000)
+        }}
         style={{ '--progress': `${progress}%` } as CSSProperties}
         className="absolute inset-x-0 top-0 z-10 range-edge -translate-y-1/2"
         aria-label="播放进度"
         aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
       />
+      {(draft ?? preview) !== null && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute bottom-full z-30 mb-3 -translate-x-1/2 rounded-lg bg-text px-2.5 py-1 font-mono text-xs text-surface shadow-card"
+          style={{
+            left: `clamp(36px, ${at((draft ?? preview ?? 0) * 1000)}, 100% - 36px)`,
+          }}
+        >
+          {formatTime(draft ?? preview ?? 0)}
+        </span>
+      )}
       {pendingA !== null && (
         <div
           aria-hidden
@@ -168,7 +221,7 @@ export function SegmentedPlayerBar({
   return (
     <PlayerShell
       playing={playing}
-      abHint="选中几句，或按 A、B 设置起点和终点"
+
       band={
         range && total > 0
           ? {
@@ -229,7 +282,9 @@ function PlayerShell({
   band,
   playing,
   loop,
-  abHint,
+  awaitingEnd,
+  onMarkA,
+  onMarkB,
   onTogglePlay,
   onPrevSentence,
   onNextSentence,
@@ -240,11 +295,24 @@ function PlayerShell({
   children: ReactNode
   band: { left: string; right: string } | null
   playing: boolean
-  abHint: string
   status: ReactNode
 }) {
+  const rangeActive = loop === 'range'
+  const abLabel = rangeActive
+    ? '退出 AB 循环'
+    : awaitingEnd
+      ? '设置终点 B'
+      : '设置起点 A'
   return (
-    <div className="relative shrink-0 bg-base px-4 py-2 md:bg-transparent md:px-10 md:py-3">
+    <div className="relative shrink-0 bg-base px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-colors max-[370px]:px-2 md:bg-transparent md:px-10 md:py-3">
+      {awaitingEnd && (
+        <span
+          role="status"
+          className="loop-hint pointer-events-none absolute bottom-full left-3 z-20 mb-3 rounded-lg bg-text px-3 py-1.5 text-xs text-surface shadow-card"
+        >
+          已标记 A · 点击 B 设置终点
+        </span>
+      )}
       {children}
       {band && (
         <div
@@ -254,33 +322,38 @@ function PlayerShell({
         />
       )}
       <div className="mx-auto grid max-w-160 grid-cols-[1fr_auto_1fr] items-center">
-        <div className="-ml-2 flex items-center gap-0.5">
+        <div className="-ml-2 flex items-center gap-0.5 max-[370px]:gap-0">
           <button
             type="button"
-            onClick={() => loop === 'range' && onExitRange()}
-            aria-pressed={loop === 'range'}
-            aria-disabled={loop !== 'range'}
-            aria-label="AB 循环"
-            title={
-              loop === 'range' ? '退出 AB 循环 (Esc)' : `AB 循环：${abHint}`
+            onClick={
+              rangeActive ? onExitRange : awaitingEnd ? onMarkB : onMarkA
+            }
+            aria-pressed={rangeActive}
+            aria-label={abLabel}
+            data-tip={
+              awaitingEnd
+                ? undefined
+                : rangeActive
+                  ? '退出 AB 循环 · Esc'
+                  : 'AB 循环 · 设置起点 A'
             }
             className={cn(
-              'grid size-9 place-items-center rounded-lg font-mono text-xs font-bold transition-colors md:size-8',
-              loop === 'range'
+              'grid size-10 place-items-center rounded-lg font-mono text-xs font-bold transition motion-safe:active:scale-90 md:size-8',
+              rangeActive || awaitingEnd
                 ? 'bg-accent/15 text-accent'
-                : 'cursor-default text-muted',
+                : 'text-subtle hover:bg-overlay hover:text-text',
             )}
           >
-            AB
+            {awaitingEnd ? 'B' : 'AB'}
           </button>
           <button
             type="button"
             onClick={onToggleLoop}
             aria-pressed={loop === 'sentence'}
             aria-label="单句循环"
-            title="单句循环 (R)"
+            data-tip="单句循环 · R"
             className={cn(
-              'grid size-9 place-items-center rounded-lg transition-colors md:size-8',
+              'grid size-10 place-items-center rounded-lg transition motion-safe:active:scale-90 md:size-8',
               loop === 'sentence'
                 ? 'bg-accent/15 text-accent'
                 : 'text-subtle hover:bg-overlay hover:text-text',
@@ -290,7 +363,7 @@ function PlayerShell({
           </button>
         </div>
 
-        <div className="flex items-center gap-1 md:gap-3.5">
+        <div className="flex items-center gap-1 max-[370px]:gap-0 md:gap-3.5">
           <IconButton
             label="上一句"
             shortcut="←"
@@ -300,15 +373,26 @@ function PlayerShell({
           <button
             type="button"
             onClick={onTogglePlay}
-            className="grid size-11 place-items-center rounded-full bg-accent text-surface shadow-card transition-opacity hover:opacity-90 md:size-10 dark:text-base"
+            className="grid size-11 place-items-center rounded-full bg-accent text-surface shadow-card transition-transform duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95 md:size-10 dark:text-base"
             aria-label={playing ? '暂停' : '播放'}
-            title={`${playing ? '暂停' : '播放'} (空格)`}
+            data-tip={`${playing ? '暂停' : '播放'} · 空格`}
           >
-            {playing ? (
-              <PauseFilled size={20} aria-hidden />
-            ) : (
-              <PlayFilled size={20} aria-hidden />
-            )}
+            <PlayFilled
+              size={20}
+              aria-hidden
+              className={cn(
+                'col-start-1 row-start-1 transition duration-150',
+                playing && 'scale-75 opacity-0',
+              )}
+            />
+            <PauseFilled
+              size={20}
+              aria-hidden
+              className={cn(
+                'col-start-1 row-start-1 transition duration-150',
+                !playing && 'scale-75 opacity-0',
+              )}
+            />
           </button>
           <IconButton
             label="下一句"
@@ -341,11 +425,20 @@ function IconButton({
     <button
       type="button"
       onClick={onClick}
-      className="grid size-10 place-items-center rounded-full text-text transition-colors hover:bg-overlay md:size-9"
+      className="group grid size-10 place-items-center rounded-full text-text transition-colors hover:bg-overlay md:size-9"
       aria-label={label}
-      title={`${label} (${shortcut})`}
+      data-tip={`${label} · ${shortcut}`}
     >
-      <Icon size={20} aria-hidden />
+      <Icon
+        size={20}
+        aria-hidden
+        className={cn(
+          'transition-transform motion-safe:group-active:scale-90',
+          shortcut === '←'
+            ? 'motion-safe:group-hover:-translate-x-0.5'
+            : 'motion-safe:group-hover:translate-x-0.5',
+        )}
+      />
     </button>
   )
 }

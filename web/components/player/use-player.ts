@@ -169,6 +169,12 @@ export function useLoop(count: number) {
   }
 }
 
+export function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'instant'
+    : 'smooth'
+}
+
 export function useAutoScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
   trigger: unknown,
@@ -202,7 +208,10 @@ export function useAutoScroll(
       rect.top < view.top + view.height * 0.2 ||
       rect.bottom > view.bottom - view.height * 0.3
     ) {
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      el.scrollIntoView({
+        block: 'center',
+        behavior: scrollBehavior(),
+      })
     }
   }, [scrollRef, trigger, skipInitial])
 
@@ -235,10 +244,10 @@ export function usePlayerKeys(keys: PlayerKeys) {
     const target = e.target instanceof Element ? e.target : null
     if (
       target?.closest(
-        'input, select, textarea, [contenteditable], [role="slider"]',
+        'aside, input, select, textarea, [contenteditable], [role="slider"]',
       ) ||
       (e.key === ' ' && target?.closest('button, a')) ||
-      document.querySelector('dialog:modal')
+      document.querySelector('dialog:modal, main[inert]')
     ) {
       return
     }

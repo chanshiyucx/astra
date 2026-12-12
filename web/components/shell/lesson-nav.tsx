@@ -3,7 +3,7 @@
 import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { useNav } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
@@ -33,7 +33,8 @@ function parseOpenedLesson(pathname: string): string | null {
 
 export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const pathname = usePathname()
-  const { setOpen } = useNav()
+  const { open, setOpen, playingLesson } = useNav()
+  const list = useRef<HTMLElement>(null)
   const focus = useProgress((s) => s.lesson)
   const favoritesAt = useProgress((s) => s.favorites?.lesson ?? null)
   const setLesson = useProgress((s) => s.setLesson)
@@ -48,6 +49,11 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
     }
   }, [opened, setLesson])
 
+  useEffect(() => {
+    const current = list.current?.querySelector('[aria-current]')
+    current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [opened, onFavorites, favoritesAt, status, open])
+
   const countsReady = status === 'ready'
   const totalFavorites = Object.values(favorites.lessons).reduce(
     (n, list) => n + list.length,
@@ -57,7 +63,14 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
   return (
     <>
-      <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-[11px] bg-overlay p-0.75">
+      <div className="relative grid shrink-0 grid-cols-2 gap-0.5 rounded-[11px] bg-overlay p-0.75">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.06)] motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]',
+            onFavorites && 'translate-x-[calc(100%+var(--spacing)*0.5)]',
+          )}
+        />
         <Tab href={lessonsHref} active={!onFavorites} count={lessons.length}>
           全部课程
         </Tab>
@@ -72,8 +85,9 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
       </div>
 
       <nav
+        ref={list}
         aria-label="课程列表"
-        className="-mx-3 -mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-1"
+        className="scroll-fade -mx-3 -mt-2 flex min-h-0 flex-1 [scroll-padding-block:16px] flex-col overflow-y-auto overscroll-contain px-3 pb-1"
       >
         {lessons.length === 0 ? (
           <p className="px-2 py-1 text-[13px] text-subtle">还没有课程</p>
@@ -121,6 +135,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                         <LessonRow
                           lesson={lesson}
                           active={active}
+                          playing={active && playingLesson === lesson.id}
                           side={formatTime(lesson.duration / 1000)}
                         />
                       </Link>
@@ -136,8 +151,10 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
 function rowClass(active: boolean) {
   return cn(
-    'flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors',
-    active ? 'bg-surface' : 'hover:bg-highlight-low',
+    'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors',
+    active
+      ? 'bg-surface before:absolute before:left-0 before:h-4 before:w-0.75 before:rounded-full before:bg-accent'
+      : 'hover:bg-highlight-low',
   )
 }
 
@@ -145,22 +162,46 @@ function LessonRow({
   lesson,
   active,
   side,
+  playing,
 }: {
   lesson: LessonItem
   active: boolean
   side: ReactNode
+  playing?: boolean
 }) {
+  const ms = useProgress((s) => s.lessons[lesson.id]?.ms ?? 0)
+  const hasProgress = playing !== undefined && ms > 0 && lesson.duration > 0
+  const position = formatTime(ms / 1000)
   return (
     <>
       <span
         className={cn(
-          'font-mono text-[11px]',
-          active ? 'text-text' : 'text-subtle',
+          'w-[4ch] shrink-0 font-mono text-[11px]',
+          active ? 'text-accent' : 'text-subtle',
         )}
       >
-        {lesson.number}
+        {playing ? (
+          <span className="flex h-4 items-center justify-center gap-0.5">
+            <span className="sr-only">{lesson.number} 正在播放</span>
+            {[7, 13, 9, 5].map((height, i) => (
+              <span
+                key={height}
+                className="wave-bar w-0.5 rounded-full bg-current"
+                style={{ height, animationDelay: `${-i * 0.23}s` }}
+              />
+            ))}
+          </span>
+        ) : (
+          lesson.number
+        )}
       </span>
       <span
+        title={
+          hasProgress
+            ? `${lesson.title} · 听至 ${position} / ${side}`
+            : lesson.title
+        }
+        lang="en"
         className={cn(
           'min-w-0 flex-1 truncate text-[13px]',
           active && 'font-bold',
@@ -168,7 +209,34 @@ function LessonRow({
       >
         {lesson.title}
       </span>
-      <span className="font-mono text-[11px] text-subtle">{side}</span>
+      <span className="grid justify-items-end font-mono text-[11px] text-subtle">
+        <span
+          className={cn(
+            'col-start-1 row-start-1 transition-opacity',
+            hasProgress &&
+              'group-hover/lesson:opacity-0 group-focus-visible/lesson:opacity-0',
+          )}
+        >
+          {side}
+        </span>
+        {hasProgress && (
+          <span className="col-start-1 row-start-1 text-accent opacity-0 transition-opacity group-hover/lesson:opacity-100 group-focus-visible/lesson:opacity-100">
+            <span className="sr-only">听至</span>
+            {position}
+          </span>
+        )}
+      </span>
+      {hasProgress && (
+        <span
+          aria-hidden
+          className="absolute inset-x-2.5 bottom-0 h-0.5 overflow-hidden rounded-full bg-accent/8"
+        >
+          <span
+            className="block h-full origin-left rounded-full bg-accent/45 transition-[scale,background-color] duration-300 group-hover/lesson:bg-accent"
+            style={{ scale: `${Math.min(1, ms / lesson.duration)} 1` }}
+          />
+        </span>
+      )}
     </>
   )
 }
@@ -192,10 +260,8 @@ function Tab({
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex h-8 items-center justify-center gap-1.5 rounded-lg text-[12.5px] transition-colors',
-        active
-          ? 'bg-surface font-bold shadow-[0_1px_2px_rgb(0_0_0/0.06)]'
-          : 'text-subtle hover:text-text',
+        'relative flex h-8 items-center justify-center gap-1.5 rounded-lg text-[12.5px] transition-colors',
+        active ? 'font-bold' : 'text-subtle hover:text-text',
       )}
     >
       {children}

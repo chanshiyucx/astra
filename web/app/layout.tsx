@@ -5,7 +5,7 @@ import { Suspense } from 'react'
 import { FavoritesProvider } from '@/components/favorites/favorites-provider'
 import { LessonList, LessonListSkeleton } from '@/components/shell/lesson-list'
 import { Logo } from '@/components/shell/logo'
-import { NavProvider, Sidebar } from '@/components/shell/nav'
+import { CloseSidebar, NavProvider, Sidebar } from '@/components/shell/nav'
 import { ProgressHydration } from '@/components/shell/progress-hydration'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
 import { cn } from '@/lib/cn'
@@ -41,11 +41,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       )}
     >
       <body className="h-full bg-base text-text">
-        <ThemeProvider
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-        >
+        <ThemeProvider defaultTheme="system" enableSystem>
           <ProgressHydration />
           <FavoritesProvider>
             <NavProvider>
@@ -56,14 +52,15 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                     <span className="flex-1 text-[17px] font-bold tracking-wide">
                       Astra
                     </span>
-                    <ThemeToggle />
+                    <ThemeToggle className="max-md:hidden" />
+                    <CloseSidebar />
                   </div>
                   <Suspense fallback={<LessonListSkeleton />}>
                     <LessonList />
                   </Suspense>
                 </Sidebar>
                 <main className="flex min-w-0 flex-1 flex-col">
-                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:border-l md:border-highlight-med">
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface transition-colors md:border-l md:border-highlight-med">
                     {children}
                   </div>
                 </main>

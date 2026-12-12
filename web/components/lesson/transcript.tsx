@@ -54,13 +54,13 @@ export function Transcript({
       <div
         lang="en"
         onClick={onClick}
-        className="prose max-w-none prose-rosepine prose-p:leading-[1.85]"
+        className="prose max-w-none prose-rosepine prose-p:leading-[1.85] prose-p:text-pretty"
       >
         {lesson.paragraphs.map((p) =>
           p.marker ? (
             <p
               key={p.id}
-              className="flex items-center gap-3.5 text-[13px] text-subtle italic before:h-px before:flex-1 before:bg-highlight-med after:h-px after:flex-1 after:bg-highlight-med"
+              className="flex items-center gap-3.5 text-[13px] text-subtle italic before:h-px before:flex-1 before:bg-linear-to-l before:from-highlight-med before:to-transparent after:h-px after:flex-1 after:bg-linear-to-r after:from-highlight-med after:to-transparent"
             >
               {p.sentenceIds
                 .map((id) =>

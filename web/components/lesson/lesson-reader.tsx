@@ -10,13 +10,15 @@ import { Transcript } from '@/components/lesson/transcript'
 import { PlayerBar } from '@/components/player/player-bar'
 import {
   playAudio,
+  scrollBehavior,
   useAudioClock,
   useAutoScroll,
   useLoop,
   useMetadataSeek,
   usePlayerKeys,
+  usePlaying,
 } from '@/components/player/use-player'
-import { MobileHeader } from '@/components/shell/nav'
+import { MobileHeader, useNav } from '@/components/shell/nav'
 import { placeFavorites } from '@/lib/favorites/model'
 import { prerollStart, resolvePreroll, stepSentence } from '@/lib/playback'
 import { progressStore, useProgress, useProgressLoaded } from '@/lib/progress'
@@ -33,6 +35,14 @@ type Props = {
 export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  const playing = usePlaying(audioRef)
+  const { setPlayingLesson } = useNav()
+  useEffect(() => {
+    if (!playing) return
+    setPlayingLesson(lessonId)
+    return () => setPlayingLesson(null)
+  }, [playing, lessonId, setPlayingLesson])
 
   const { wordAt, spans, spanIndex } = buildTimeline(lesson.sentences)
   const loop = useLoop(spans.length)
@@ -55,6 +65,35 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     active,
     (container) => container.querySelector<HTMLElement>('[data-current]'),
   )
+
+  const [outside, setOutside] = useState<'above' | 'below' | null>(null)
+  useEffect(() => {
+    const root = scrollRef.current
+    const word = root?.querySelector('[data-current]')
+    if (!root || !word) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.rootBounds) return
+        setOutside(
+          entry.isIntersecting
+            ? null
+            : entry.boundingClientRect.top < entry.rootBounds.top
+              ? 'above'
+              : 'below',
+        )
+      },
+      { root },
+    )
+    observer.observe(word)
+    return () => observer.disconnect()
+  }, [active])
+
+  const returnToWord = () => {
+    resetManualScroll()
+    scrollRef.current
+      ?.querySelector('[data-current]')
+      ?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+  }
 
   const positionAudio = (
     audio: HTMLAudioElement,
@@ -200,7 +239,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     seek(mark.start)
     scrollRef.current
       ?.querySelector(`[data-sentence="${mark.id}"]`)
-      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      ?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
   }
 
   const { loop: activeLoop, pendingA } = loop.state
@@ -213,10 +252,13 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
           ref={scrollRef}
           onWheel={onManualScroll}
           onTouchMove={onManualScroll}
-          className="min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
+          className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
         >
-          <article className="mx-auto max-w-180 px-6 pt-6 pb-10 md:px-10 md:pt-16">
-            <h1 className="mb-8 text-3xl font-extrabold max-md:hidden">
+          <article className="mx-auto max-w-180 px-6 pt-6 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
+            <h1
+              lang="en"
+              className="mb-6 text-[clamp(1.625rem,3.4vw,1.875rem)] leading-tight font-extrabold text-balance max-md:hidden lg:mb-8"
+            >
               {title}
             </h1>
             <Transcript
@@ -232,6 +274,29 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             />
           </article>
         </div>
+        {active && outside && (
+          <button
+            type="button"
+            onClick={returnToWord}
+            className="return-to-word absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-highlight-med bg-surface px-4 py-2.5 text-xs font-bold whitespace-nowrap text-text shadow-card transition-colors hover:border-accent hover:text-accent"
+          >
+            <svg
+              aria-hidden
+              className={outside === 'below' ? 'rotate-180' : ''}
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              stroke="currentColor"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.7"
+            >
+              <path d="M8 14V2m-5 5 5-5 5 5" />
+            </svg>
+            回到当前句
+          </button>
+        )}
         <FavoriteMarks
           marks={favoriteMarks}
           duration={lesson.duration}
@@ -239,6 +304,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
         />
       </div>
       <PlayerBar
+        playing={playing}
         audioRef={audioRef}
         initialDuration={lesson.duration / 1000}
         loop={activeLoop?.kind ?? null}
@@ -256,6 +322,9 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
         onPrevSentence={() => jumpSentence(-1)}
         onNextSentence={() => jumpSentence(1)}
         onToggleLoop={() => loop.toggleSentence(current)}
+        awaitingEnd={loop.state.pendingA !== null}
+        onMarkA={() => loop.markA(current)}
+        onMarkB={() => loop.markB(current)}
         onExitRange={loop.exitRange}
       />
       <audio ref={audioRef} src={audioSrc} preload="metadata" />

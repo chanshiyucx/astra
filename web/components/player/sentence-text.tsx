@@ -57,10 +57,10 @@ export const SentenceText = memo(function SentenceText({
           data-start={w.start}
           data-current={current || undefined}
           className={cn(
-            'cursor-pointer rounded-sm transition-colors duration-100',
+            'cursor-pointer rounded-[3px] transition-[background-color,box-shadow,color] duration-100',
             current
-              ? '-mx-0.75 bg-accent/30 px-0.75 py-px shadow-[inset_0_-2px_0_var(--color-accent)]'
-              : 'hover:text-accent',
+              ? 'bg-accent/20 shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent)_20%,transparent),inset_0_-2px_var(--color-accent)] duration-75'
+              : 'hover:bg-accent/12 hover:shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]',
           )}
         >
           {label}
@@ -80,7 +80,7 @@ export const SentenceText = memo(function SentenceText({
       }
       className={cn(
         '-mx-1 rounded-[5px] box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
-        currentWord >= 0 && 'bg-overlay',
+        currentWord >= 0 && 'bg-accent/7 dark:bg-accent/10',
         dimmed && 'opacity-40',
         favorite &&
           'bg-linear-to-b from-transparent from-55% to-gold/35 to-55% dark:to-gold/50',

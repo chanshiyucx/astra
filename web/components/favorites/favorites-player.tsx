@@ -367,7 +367,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         ref={scrollRef}
         onWheel={onManualScroll}
         onTouchMove={onManualScroll}
-        className="min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
+        className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
       >
         <article className="mx-auto max-w-180 px-6 pt-2 pb-10 md:px-10 md:pt-6">
           <FavoritesList
@@ -399,6 +399,9 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         onPrevSentence={() => step(-1)}
         onNextSentence={() => step(1)}
         onToggleLoop={() => loop.toggleSentence(curRef.current)}
+        awaitingEnd={loop.state.pendingA !== null}
+        onMarkA={() => loop.markA(curRef.current)}
+        onMarkB={() => loop.markB(curRef.current)}
         onExitRange={loop.exitRange}
       />
       <audio ref={audioRef} preload="none" />

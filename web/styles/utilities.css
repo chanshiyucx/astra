@@ -22,6 +22,7 @@
 /* --progress is the percentage played. */
 @utility range-edge {
   height: 12px;
+  touch-action: pan-y;
   cursor: pointer;
   appearance: none;
   background: linear-gradient(
@@ -70,5 +71,113 @@
   &:hover::-moz-range-thumb,
   &:focus-visible::-moz-range-thumb {
     scale: 1;
+  }
+}
+
+@keyframes pulse-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wave-bar {
+    animation: pulse-bar 480ms ease-in-out infinite alternate;
+  }
+}
+
+/* Move each fade off the edge when the first or last item is visible. */
+@supports (animation-timeline: scroll(self)) {
+  @keyframes reveal-edges {
+    0% {
+      mask-position:
+        0 100%,
+        0 100%;
+    }
+    3%,
+    97% {
+      mask-position:
+        0 0,
+        0 100%;
+    }
+    100% {
+      mask-position:
+        0 0,
+        0 0;
+    }
+  }
+  .scroll-fade {
+    mask-image:
+      linear-gradient(transparent, black 16px),
+      linear-gradient(to top, transparent, black 16px);
+    mask-size: 100% calc(100% + 16px);
+    mask-composite: intersect;
+    animation: reveal-edges linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
+[data-tip] {
+  position: relative;
+  &::after {
+    content: attr(data-tip);
+    position: absolute;
+    z-index: 25;
+    bottom: calc(100% + 24px);
+    left: 50%;
+    translate: -50% 3px;
+    pointer-events: none;
+    white-space: nowrap;
+    border-radius: 8px;
+    background: var(--color-text);
+    color: var(--color-surface);
+    font:
+      400 12px/1.5 system-ui,
+      sans-serif;
+    padding: 5px 10px;
+    opacity: 0;
+    transition:
+      opacity 150ms,
+      transform 150ms;
+  }
+  &:first-child[aria-pressed]::after {
+    left: 0;
+    translate: 0 3px;
+  }
+  @media (hover: hover) {
+    &:hover::after {
+      opacity: 1;
+      transition-delay: 400ms;
+      transform: translateY(-3px);
+    }
+  }
+  &:focus-visible::after {
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) {
+  .loop-hint:has(~ .range-edge:hover, ~ * [data-tip]:hover) {
+    opacity: 0;
+  }
+}
+
+@keyframes lift-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .return-to-word {
+    animation: lift-in 160ms ease-out 320ms backwards;
   }
 }

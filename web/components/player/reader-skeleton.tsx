@@ -11,7 +11,7 @@ export function ReaderSkeleton({ withTitle = false }: { withTitle?: boolean }) {
     <div
       className={cn(
         'mx-auto min-h-0 w-full max-w-180 flex-1 space-y-6 overflow-hidden mask-b-from-80% px-6 motion-safe:animate-pulse md:px-10',
-        withTitle ? 'pt-6 md:pt-16' : 'pt-8 md:pt-14',
+        withTitle ? 'pt-6 md:pt-10 lg:pt-16' : 'pt-8 md:pt-14',
       )}
       aria-hidden
     >
