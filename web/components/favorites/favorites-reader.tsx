@@ -46,21 +46,17 @@ import {
 import { indexAt } from '@/lib/timeline'
 import { cn } from '@/lib/utils/style'
 
-/** One favorite sentence in the list, with what playing it needs. */
 type Item = {
   lesson: FavoriteLesson
   sentence: Sentence
   start: number
   end: number
-  /** Start times of the spoken words, and each one's index in `sentence.words`. */
   starts: number[]
   words: number[]
 }
 
-/** The id at the start of a lesson's group, which the sidebar scrolls to. */
 const groupId = (lesson: string) => `favorites-${lesson}`
 
-/** Where an item is, for the saved progress. */
 function spotOf(item: Item): FavoriteSpot {
   return {
     lesson: item.lesson.id,
@@ -69,10 +65,7 @@ function spotOf(item: Item): FavoriteSpot {
   }
 }
 
-/**
- * The saved place in the list: that sentence, found by id and text or by text alone; if it is
- * no longer a favorite, the one after it (lesson slugs sort in catalog order).
- */
+/** Find saved sentence by id+text, text fallback, or next item in catalog order. */
 function findSpot(items: Item[], spot: FavoriteSpot | null): number | null {
   if (!spot) {
     return null
@@ -99,10 +92,6 @@ function findSpot(items: Item[], spot: FavoriteSpot | null): number | null {
   )
 }
 
-/**
- * Where the list opens. With favorites in the lesson in focus: the saved place if it is in that
- * lesson, else its first one. Without: the saved place, else nowhere (the top).
- */
 function startingPlace(
   items: Item[],
   {
@@ -118,7 +107,6 @@ function startingPlace(
   return spot !== null && items[spot].lesson.id === lesson ? spot : first
 }
 
-/** Which sentences the list holds, in order. */
 function signature(groups: FavoriteLesson[]): string {
   return groups
     .map((g) => `${g.id}:${g.sentences.map((s) => s.id).join(',')}`)
@@ -139,19 +127,13 @@ function toItem(lesson: FavoriteLesson, sentence: Sentence): Item {
   }
 }
 
-/**
- * Every favorite sentence as one list, by lesson. Playing goes through them in order across
- * lessons: one <audio> moves between the lessons' files and only plays each sentence's stretch,
- * so the browser fetches just those parts (HTTP Range).
- */
 export function FavoritesReader() {
   const { status, tryToken, saved, favorites, toggle } = useFavoritesContext()
   const loaded = useProgressLoaded()
   const [groups, setGroups] = useState<FavoriteLesson[] | null>(null)
   const [failed, setFailed] = useState(false)
 
-  // Fetched after any change still being saved, so the list includes it. Again each time the
-  // page is shown: Next keeps it mounted while another page is open, and favorites may change there.
+  // Refetch after pending saves and whenever Next.js unhides this page.
   const whenSaved = useEffectEvent(() => saved())
   useEffect(() => {
     if (status !== 'ready') {
@@ -206,7 +188,7 @@ export function FavoritesReader() {
     )
   }
 
-  // A sentence taken out stays in the list, dimmed, until the page is reloaded: it can be put back.
+  // Unfavorited sentences stay dimmed in place until reload so they can be restored.
   const kept = new Set<Sentence>()
   for (const g of groups) {
     const placed = placeFavorites(favorites.lessons[g.id] ?? [], g.sentences)
@@ -214,7 +196,6 @@ export function FavoritesReader() {
   }
 
   return (
-    // A different list starts a fresh player: positions and loops are indexes into it.
     <Player
       key={signature(groups)}
       groups={groups}
@@ -228,7 +209,6 @@ export function FavoritesReader() {
 type PlayerProps = {
   groups: FavoriteLesson[]
   items: Item[]
-  /** The sentences still favorited. */
   kept: Set<Sentence>
   onToggle: (lesson: FavoriteLesson, ids: number[]) => Promise<void>
 }
@@ -237,7 +217,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  // In the pause between two sentences: the audio is stopped, but playback is still on.
   const gapRef = useRef<number | null>(null)
   const [resting, setResting] = useState(false)
   const playing = usePlaying(audioRef) || resting
@@ -250,20 +229,15 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
   }
   useEffect(() => cancelGap, [])
 
-  // A ref for the audio clock; state mirrors it for rendering. The cursor starts where the
-  // saved progress puts it, paused and with nothing loaded yet.
   const [startAt] = useState(() => startingPlace(items, useProgress.getState()))
   const curRef = useRef<number | null>(startAt)
   const [cur, setCurState] = useState<number | null>(startAt)
   const [word, setWord] = useState(-1)
   const loop = useLoop(items.length)
-  // The lesson file the audio has loaded, where the last seek was aimed (see the lesson page),
-  // and a position waiting for a new file's metadata, which a newer move cancels.
   const srcRef = useRef<string | null>(null)
   const targetRef = useRef<number | null>(null)
   const pendingSeek = useRef<AbortController | null>(null)
 
-  /** Move the cursor and keep the place; `focus` also makes its lesson the one in focus. */
   const setCur = (i: number | null, focus = true) => {
     curRef.current = i
     setCurState(i)
@@ -282,10 +256,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
       container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`),
   )
 
-  /**
-   * Go to item `i`, at `ms` (a word) or its start, a little early; play if asked. `quiet`
-   * leaves the lesson in focus alone (moves the page makes on its own, not the reader's).
-   */
   const go = (i: number, play: boolean, ms?: number, quiet = false) => {
     const audio = audioRef.current
     const item = items[i]
@@ -298,12 +268,11 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     const at = prerollStart(target) / 1000
     targetRef.current = target
     setCur(i, !quiet)
-    // Shown at once: a file still loading does not tick the clock.
     const k = indexAt(item.starts, target)
     setWord(k < 0 ? -1 : item.words[k])
     resetManualScroll()
     if (srcRef.current !== item.lesson.audio) {
-      // Another lesson: load its file from this point (media fragment), not from the start.
+      // Use a media fragment so the browser only fetches from `at` via HTTP Range.
       srcRef.current = item.lesson.audio
       audio.src = `${item.lesson.audio}#t=${at}`
       const ac = new AbortController()
@@ -324,7 +293,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     loop.follow(i)
   }
 
-  /** At the end of item `i`: repeat, move on, or stop after the last one. */
   const finished = (audio: HTMLAudioElement, i: number) => {
     const next = nextAfter(i, loop.getLoop())
     audio.pause()
@@ -336,7 +304,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
         go(next, true)
       }, GAP_MS)
     } else {
-      // The end of the list: stop, and stop the download too.
+      // Clear src to stop further audio buffering at the end of the list.
       audio.removeAttribute('src')
       audio.load()
       srcRef.current = null
@@ -345,7 +313,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     }
   }
 
-  // The word playing now, and the end of the sentence.
   useAudioClock(audioRef, (audio) => {
     const i = curRef.current
     const item = i === null ? undefined : items[i]
@@ -353,7 +320,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
       return
     }
     const ms = audio.currentTime * 1000
-    // Unbounded: a new file plays from 0 until it can take the position.
+    // Unbounded: a newly loaded file reports 0 until the media-fragment seek completes.
     const { time, inPreroll } = resolvePreroll(ms, targetRef.current, false)
     if (!inPreroll) {
       targetRef.current = null
@@ -366,7 +333,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     }
   })
 
-  /** Bring item `i` into view: its lesson's heading if it is the first there, else the row. */
   const reveal = (i: number, smooth: boolean) => {
     const behavior = smooth ? 'smooth' : 'instant'
     if (i === 0 || items[i - 1].lesson !== items[i].lesson) {
@@ -380,8 +346,7 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     }
   }
 
-  // Open at the starting place, and keep it as the place from now on. Once: the effect runs
-  // again each time Next shows the page, and by then the reader may have moved on.
+  // Only reveal on first mount; Next.js re-runs effects when unhiding a page.
   const opened = useRef(false)
   const open = useEffectEvent(() => {
     if (startAt !== null) {
@@ -396,7 +361,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     }
   }, [])
 
-  // Requests to go to a lesson (lib/progress.ts), including one made while the page was hidden.
   const handledJump = useRef(useProgress.getState().jump?.n ?? 0)
   const handleJump = useEffectEvent((jump: FavoritesJump | null) => {
     if (!jump || jump.n === handledJump.current) {
@@ -405,7 +369,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     handledJump.current = jump.n
     const first = items.findIndex((it) => it.lesson.id === jump.lesson)
     const i = curRef.current
-    // A lesson without favorites leaves the list where it was.
     if (first < 0) {
       return
     }
@@ -435,13 +398,10 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     }
     const i = curRef.current
     if (gapRef.current !== null) {
-      // Pausing between sentences: stay before the next one.
       cancelGap()
     } else if (i === null || !srcRef.current) {
-      // Nothing loaded yet: start at the cursor, else the top.
       go(i ?? 0, true)
     } else if (audio.paused) {
-      // Stopped in the pause after a sentence: go on to the next one rather than past its end.
       if (audio.currentTime * 1000 >= items[i].end) {
         const next = nextAfter(i, loop.getLoop())
         go(next < items.length ? next : i, true)
@@ -486,11 +446,9 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     exitRange: loop.exitRange,
   })
 
-  // A selection covers list positions (data-sentence holds the index).
   const selection = useSentenceSelection(listRef)
   const selectionKept =
     selection?.ids.every((i) => kept.has(items[i].sentence)) ?? false
-  // All of them one way: out if every one is in, else in.
   const toggleSelection = (indexes: number[]) => {
     const todo = indexes
       .map((i) => items[i])
@@ -503,7 +461,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
     }
   }
 
-  // Clicking a word plays from it; clicking elsewhere in a sentence plays the sentence.
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     if (
       !document.getSelection()?.isCollapsed ||
@@ -533,9 +490,9 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
         ref={scrollRef}
         onWheel={onManualScroll}
         onTouchMove={onManualScroll}
-        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto"
+        className="min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
       >
-        <article className="mx-auto max-w-[720px] px-6 pt-2 pb-10 md:px-10 md:pt-6">
+        <article className="mx-auto max-w-180 px-6 pt-2 pb-10 md:px-10 md:pt-6">
           <div ref={listRef} onClick={onClick} className="relative">
             {groups.map((g) => (
               <section key={g.id} id={groupId(g.id)} className="scroll-mt-2">
@@ -556,8 +513,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
                         !isKept && 'opacity-45',
                       )}
                     >
-                      {/* Phones show it before the text; from md it sits in the margin, out of the
-                          text's way, and appears on hover (always, once taken out, to put it back). */}
                       <button
                         type="button"
                         onClick={() => void onToggle(g, [s.id])}
@@ -584,7 +539,6 @@ function Player({ groups, items, kept, onToggle }: PlayerProps) {
                           <SentenceText
                             sentence={s}
                             mark={i}
-                            // Before its first word plays (in the preroll), mark that word.
                             currentWord={
                               i === cur
                                 ? Math.max(word, items[i].words[0] ?? 0)
@@ -645,7 +599,7 @@ function Notice({ children }: { children: ReactNode }) {
 function ListSkeleton() {
   return (
     <div
-      className="mx-auto w-full max-w-[720px] space-y-4 px-6 pt-8 md:px-10 md:pt-14"
+      className="mx-auto w-full max-w-180 space-y-4 px-6 pt-8 md:px-10 md:pt-14"
       aria-hidden
     >
       {[0, 1, 2, 3, 4].map((i) => (

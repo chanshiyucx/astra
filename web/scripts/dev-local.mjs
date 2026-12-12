@@ -1,7 +1,4 @@
-// `pnpm dev:local`: `next dev` reading lessons from ../pipeline/library instead of R2, to preview
-// lessons before they are synced. Serves that directory on a free local port, with the HTTP Range
-// support audio seeking needs, and hands its address to Next.js as ASSETS_URL.
-// Extra arguments go to `next dev`, e.g. `pnpm dev:local --port 3001`.
+// Serve ../pipeline/library (with Range support) on a free port and run `next dev` against it.
 import { spawn } from 'node:child_process'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'

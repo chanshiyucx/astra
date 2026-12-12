@@ -18,9 +18,7 @@ import {
 import { formatTime } from '@/lib/timeline'
 import { cn } from '@/lib/utils/style'
 
-/** The buttons, shared by the lesson page and the favorites page. */
 type Controls = {
-  /** Which loop is on: one sentence (R) or an A-B range. */
   loop: 'sentence' | 'range' | null
   onTogglePlay: () => void
   onPrevSentence: () => void
@@ -29,10 +27,7 @@ type Controls = {
   onExitRange: () => void
 }
 
-/**
- * Whether `audio` is playing, kept in step with its events. Read again on every subscribe: while
- * the page was hidden (Next keeps it mounted) nobody was listening, and the pause on leaving went unheard.
- */
+/** Syncs with `<audio>` play/pause events, including after Next.js unhides a kept-alive page. */
 export function usePlaying(audioRef: RefObject<HTMLAudioElement | null>) {
   return useSyncExternalStore(
     (onChange) => {
@@ -51,7 +46,6 @@ export function usePlaying(audioRef: RefObject<HTMLAudioElement | null>) {
   )
 }
 
-/** The lesson page's bar: the audio's progress along the top edge, then the controls and the time. */
 export function PlayerBar({
   audioRef,
   initialDuration,
@@ -61,13 +55,9 @@ export function PlayerBar({
   ...controls
 }: Controls & {
   audioRef: RefObject<HTMLAudioElement | null>
-  /** Seconds, shown until the audio metadata loads. */
   initialDuration: number
-  /** The A-B range in ms, drawn on the progress bar. */
   range: { start: number; end: number } | null
-  /** Where A is while waiting for B, in ms. */
   pendingA: number | null
-  /** Move the playhead to `ms`, from the progress bar. */
   onSeek: (ms: number) => void
 }) {
   const playing = usePlaying(audioRef)
@@ -93,7 +83,6 @@ export function PlayerBar({
 
   const position = Math.min(time, duration || 0)
   const progress = duration > 0 ? (position / duration) * 100 : 0
-  /** A time in ms as a position along the progress bar. */
   const at = (ms: number) =>
     duration > 0 ? `${Math.min((ms / 1000 / duration) * 100, 100)}%` : '0%'
 
@@ -126,7 +115,6 @@ export function PlayerBar({
         aria-label="播放进度"
         aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
       />
-      {/* A alone, waiting for B: a tick. */}
       {pendingA !== null && (
         <div
           aria-hidden
@@ -138,7 +126,6 @@ export function PlayerBar({
   )
 }
 
-/** The favorites page's bar: one segment per sentence along the top edge, then the controls and the count. */
 export function SegmentedPlayerBar({
   playing,
   total,
@@ -149,11 +136,8 @@ export function SegmentedPlayerBar({
 }: Controls & {
   playing: boolean
   total: number
-  /** The sentence at the cursor, by index. */
   current: number | null
-  /** The A-B run, by index. */
   range: { first: number; last: number } | null
-  /** Go to sentence `index`, from its segment. */
   onPick: (index: number) => void
 }) {
   return (
@@ -190,7 +174,7 @@ export function SegmentedPlayerBar({
           >
             <span
               className={cn(
-                'h-[3px] w-full rounded-[1px] transition-[height,background-color] group-hover/bar:h-[5px]',
+                'h-0.75 w-full rounded-[1px] transition-[height,background-color] group-hover/bar:h-1.25',
                 current !== null && i <= current
                   ? i < current
                     ? 'bg-accent/60'
@@ -205,11 +189,6 @@ export function SegmentedPlayerBar({
   )
 }
 
-/**
- * The bar under the text. `children` lie along the top edge in place of a border, with the A-B
- * `band` over them; below, one row: A-B, loop | prev, play, next | status. Phones sit it on the
- * base color.
- */
 function PlayerShell({
   children,
   band,
@@ -224,12 +203,9 @@ function PlayerShell({
   status,
 }: Controls & {
   children: ReactNode
-  /** The A-B range as a band across the top edge, bracketed at both ends. */
   band: { left: string; right: string } | null
   playing: boolean
-  /** How to set an A-B loop, for the AB button's tooltip while none is on. */
   abHint: string
-  /** The right end of the row: where playback is. */
   status: ReactNode
 }) {
   return (
@@ -239,13 +215,11 @@ function PlayerShell({
         <div
           aria-hidden
           style={band}
-          className="pointer-events-none absolute top-0 z-20 h-2.5 -translate-y-1/2 rounded-[2px] border-x-2 border-accent bg-accent/25"
+          className="pointer-events-none absolute top-0 z-20 h-2.5 -translate-y-1/2 rounded-xs border-x-2 border-accent bg-accent/25"
         />
       )}
-      <div className="mx-auto grid max-w-[640px] grid-cols-[1fr_auto_1fr] items-center">
-        {/* Ghost buttons like prev / next; accent while that loop is on. A-B is set from
-            the text (select a passage) or with the A / B keys, so its button only ends it. */}
-        {/* -ml-2: line the glyphs, not the button boxes, up with the text column. */}
+      <div className="mx-auto grid max-w-160 grid-cols-[1fr_auto_1fr] items-center">
+        {/* -ml-2 aligns the glyphs with the text column edge. */}
         <div className="-ml-2 flex items-center gap-0.5">
           <button
             type="button"

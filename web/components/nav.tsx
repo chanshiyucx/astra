@@ -9,7 +9,6 @@ type Nav = { open: boolean; setOpen: (open: boolean) => void }
 
 const NavContext = createContext<Nav | null>(null)
 
-/** Whether the sidebar is open as a drawer; only phones use it. */
 export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return <NavContext value={{ open, setOpen }}>{children}</NavContext>
@@ -23,7 +22,6 @@ export function useNav(): Nav {
   return nav
 }
 
-/** A column beside the reading card from md up, a drawer below. */
 export function Sidebar({ children }: { children: ReactNode }) {
   const { open, setOpen } = useNav()
 
@@ -66,7 +64,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
   )
 }
 
-/** The phone's top bar: opens the sidebar, shows the title. */
 export function MobileHeader({ title }: { title: string }) {
   const { setOpen } = useNav()
   return (

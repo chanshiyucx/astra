@@ -1,7 +1,6 @@
 import { applyChange, favoritesChangeSchema } from '@/lib/favorites'
 import { jsonNoStore, openFavorites } from '@/lib/favorites-store'
 
-/** Read-modify-write retries when another device wrote in between, after a random pause. */
 const ATTEMPTS = 5
 const RETRY_DELAY_MS = 150
 
@@ -10,7 +9,6 @@ const pause = (attempt: number) =>
     setTimeout(resolve, Math.random() * RETRY_DELAY_MS * attempt),
   )
 
-/** Every favorite, all lessons: the file is small. */
 export async function GET(request: Request) {
   const { store, error } = await openFavorites(request)
   if (error) {
@@ -19,7 +17,6 @@ export async function GET(request: Request) {
   return jsonNoStore((await store.read()).favorites)
 }
 
-/** Apply one change (lib/favorites.ts) and answer with the whole file as saved. */
 export async function POST(request: Request) {
   const { store, error } = await openFavorites(request)
   if (error) {

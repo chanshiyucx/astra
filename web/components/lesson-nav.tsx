@@ -14,16 +14,11 @@ export type LessonItem = {
   id: string
   number: string | null
   title: string
-  /** Milliseconds. */
   duration: number
 }
 
 const FAVORITES = '/favorites'
 
-/**
- * Two tabs over one lesson list. 全部课程: a lesson opens its text. 我的收藏: the page lists
- * every favorite sentence, and a lesson scrolls it to that lesson's.
- */
 export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const pathname = usePathname()
   const { setOpen } = useNav()
@@ -33,11 +28,9 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const jumpFavorites = useProgress((s) => s.jumpFavorites)
   const { favorites, status } = useFavoritesContext()
   const onFavorites = pathname === FAVORITES
-  // The slug of the lesson open now; the path has it URL-encoded.
   const path = /^\/lessons\/([^/]+)$/.exec(pathname)
   const opened = path ? decodeURIComponent(path[1]) : null
 
-  // The lesson open now is the one the favorites tab starts at.
   useEffect(() => {
     if (opened) {
       setLesson(opened)
@@ -53,7 +46,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
   return (
     <>
-      <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-[11px] bg-overlay p-[3px]">
+      <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-[11px] bg-overlay p-0.75">
         <Tab href={lessonsHref} active={!onFavorites} count={lessons.length}>
           全部课程
         </Tab>
@@ -61,7 +54,6 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           href={FAVORITES}
           active={onFavorites}
           count={counts ? total : null}
-          // Arriving from a lesson: the list goes to that lesson's favorites, if it has any.
           onClick={() => !onFavorites && focus && jumpFavorites(focus, 'keep')}
         >
           我的收藏
@@ -78,8 +70,6 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           <ul className="space-y-0.5">
             {lessons.map((lesson) => {
               if (onFavorites) {
-                // Until favorites have loaded (no token yet, say) there is nothing to go to.
-                // The lesson the list's place is in, which is not always the one in focus.
                 const count = favorites.lessons[lesson.id]?.length ?? 0
                 const active = counts && lesson.id === favoritesAt
                 return (

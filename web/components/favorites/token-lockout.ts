@@ -1,16 +1,11 @@
-// A per-browser cooldown for the token field, after the one in lumine's private album. It only
-// deters guessing by hand; the server's pause on a wrong token (lib/favorites-store.ts) slows scripts.
 const STORAGE_KEY = 'astra.favorites-lockout'
-/** Misses in a row before the field locks. */
 const LOCKOUT_THRESHOLD = 3
 const BASE_LOCKOUT_MS = 30_000
 const MAX_LOCKOUT_MS = 5 * 60_000
 
 type LockoutRecord = {
   failedAttempts: number
-  /** Lockouts so far; each one doubles the next, up to the cap. */
   lockoutCount: number
-  /** Epoch milliseconds; 0 when not locked. */
   lockedUntil: number
   durationMs: number
 }
@@ -69,11 +64,9 @@ export function subscribeLockout(listener: () => void) {
   }
 }
 
-/** The lockout in force now, or null. */
 export function getLockout(): TokenLockout | null {
   const raw = readRaw()
-  // useSyncExternalStore needs the same object back until the stored value changes, or the
-  // lockout runs out while it stays the same.
+  // Stable reference for useSyncExternalStore until storage changes or lockout expires.
   if (raw !== cachedRaw) {
     const { lockedUntil, durationMs } = readRecord(raw)
     cachedRaw = raw
@@ -108,7 +101,7 @@ export function recordFailedToken() {
   })
 }
 
-/** Ends a finished lockout but keeps its count, so the next one is longer. */
+/** Clear current lockout while keeping `lockoutCount` for exponential backoff. */
 export function endLockout() {
   writeRecord({ ...readRecord(), lockedUntil: 0, durationMs: 0 })
 }

@@ -20,11 +20,7 @@ import {
   type LoopState,
 } from '@/lib/playback'
 
-/**
- * Calls `onTick` with the audio every frame while it plays (`timeupdate` fires only ~4 times a
- * second, too coarse for words), and once on each seek, load and stop; nothing runs while paused.
- * Returns a function that ticks now, for a jump made while paused.
- */
+/** Per-frame audio clock while playing (zero rAF when paused); pauses on unmount/hide. */
 export function useAudioClock(
   audioRef: RefObject<HTMLAudioElement | null>,
   onTick: (audio: HTMLAudioElement) => void,
@@ -70,7 +66,7 @@ export function useAudioClock(
     for (const [name, listener] of Object.entries(listeners)) {
       audio.addEventListener(name, listener, { signal: ac.signal })
     }
-    // Read it now too: while the page was hidden (Next keeps it mounted) nobody was listening.
+    // Sync once after mount/unhide (Next.js keeps hidden pages mounted).
     queueMicrotask(() => {
       if (!ac.signal.aborted) {
         start()
@@ -79,7 +75,6 @@ export function useAudioClock(
     return () => {
       ac.abort()
       cancelAnimationFrame(frame)
-      // Next keeps a page it leaves mounted, hidden (for going back): stop the sound when it does.
       audio.pause()
     }
   }, [audioRef])
@@ -91,7 +86,6 @@ export function useAudioClock(
   }
 }
 
-/** The loop over `count` sentences (lib/playback.ts), mirrored in a ref for the audio clock. */
 export function useLoop(count: number) {
   const [state, setState] = useState(NO_LOOP)
   const ref = useRef(NO_LOOP)
@@ -103,7 +97,6 @@ export function useLoop(count: number) {
   }
   return {
     state,
-    /** The loop as it is now, for the audio clock and callbacks that outlive a render. */
     getLoop: (): Loop | null => ref.current.loop,
     toggleSentence: (i: number | null) =>
       commit(toggleSentenceLoop(ref.current, i, count)),
@@ -116,10 +109,6 @@ export function useLoop(count: number) {
   }
 }
 
-/**
- * Keeps the element `find` picks in the comfortable middle of `scrollRef` whenever `trigger`
- * changes, except for a while after the reader scrolls by hand.
- */
 export function useAutoScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
   trigger: unknown,
@@ -152,18 +141,15 @@ export function useAutoScroll(
   }, [scrollRef, trigger])
 
   return {
-    /** For the container's wheel and touch events. */
     onManualScroll: () => {
       manualScrollAt.current = Date.now()
     },
-    /** A jump the reader asked for: follow the audio again at once. */
     resetManualScroll: () => {
       manualScrollAt.current = 0
     },
   }
 }
 
-/** The player's shortcuts: Space, ← →, R, A, B, F and Esc, by key. */
 export type PlayerKeys = {
   togglePlay: () => void
   prev: () => void
@@ -175,14 +161,11 @@ export type PlayerKeys = {
   exitRange: () => void
 }
 
-/** Listens on the window; keys pressed in a control or a text field are left to it. */
 export function usePlayerKeys(keys: PlayerKeys) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) {
       return
     }
-    // Leave keys to focused controls (Space on a button, arrows on the slider), and to a
-    // modal dialog over the page.
     if (
       (e.target instanceof Element &&
         e.target.closest(

@@ -1,6 +1,5 @@
 import type { Sentence } from '@/lib/content'
 
-/** A spoken word on the audio timeline, pointing back to where it is displayed. */
 export type TimedWord = {
   start: number
   end: number
@@ -8,7 +7,6 @@ export type TimedWord = {
   word: number
 }
 
-/** Spoken words in playback order. Unspoken words (stage directions) are left out. */
 export function buildTimeline(sentences: Sentence[]): TimedWord[] {
   const words: TimedWord[] = []
   for (const s of sentences) {
@@ -21,10 +19,8 @@ export function buildTimeline(sentences: Sentence[]): TimedWord[] {
   return words.sort((a, b) => a.start - b.start)
 }
 
-/** A spoken sentence on the timeline, in ms. */
 export type SentenceSpan = { id: number; start: number; end: number }
 
-/** Spoken sentences in order; one without an end runs until the next one starts. */
 export function buildSpans(sentences: Sentence[]): SentenceSpan[] {
   const timed = sentences.flatMap((s) =>
     s.start == null ? [] : [{ id: s.id, start: s.start, end: s.end }],
@@ -36,10 +32,7 @@ export function buildSpans(sentences: Sentence[]): SentenceSpan[] {
   }))
 }
 
-/**
- * Index of the last start time at or before `ms` in ascending `starts`, or -1 before the first.
- * Used for words, a word stays current through the pause after it, so the highlight never flickers off.
- */
+/** Last index in ascending `starts` with `starts[i] <= ms`, or -1. */
 export function indexAt(starts: number[], ms: number): number {
   let lo = 0
   let hi = starts.length - 1

@@ -2,10 +2,6 @@ import { audioUrl, getCatalog, getLesson, lessonNumber } from '@/lib/content'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites'
 import { jsonNoStore, openFavorites } from '@/lib/favorites-store'
 
-/**
- * Every favorite sentence with what playing it needs, lessons in catalog order. Only these
- * sentences are sent, not the lessons' whole alignments.
- */
 export async function GET(request: Request) {
   const { store, error } = await openFavorites(request)
   if (error) {

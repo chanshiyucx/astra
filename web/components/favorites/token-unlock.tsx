@@ -46,15 +46,10 @@ const SHAKE: Keyframe[] = [
 ]
 
 type Props = {
-  /** Try a token; resolves to whether it was right. */
   onSubmit: (token: string) => Promise<boolean>
   className?: string
 }
 
-/**
- * The favorites token: a lock, and one pill-shaped field with show / hide and a submit arrow.
- * A miss shakes the field; three in a row lock it for a while, the arrow's ring counting down.
- */
 export function TokenUnlock({ onSubmit, className }: Props) {
   const inputId = useId()
   const messageId = useId()
@@ -119,7 +114,6 @@ export function TokenUnlock({ onSubmit, className }: Props) {
     }
   }
 
-  // Shown by the field itself (red border and shake, the countdown ring); spoken for screen readers.
   const message = locked ? '错太多次了，稍后再试' : error ? '口令不对' : null
 
   return (
@@ -127,7 +121,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
       onSubmit={submit}
       className={cn('flex w-full max-w-72 flex-col items-center', className)}
     >
-      {/* MingCute icons set `color: currentColor` inline, so the color goes on a wrapper. */}
+      {/* MingCute sets `color: currentColor` inline, so color goes on the wrapper. */}
       <span className={cn('transition-colors duration-200', ICON[status])}>
         <LockRegular size={28} aria-hidden />
       </span>

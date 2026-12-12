@@ -19,18 +19,13 @@ import { cn } from '@/lib/utils/style'
 
 type Props = {
   lesson: Lesson
-  /** Sentence id → index among the spoken sentences, which the loop counts in. */
   spanIndex: Map<number, number>
   currentSentence: number
-  /** Index into the current sentence's words. */
   currentWord: number
   loop: LoopState
-  /** Ids of the favorite sentences. */
   favorites: Set<number>
   onWordClick: (ms: number) => void
-  /** Loop the sentences from `firstId` to `lastId`. */
   onLoopSelection: (firstId: number, lastId: number) => void
-  /** Favorite the selected sentences, or unfavorite them if all are; null when favorites are off. */
   onFavoriteSelection: ((ids: number[]) => void) | null
 }
 
@@ -49,9 +44,7 @@ export function Transcript({
   const boxRef = useRef<HTMLDivElement>(null)
   const selection = useSentenceSelection(boxRef)
 
-  // One handler for every word instead of one closure per word.
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    // The end of a drag that selected text is not a click on a word.
     if (!document.getSelection()?.isCollapsed) {
       return
     }
@@ -73,7 +66,6 @@ export function Transcript({
       >
         {lesson.paragraphs.map((p) =>
           p.marker ? (
-            // Stage directions such as "[start of story]" read as a divider.
             <p
               key={p.id}
               className="flex items-center gap-3.5 text-[13px] text-subtle italic before:h-px before:flex-1 before:bg-highlight-med after:h-px after:flex-1 after:bg-highlight-med"
@@ -118,7 +110,6 @@ export function Transcript({
   )
 }
 
-/** The menu over a selection, placed by useSentenceSelection: loop it, favorite it. */
 export function SelectionActions({
   menu,
   allFavorited,
@@ -133,7 +124,7 @@ export function SelectionActions({
   return (
     <div
       lang="zh-CN"
-      // Keep the selection while a button is pressed.
+      // Keep selection alive while clicking a menu button.
       onPointerDown={(e) => e.preventDefault()}
       style={{ left: menu.x, top: menu.y }}
       className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
@@ -144,7 +135,6 @@ export function SelectionActions({
       </SelectionButton>
       {onFavorite && (
         <SelectionButton onClick={onFavorite}>
-          {/* The star shows what is so now: filled, already favorites. */}
           {allFavorited ? (
             <>
               <StarFilled size={14} aria-hidden />
@@ -162,7 +152,6 @@ export function SelectionActions({
   )
 }
 
-/** A button in the menu over a selection; clears the selection once used. */
 function SelectionButton({
   onClick,
   children,
@@ -177,14 +166,13 @@ function SelectionButton({
         onClick()
         document.getSelection()?.removeAllRanges()
       }}
-      className="hover:bg-black/10 flex h-full items-center gap-1.5 px-3 transition-colors"
+      className="flex h-full items-center gap-1.5 px-3 transition-colors hover:bg-surface/15 dark:hover:bg-base/15"
     >
       {children}
     </button>
   )
 }
 
-/** The sentences with selected text in them, in order, and where the menu goes. */
 export type SelectionMenu = {
   ids: number[]
   first: number
@@ -193,10 +181,6 @@ export type SelectionMenu = {
   y: number
 }
 
-/**
- * The sentences a text selection inside `boxRef` covers, and where to put the menu over
- * it: just below the end of the selection, in the box's coordinates.
- */
 export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
   const [menu, setMenu] = useState<SelectionMenu | null>(null)
 
@@ -214,7 +198,6 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         setMenu(null)
         return
       }
-      // Sentences with selected text in them; one the selection only touches does not count.
       const ids = [...box.querySelectorAll<HTMLElement>('[data-sentence]')]
         .filter((el) => selectedText(range, el))
         .map((el) => Number(el.dataset.sentence))
@@ -225,7 +208,6 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
       const rects = range.getClientRects()
       const end = rects[rects.length - 1] ?? range.getBoundingClientRect()
       const b = box.getBoundingClientRect()
-      // Keep the menu inside the box, even a narrow one.
       const pad = Math.min(56, b.width / 2)
       setMenu({
         ids,
@@ -235,7 +217,6 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         y: end.bottom - b.top + 8,
       })
     }
-    // Wait for the drag (or the handles on a phone) to settle; hide at once when cleared.
     const onChange = () => {
       window.clearTimeout(timer)
       if (document.getSelection()?.isCollapsed) {
@@ -269,13 +250,12 @@ function selectedText(range: Range, el: Element): boolean {
   return part.toString().trim() !== ''
 }
 
-/** The A / B flag at the edge of an A-B loop; outlined while waiting for B. */
 function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
   return (
     <span
       aria-hidden
       className={cn(
-        'inline-block rounded-[4px] px-1 align-[0.15em] font-mono text-[10px] leading-4 font-bold not-italic select-none',
+        'inline-block rounded-sm px-1 align-[0.15em] font-mono text-[10px] leading-4 font-bold not-italic select-none',
         label === 'A' ? 'mr-1' : 'ml-1',
         pending
           ? 'text-accent ring-1 ring-accent ring-inset'
@@ -287,10 +267,7 @@ function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
   )
 }
 
-/**
- * Only the sentences whose props changed re-render: React Compiler does not memoize per item
- * inside a list, and the current word changes many times a second.
- */
+// React Compiler does not memoize per list item; keep memo so only the active sentence re-renders.
 export const SentenceText = memo(function SentenceText({
   sentence,
   mark = sentence.id,
@@ -301,10 +278,8 @@ export const SentenceText = memo(function SentenceText({
   flagB,
 }: {
   sentence: Sentence
-  /** What the selection menu reports for this sentence: its id unless given. */
   mark?: number
   currentWord: number
-  /** Outside the loop while one plays: faded, so the looped sentences stand out. */
   dimmed?: boolean
   favorite: boolean
   flagA: 'set' | 'pending' | null
@@ -328,10 +303,9 @@ export const SentenceText = memo(function SentenceText({
           data-start={w.start}
           data-current={current || undefined}
           className={cn(
-            'cursor-pointer rounded-[4px] transition-colors duration-100',
-            // A tint and an underline in the accent; the text keeps its color so it stays readable.
+            'cursor-pointer rounded-sm transition-colors duration-100',
             current
-              ? '-mx-[3px] bg-accent/30 px-[3px] py-px shadow-[inset_0_-2px_0_var(--color-accent)]'
+              ? '-mx-0.75 bg-accent/30 px-0.75 py-px shadow-[inset_0_-2px_0_var(--color-accent)]'
               : 'hover:text-accent',
           )}
         >
@@ -349,13 +323,10 @@ export const SentenceText = memo(function SentenceText({
     <span
       data-sentence={mark}
       className={cn(
-        '-mx-1 rounded-[5px] box-decoration-clone px-1 py-[3px] transition-[background-color,opacity] duration-200',
-        // The sentence playing now: the same fill in a loop or not. A loop is shown by fading
-        // everything outside it, not by marking the sentences in it.
+        '-mx-1 rounded-[5px] box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
         currentWord >= 0 && 'bg-overlay',
         dimmed && 'opacity-40',
-        // A highlighter stroke along the lower part of each line: an image, so it shows
-        // over the color fills above.
+        // Background-image highlighter layers cleanly over bg-overlay.
         favorite &&
           'bg-linear-to-b from-transparent from-55% to-gold/35 to-55% dark:to-gold/50',
       )}

@@ -18,11 +18,9 @@ import {
   type Favorites,
 } from '@/lib/favorites'
 
-/** Each device asks for the token once and keeps it here. */
 const TOKEN_KEY = 'astra.favorites-token'
 const API = '/api/favorites'
 
-/** "off": the site has no favorites set up; "locked": this device has no valid token yet. */
 export type FavoritesStatus = 'loading' | 'ready' | 'locked' | 'off'
 
 export class HttpError extends Error {
@@ -34,7 +32,6 @@ export class HttpError extends Error {
   }
 }
 
-/** A request to the favorites API with this device's token. */
 export async function callFavorites(
   path = '',
   init?: RequestInit,
@@ -57,25 +54,20 @@ export async function callFavorites(
 type FavoritesContext = {
   favorites: Favorites
   status: FavoritesStatus
-  /** Try a token: kept and loaded with if right; resolves to whether it was. */
   tryToken: (token: string) => Promise<boolean>
-  /** Favorite these sentences of a lesson, or remove them if all already are. */
   toggle: (
     lesson: string,
     sentences: { id: number; text: string }[],
     ids: number[],
   ) => Promise<void>
-  /** Resolves once every change made so far has been saved (or has failed). */
   saved: () => Promise<void>
 }
 
 const Context = createContext<FavoritesContext | null>(null)
 
-/** Favorite sentences for the whole site, loaded once and shared by the sidebar and the pages. */
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [favorites, setFavoritesState] = useState<Favorites>(NO_FAVORITES)
   const [status, setStatus] = useState<FavoritesStatus>('loading')
-  // The latest list for callbacks, and the chain that keeps requests in order.
   const favoritesRef = useRef(favorites)
   const statusRef = useRef(status)
   const queue = useRef<Promise<void>>(Promise.resolve())
@@ -101,7 +93,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
           localStorage.removeItem(TOKEN_KEY)
           setStatusBoth('locked')
         } else {
-          // 503: not set up on this site. Anything else also hides favorites until a reload.
           if (!(e instanceof HttpError && e.status === 503)) {
             console.error(e)
           }
@@ -121,7 +112,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     return load()
   }
 
-  // Changing favorites on a locked device asks for the token in a dialog first.
   const [asking, setAsking] = useState(false)
   const answer = useRef<((ok: boolean) => void) | null>(null)
   const unlock = () =>
@@ -136,7 +126,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     setAsking(false)
   }
 
-  /** Shows at once; requests go out one at a time, in order. */
   const toggle: FavoritesContext['toggle'] = async (lesson, sentences, ids) => {
     const now = statusRef.current
     if (now === 'loading' || now === 'off') {
@@ -169,7 +158,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         if (!(e instanceof HttpError && e.status === 401)) {
           window.alert('收藏没有保存，请稍后再试')
         }
-        // A 401 here means the token changed: load() forgets it and the token is asked again.
         await load()
       }
     }
@@ -208,10 +196,6 @@ export function useFavoritesContext(): FavoritesContext {
   return context
 }
 
-/**
- * The token field over the page, for a change made before this device has the token. A modal
- * <dialog>: it keeps the focus, Esc closes it, and the page behind does not take keys.
- */
 function TokenDialog({
   onSubmit,
   onClose,
@@ -220,8 +204,7 @@ function TokenDialog({
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  // A click on the backdrop lands on the dialog itself (the content fills it). Only a press
-  // that started there too closes it, not a drag out of the field.
+  // Require both press and release on the backdrop so dragging out of the input does not close.
   const pressedOutside = useRef(false)
 
   useEffect(() => {

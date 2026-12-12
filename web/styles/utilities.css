@@ -1,5 +1,4 @@
-/* Typography colors from the theme: use with `prose prose-rosepine`.
-   light-dark() already switches the theme, so `dark:prose-invert` is not needed. */
+/* Use with `prose prose-rosepine` (light-dark() handles both themes). */
 @utility prose-rosepine {
   --tw-prose-body: var(--color-text);
   --tw-prose-headings: var(--color-text);
@@ -21,9 +20,7 @@
   --tw-prose-td-borders: var(--color-overlay);
 }
 
-/* The player's progress bar, laid along the player's top edge: a 3px line in a
-   12px hit area (20px on touch screens), the thumb appears on hover or focus.
-   Set --progress (a percentage) for the played part. */
+/* Top-edge progress bar; set --progress (percentage) for the played portion. */
 @utility range-edge {
   height: 12px;
   cursor: pointer;

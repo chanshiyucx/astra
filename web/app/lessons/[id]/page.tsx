@@ -49,7 +49,7 @@ async function LessonReader({
 function ReaderSkeleton() {
   return (
     <div
-      className="mx-auto w-full max-w-[720px] space-y-4 px-6 pt-6 md:px-10 md:pt-16"
+      className="mx-auto w-full max-w-180 space-y-4 px-6 pt-6 md:px-10 md:pt-16"
       aria-hidden
     >
       <div className="mb-10 h-9 w-2/3 animate-pulse rounded bg-overlay max-md:hidden" />

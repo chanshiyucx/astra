@@ -27,7 +27,6 @@ import { useProgress, useProgressLoaded } from '@/lib/progress'
 import { buildSpans, buildTimeline, indexAt } from '@/lib/timeline'
 
 type Props = {
-  /** The catalog slug, which favorites are filed under. */
   lessonId: string
   lesson: Lesson
   title: string
@@ -42,7 +41,6 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   const wordStarts = timeline.map((w) => w.start)
   const spans = buildSpans(lesson.sentences)
   const sentenceStarts = spans.map((s) => s.start)
-  // Sentence id → its index in `spans`, which loops count in.
   const spanIndex = new Map(spans.map((s, i) => [s.id, i]))
   const loop = useLoop(spans.length)
 
@@ -54,13 +52,9 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   const toggleFavorites = (ids: number[]) =>
     void toggle(lessonId, lesson.sentences, ids)
 
-  // Where the last seek was aimed, before PREROLL_MS was taken off. Until playback
-  // reaches it, highlight the target rather than the word before it.
   const targetRef = useRef<number | null>(null)
-  // A position waiting for the audio's metadata (see below); a newer seek cancels it.
   const pendingSeek = useRef<AbortController | null>(null)
 
-  /** Point the audio at `ms`: a word or sentence start, so a little before it unless `exact`. */
   const seekAudio = (audio: HTMLAudioElement, ms: number, exact = false) => {
     pendingSeek.current?.abort()
     targetRef.current = exact ? null : ms
@@ -69,7 +63,6 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
 
   const [current, setCurrent] = useState(-1)
   const syncClock = useAudioClock(audioRef, (audio) => {
-    // At the end of the loop (or of the file, while looping): back to its start.
     const l = loop.getLoop()
     const ended = audio.ended
     if (
@@ -102,8 +95,6 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
 
   const active = timeline[current]
 
-  // Come back to the sentence last read here (paused: a reload may not start sound by itself),
-  // then keep that place as the reader moves on.
   const loaded = useProgressLoaded()
   const restored = useRef(false)
   const restore = useEffectEvent(() => {
@@ -113,7 +104,7 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
       return
     }
     jumpTo(spot.ms)
-    // Before its metadata the audio may not take a position; set it again once it can.
+    // Re-apply once metadata loads if the audio was not seekable yet.
     if (audio.readyState < 1) {
       const ac = new AbortController()
       pendingSeek.current = ac
@@ -145,13 +136,12 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     (container) => container.querySelector<HTMLElement>('[data-current]'),
   )
 
-  /** The sentence playing now. A seek lands PREROLL_MS early; count that as already inside it. */
+  // Count the PREROLL_MS lead-in as already inside the target sentence.
   const sentenceNow = () => {
     const now = (audioRef.current?.currentTime ?? 0) * 1000
     return Math.max(0, indexAt(sentenceStarts, now + PREROLL_MS + 1))
   }
 
-  /** Play from `ms`: a word or sentence start, so a little before it unless `exact`. */
   const seek = (ms: number, play: boolean, exact = false) => {
     const audio = audioRef.current
     if (!audio) {
@@ -190,7 +180,6 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     seek(sentenceStarts[target], !audio.paused)
   }
 
-  /** Loop the sentences a selection in the text covers, starting from the first. */
   const loopSentences = (firstId: number, lastId: number) => {
     const first = spans.findIndex((s) => s.id >= firstId)
     const last = spans.findLastIndex((s) => s.id <= lastId)
@@ -208,7 +197,6 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     toggleSentenceLoop: () => loop.toggleSentence(sentenceNow()),
     markA: () => loop.markA(sentenceNow()),
     markB: () => loop.markB(sentenceNow()),
-    // F: favorite the sentence playing now, or take it out of the favorites.
     toggleFavorite: () => {
       if (spans.length > 0) {
         toggleFavorites([spans[sentenceNow()].id])
@@ -217,8 +205,6 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     exitRange: loop.exitRange,
   })
 
-  // The favorites' ticks along the right edge. Picking one moves there and leaves playing or
-  // paused as it was; the text scrolls to it either way.
   const favoriteMarks: FavoriteMark[] = lesson.sentences.flatMap((s) =>
     s.start != null && favoriteIds.has(s.id)
       ? [{ id: s.id, start: s.start, text: s.text }]
@@ -241,10 +227,9 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
           ref={scrollRef}
           onWheel={onManualScroll}
           onTouchMove={onManualScroll}
-          className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto"
+          className="min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
         >
-          <article className="mx-auto max-w-[720px] px-6 pt-6 pb-10 md:px-10 md:pt-16">
-            {/* On a phone the title is in the top bar. */}
+          <article className="mx-auto max-w-180 px-6 pt-6 pb-10 md:px-10 md:pt-16">
             <h1 className="mb-8 text-3xl font-extrabold max-md:hidden">
               {title}
             </h1>

@@ -7,23 +7,17 @@ import { NextResponse } from 'next/server'
 import { env } from '@/env'
 import { favoritesSchema, NO_FAVORITES, type Favorites } from '@/lib/favorites'
 
-/** The object key in the bucket; sync_r2.sh leaves user/ alone. */
 const KEY = 'user/favorites.json'
 
-/** The file and a version to write against; `version` is null while there is no file yet. */
 type Snapshot = { favorites: Favorites; version: string | null }
 
 type Store = {
   read(): Promise<Snapshot>
-  /** False, and nothing written, if the file changed since `version` was read. */
+  /** Returns false without writing if `version` is stale. */
   write(favorites: Favorites, version: string | null): Promise<boolean>
 }
 
-/**
- * Where favorites are kept, or null when they are off: production needs both the R2 keys
- * and FAVORITES_TOKEN. Development without the keys keeps the file in pipeline/library/,
- * the local copy of the bucket.
- */
+/** R2 in production (requires keys + token), else local file in development. */
 export function favoritesStore(): Store | null {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env
   const production = process.env.NODE_ENV === 'production'
@@ -36,7 +30,6 @@ export function favoritesStore(): Store | null {
   return production ? null : fileStore()
 }
 
-/** A JSON answer that no cache keeps: favorites change from any device. */
 export function jsonNoStore(body: unknown, status = 200) {
   return NextResponse.json(body, {
     status,
@@ -44,7 +37,6 @@ export function jsonNoStore(body: unknown, status = 200) {
   })
 }
 
-/** The store, or the response to send instead: 503 while favorites are off, 401 without the token. */
 export async function openFavorites(request: Request) {
   const store = favoritesStore()
   if (!store) {
@@ -58,25 +50,19 @@ export async function openFavorites(request: Request) {
   return { store }
 }
 
-/**
- * A wrong token waits this long for its 401, to slow guessing. The page also locks the field after
- * a few misses (components/favorites/token-lockout.ts); stopping scripts is the Vercel Firewall's job.
- */
 const WRONG_TOKEN_DELAY_MS = 1000
 
-/** Whether the request may use favorites; a wrong token is answered only after a pause. */
 export async function checkToken(request: Request): Promise<boolean> {
   if (authorized(request)) {
     return true
   }
-  // No token at all is a device that has not asked yet: answer at once.
+  // Delay only wrong tokens; missing token is an unauthenticated device checking status.
   if (request.headers.has('authorization')) {
     await new Promise((resolve) => setTimeout(resolve, WRONG_TOKEN_DELAY_MS))
   }
   return false
 }
 
-/** Whether the request carries FAVORITES_TOKEN; anyone may in development when it is unset. */
 function authorized(request: Request): boolean {
   const expected = env.FAVORITES_TOKEN
   if (!expected) {
@@ -85,7 +71,7 @@ function authorized(request: Request): boolean {
   const given = /^Bearer (.+)$/.exec(
     request.headers.get('authorization') ?? '',
   )?.[1]
-  // Compare digests: timingSafeEqual needs equal lengths, and this hides the token's length.
+  // Hash first so timingSafeEqual gets fixed-length buffers and hides token length.
   return given != null && timingSafeEqual(sha256(given), sha256(expected))
 }
 
@@ -101,7 +87,6 @@ function serialize(favorites: Favorites): string {
   return `${JSON.stringify(favorites, null, 2)}\n`
 }
 
-/** R2's S3 API, with conditional writes (If-Match / If-None-Match) against the ETag. */
 function r2Store(
   account: string,
   accessKeyId: string,
@@ -114,9 +99,7 @@ function r2Store(
     region: 'auto',
   })
   const url = `https://${account}.r2.cloudflarestorage.com/${env.R2_BUCKET}/${KEY}`
-  // Sign (the payload is left unsigned), then send the body as a string: a signed Request's
-  // body is a stream, which goes out chunked, and R2 refuses a PUT without Content-Length.
-  // `no-store` keeps it out of Next's fetch cache: this file must always be read fresh.
+  // Send string body directly: a signed Request streams chunked, which R2 rejects without Content-Length.
   const send = async ({ body, ...init }: { body?: string } & RequestInit) => {
     const signed = await client.sign(url, init)
     return fetch(signed.url, {
@@ -129,7 +112,7 @@ function r2Store(
 
   return {
     async read() {
-      // Uncompressed: a compressed response carries a weak ETag (W/"…"), which If-Match never matches.
+      // Avoid weak ETag (W/"…") from compression, which breaks If-Match.
       const res = await send({
         method: 'GET',
         headers: { 'Accept-Encoding': 'identity' },
@@ -156,7 +139,7 @@ function r2Store(
             : { 'If-Match': version }),
         },
       })
-      // 412: changed since read. 409: another write to it is in progress.
+      // 412: stale ETag, 409: concurrent write in progress.
       if (res.status === 412 || res.status === 409) {
         return false
       }
@@ -168,7 +151,6 @@ function r2Store(
   }
 }
 
-/** Development only: one process and one person, so check-then-write is good enough. */
 function fileStore(): Store {
   const file = join(process.cwd(), '..', 'pipeline', 'library', KEY)
   const load = async () => {

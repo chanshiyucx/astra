@@ -1,6 +1,5 @@
 import { cn } from '@/lib/utils/style'
 
-/** A sound wave on the accent tile. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg
