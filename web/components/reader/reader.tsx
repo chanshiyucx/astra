@@ -23,7 +23,7 @@ import {
   resolvePreroll,
   stepSentence,
 } from '@/lib/playback'
-import { useProgress, useProgressLoaded } from '@/lib/progress'
+import { progressStore, useProgress, useProgressLoaded } from '@/lib/progress'
 import { buildSpans, buildTimeline, indexAt } from '@/lib/timeline'
 
 type Props = {
@@ -62,13 +62,17 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   }
 
   const [current, setCurrent] = useState(-1)
-  const syncClock = useAudioClock(audioRef, (audio) => {
+  useAudioClock(audioRef, (audio, ended) => {
+    if (audio.readyState < 1) {
+      return
+    }
     const l = loop.getLoop()
-    const ended = audio.ended
     if (
       l &&
       (ended ||
-        (!audio.paused && audio.currentTime * 1000 >= spans[l.last].end))
+        (!audio.paused &&
+          !audio.seeking &&
+          audio.currentTime * 1000 >= spans[l.last].end))
     ) {
       seekAudio(audio, spans[l.first].start)
       if (ended) {
@@ -89,7 +93,7 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     const audio = audioRef.current
     if (audio) {
       seekAudio(audio, ms, exact)
-      syncClock()
+      setCurrent(indexAt(wordStarts, ms))
     }
   }
 
@@ -98,13 +102,13 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   const loaded = useProgressLoaded()
   const restored = useRef(false)
   const restore = useEffectEvent(() => {
-    const spot = useProgress.getState().lessons[lessonId]
+    const spot = progressStore.getState().lessons[lessonId]
     const audio = audioRef.current
     if (!spot || !audio || spot.ms <= 0) {
       return
     }
     jumpTo(spot.ms)
-    // Re-apply once metadata loads if the audio was not seekable yet.
+    // Retry once the media is seekable.
     if (audio.readyState < 1) {
       const ac = new AbortController()
       pendingSeek.current = ac
@@ -136,7 +140,7 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     (container) => container.querySelector<HTMLElement>('[data-current]'),
   )
 
-  // Count the PREROLL_MS lead-in as already inside the target sentence.
+  // Include preroll in the target sentence.
   const sentenceNow = () => {
     const now = (audioRef.current?.currentTime ?? 0) * 1000
     return Math.max(0, indexAt(sentenceStarts, now + PREROLL_MS + 1))
@@ -147,9 +151,9 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     if (!audio) {
       return
     }
-    jumpTo(ms, exact)
     resetManualScroll()
     loop.follow(Math.max(0, indexAt(sentenceStarts, ms)))
+    jumpTo(ms, exact)
     if (play) {
       void audio.play()
     }

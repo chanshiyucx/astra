@@ -16,40 +16,15 @@ import {
   NO_FAVORITES,
   toggleChange,
   type Favorites,
+  type FavoritesChange,
 } from '@/lib/favorites'
+import { callFavorites, HttpError, TOKEN_KEY } from '@/lib/favorites-client'
 
-const TOKEN_KEY = 'astra.favorites-token'
-const API = '/api/favorites'
+type FavoritesStatus = 'loading' | 'ready' | 'locked' | 'off' | 'error'
 
-export type FavoritesStatus = 'loading' | 'ready' | 'locked' | 'off'
+type PendingChange = { change: FavoritesChange; at: string }
 
-export class HttpError extends Error {
-  constructor(
-    readonly url: string,
-    readonly status: number,
-  ) {
-    super(`${url}: HTTP ${status}`)
-  }
-}
-
-export async function callFavorites(
-  path = '',
-  init?: RequestInit,
-): Promise<unknown> {
-  const token = localStorage.getItem(TOKEN_KEY)
-  const url = `${API}${path}`
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  })
-  if (!res.ok) {
-    throw new HttpError(url, res.status)
-  }
-  return res.json()
-}
+const RESOLVED = Promise.resolve()
 
 type FavoritesContext = {
   favorites: Favorites
@@ -70,7 +45,9 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<FavoritesStatus>('loading')
   const favoritesRef = useRef(favorites)
   const statusRef = useRef(status)
-  const queue = useRef<Promise<void>>(Promise.resolve())
+  const confirmed = useRef(NO_FAVORITES)
+  const pending = useRef<PendingChange[]>([])
+  const queue = useRef<Promise<void>>(RESOLVED)
 
   const setFavorites = (next: Favorites) => {
     favoritesRef.current = next
@@ -81,35 +58,73 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     setStatus(next)
   }
 
-  const load = () =>
-    callFavorites().then(
-      (body) => {
-        setFavorites(favoritesSchema.parse(body))
-        setStatusBoth('ready')
-        return true
-      },
-      (e: unknown) => {
-        if (e instanceof HttpError && e.status === 401) {
-          localStorage.removeItem(TOKEN_KEY)
-          setStatusBoth('locked')
-        } else {
-          if (!(e instanceof HttpError && e.status === 503)) {
-            console.error(e)
-          }
-          setStatusBoth('off')
-        }
-        return false
-      },
+  const publishFavorites = () =>
+    setFavorites(
+      pending.current.reduce(
+        (base, { change, at }) => applyChange(base, change, at),
+        confirmed.current,
+      ),
     )
 
-  const loadOnMount = useEffectEvent(() => void load())
+  const lock = () => {
+    localStorage.removeItem(TOKEN_KEY)
+    confirmed.current = NO_FAVORITES
+    setFavorites(NO_FAVORITES)
+    setStatusBoth('locked')
+  }
+
+  const onLoaded = useEffectEvent((next: Favorites) => {
+    confirmed.current = next
+    publishFavorites()
+    setStatusBoth('ready')
+  })
+  const onLoadError = useEffectEvent((e: unknown) => {
+    if (e instanceof HttpError && e.status === 401) {
+      lock()
+    } else if (e instanceof HttpError && e.status === 503) {
+      setStatusBoth('off')
+    } else {
+      console.error(e)
+      setStatusBoth('error')
+    }
+  })
   useEffect(() => {
-    loadOnMount()
+    const controller = new AbortController()
+    const { signal } = controller
+    callFavorites('', { signal })
+      .then((body) => favoritesSchema.parse(body))
+      .then(
+        (next) => {
+          if (!signal.aborted) {
+            onLoaded(next)
+          }
+        },
+        (e: unknown) => {
+          if (!signal.aborted) {
+            onLoadError(e)
+          }
+        },
+      )
+    return () => controller.abort()
   }, [])
 
-  const tryToken = (token: string) => {
+  const tryToken = async (token: string) => {
+    await queue.current
+    try {
+      const body = await callFavorites('', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      confirmed.current = favoritesSchema.parse(body)
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 401) {
+        return false
+      }
+      throw e
+    }
     localStorage.setItem(TOKEN_KEY, token)
-    return load()
+    publishFavorites()
+    setStatusBoth('ready')
+    return true
   }
 
   const [asking, setAsking] = useState(false)
@@ -127,11 +142,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   }
 
   const toggle: FavoritesContext['toggle'] = async (lesson, sentences, ids) => {
-    const now = statusRef.current
-    if (now === 'loading' || now === 'off') {
+    if (statusRef.current === 'locked' && !(await unlock())) {
       return
     }
-    if (now === 'locked' && !(await unlock())) {
+    if (statusRef.current !== 'ready') {
       return
     }
     const next = toggleChange(
@@ -143,25 +157,47 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     if (next.sentences.length === 0) {
       return
     }
-    setFavorites(
-      applyChange(favoritesRef.current, next, new Date().toISOString()),
-    )
+    const at = new Date().toISOString()
+    pending.current.push({ change: next, at })
+    setFavorites(applyChange(favoritesRef.current, next, at))
     const send = async () => {
+      if (statusRef.current !== 'ready') {
+        return
+      }
       try {
         const body = await callFavorites('', {
           method: 'POST',
           body: JSON.stringify(next),
         })
-        setFavorites(favoritesSchema.parse(body))
+        confirmed.current = favoritesSchema.parse(body)
       } catch (e) {
-        console.error(e)
-        if (!(e instanceof HttpError && e.status === 401)) {
+        if (e instanceof HttpError && e.status === 401) {
+          lock()
+        } else {
+          console.error(e)
           window.alert('收藏没有保存，请稍后再试')
+          // Re-read in case the write reached the server.
+          try {
+            confirmed.current = favoritesSchema.parse(await callFavorites())
+          } catch (refreshError) {
+            if (
+              refreshError instanceof HttpError &&
+              refreshError.status === 401
+            ) {
+              lock()
+            } else {
+              console.error(refreshError)
+            }
+          }
         }
-        await load()
       }
     }
-    queue.current = queue.current.then(send)
+    queue.current = queue.current.then(send).finally(() => {
+      pending.current.shift()
+      if (statusRef.current === 'ready') {
+        publishFavorites()
+      }
+    })
     await queue.current
   }
 
@@ -204,7 +240,7 @@ function TokenDialog({
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  // Require both press and release on the backdrop so dragging out of the input does not close.
+  // Ignore drags that start inside the dialog.
   const pressedOutside = useRef(false)
 
   useEffect(() => {
@@ -225,7 +261,7 @@ function TokenDialog({
           e.currentTarget.close()
         }
       }}
-      // Strict Mode's remount reopens it before the first close event arrives: ignore that one.
+      // Ignore the close event from Strict Mode's effect replay.
       onClose={(e) => {
         if (!e.currentTarget.open) {
           onClose()

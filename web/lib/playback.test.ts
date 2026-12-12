@@ -32,7 +32,6 @@ describe('resolvePreroll', () => {
       time: target,
       inPreroll: true,
     })
-    // A seek that lands a little earlier still counts.
     assert.equal(
       resolvePreroll(landed - PREROLL_SLACK_MS, target).inPreroll,
       true,
@@ -68,7 +67,6 @@ describe('loops', () => {
     const a = markLoopA(NO_LOOP, 4, 10)
     assert.equal(a.pendingA, 4)
     assert.deepEqual(markLoopB(a, 1, 10), { loop: range(1, 4), pendingA: null })
-    // B alone loops the one sentence.
     assert.deepEqual(markLoopB(NO_LOOP, 3, 10).loop, range(3, 3))
   })
 
@@ -98,7 +96,6 @@ describe('loops', () => {
       flagA: null,
       flagB: true,
     })
-    // Sentences that are not spoken (-1) fade too.
     assert.equal(loopMarks(ab, -1).dimmed, true)
     assert.equal(loopMarks(markLoopA(NO_LOOP, 6, 10), 6).flagA, 'pending')
   })

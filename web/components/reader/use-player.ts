@@ -20,10 +20,9 @@ import {
   type LoopState,
 } from '@/lib/playback'
 
-/** Per-frame audio clock while playing (zero rAF when paused); pauses on unmount/hide. */
 export function useAudioClock(
   audioRef: RefObject<HTMLAudioElement | null>,
-  onTick: (audio: HTMLAudioElement) => void,
+  onTick: (audio: HTMLAudioElement, ended: boolean) => void,
 ) {
   const tick = useEffectEvent(onTick)
 
@@ -35,23 +34,23 @@ export function useAudioClock(
     let frame = 0
     const step = () => {
       frame = 0
-      tick(audio)
+      tick(audio, false)
       if (!audio.paused && !audio.ended) {
         frame = requestAnimationFrame(step)
       }
     }
     const start = () => {
-      tick(audio)
-      if (frame === 0 && !audio.paused) {
+      tick(audio, false)
+      if (frame === 0 && !audio.paused && !audio.ended) {
         frame = requestAnimationFrame(step)
       }
     }
-    const stop = () => {
+    const stop = (event: Event) => {
       cancelAnimationFrame(frame)
       frame = 0
-      tick(audio)
+      tick(audio, event.type === 'ended')
     }
-    const once = () => tick(audio)
+    const once = () => tick(audio, false)
     const listeners = {
       play: start,
       playing: start,
@@ -66,7 +65,7 @@ export function useAudioClock(
     for (const [name, listener] of Object.entries(listeners)) {
       audio.addEventListener(name, listener, { signal: ac.signal })
     }
-    // Sync once after mount/unhide (Next.js keeps hidden pages mounted).
+    // Resync after Next.js reveals the route.
     queueMicrotask(() => {
       if (!ac.signal.aborted) {
         start()
@@ -78,12 +77,6 @@ export function useAudioClock(
       audio.pause()
     }
   }, [audioRef])
-
-  return () => {
-    if (audioRef.current) {
-      onTick(audioRef.current)
-    }
-  }
 }
 
 export function useLoop(count: number) {
@@ -163,13 +156,13 @@ export type PlayerKeys = {
 
 export function usePlayerKeys(keys: PlayerKeys) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) {
       return
     }
     if (
       (e.target instanceof Element &&
         e.target.closest(
-          'input, select, textarea, button, a, [contenteditable]',
+          'input, select, textarea, button, a, [contenteditable], [role="slider"]',
         )) ||
       document.querySelector('dialog:modal')
     ) {

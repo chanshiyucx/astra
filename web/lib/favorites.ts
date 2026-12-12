@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Sentence } from '@/lib/content'
 
-/** Text is kept alongside sentence id so favorites survive re-alignment. */
+/** Text lets favorites survive re-alignment. */
 const favoriteSchema = z.object({
   sentence: z.int().nonnegative(),
   text: z.string().max(2000),
@@ -56,7 +56,6 @@ function key(f: Pick<Favorite, 'sentence' | 'text'>): string {
   return `${f.sentence}\n${f.text}`
 }
 
-/** Match each favorite to its current sentence id (falling back to text after re-alignment). */
 export function placeFavorites(
   favorites: Favorite[],
   sentences: { id: number; text: string }[],
@@ -88,7 +87,6 @@ export type FavoriteLesson = {
   sentences: Sentence[]
 }
 
-/** Build a change to favorite `ids`, or remove them if all are already favorited. */
 export function toggleChange(
   lesson: string,
   stored: Favorite[],

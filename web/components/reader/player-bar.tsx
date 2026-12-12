@@ -12,6 +12,8 @@ import {
   useSyncExternalStore,
   type ComponentType,
   type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -27,7 +29,6 @@ type Controls = {
   onExitRange: () => void
 }
 
-/** Syncs with `<audio>` play/pause events, including after Next.js unhides a kept-alive page. */
 export function usePlaying(audioRef: RefObject<HTMLAudioElement | null>) {
   return useSyncExternalStore(
     (onChange) => {
@@ -140,6 +141,37 @@ export function SegmentedPlayerBar({
   range: { first: number; last: number } | null
   onPick: (index: number) => void
 }) {
+  const onBarClick = (e: MouseEvent<HTMLDivElement>) => {
+    const seg =
+      e.target instanceof Element
+        ? e.target.closest<HTMLElement>('[data-segment]')
+        : null
+    if (seg) {
+      onPick(Number(seg.dataset.segment))
+    }
+  }
+
+  const onBarKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (total <= 0) {
+      return
+    }
+    const base = current ?? -1
+    let target: number | null = null
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      target = Math.max(0, base - 1)
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      target = Math.min(total - 1, base + 1)
+    } else if (e.key === 'Home') {
+      target = 0
+    } else if (e.key === 'End') {
+      target = total - 1
+    }
+    if (target !== null) {
+      e.preventDefault()
+      onPick(target)
+    }
+  }
+
   return (
     <PlayerShell
       playing={playing}
@@ -163,18 +195,28 @@ export function SegmentedPlayerBar({
       {...controls}
     >
       <div
-        aria-hidden
-        className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px pointer-coarse:h-5"
+        role="slider"
+        tabIndex={0}
+        aria-label="播放进度"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={current === null ? 0 : current + 1}
+        aria-valuetext={
+          current === null ? '尚未选择句子' : `${current + 1} / ${total}`
+        }
+        onClick={onBarClick}
+        onKeyDown={onBarKeyDown}
+        className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px outline-none pointer-coarse:h-5"
       >
         {Array.from({ length: total }, (_, i) => (
           <span
             key={i}
-            onClick={() => onPick(i)}
+            data-segment={i}
             className="flex h-full flex-1 items-center"
           >
             <span
               className={cn(
-                'h-0.75 w-full rounded-[1px] transition-[height,background-color] group-hover/bar:h-1.25',
+                'h-0.75 w-full rounded-[1px] transition-[height,background-color] group-hover/bar:h-1.25 group-focus-visible/bar:h-1.25',
                 current !== null && i <= current
                   ? i < current
                     ? 'bg-accent/60'
@@ -219,7 +261,6 @@ function PlayerShell({
         />
       )}
       <div className="mx-auto grid max-w-160 grid-cols-[1fr_auto_1fr] items-center">
-        {/* -ml-2 aligns the glyphs with the text column edge. */}
         <div className="-ml-2 flex items-center gap-0.5">
           <button
             type="button"

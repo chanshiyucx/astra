@@ -1,5 +1,5 @@
 export const PREROLL_MS = 150
-/** Extra margin below PREROLL_MS for MP3 frame-boundary seeks. */
+/** Tolerance for MP3 frame-boundary seeks. */
 export const PREROLL_SLACK_MS = 100
 export const RESTART_SENTENCE_MS = 1000
 export const MANUAL_SCROLL_HOLD_MS = 4000
@@ -7,7 +7,6 @@ export const GAP_MS = 800
 
 export const prerollStart = (ms: number) => Math.max(0, ms - PREROLL_MS)
 
-/** Highlight `target` during seek preroll until playback reaches it. */
 export function resolvePreroll(
   ms: number,
   target: number | null,

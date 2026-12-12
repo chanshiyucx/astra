@@ -32,7 +32,7 @@ export function buildSpans(sentences: Sentence[]): SentenceSpan[] {
   }))
 }
 
-/** Last index in ascending `starts` with `starts[i] <= ms`, or -1. */
+/** Index of the last start at or before `ms`, or -1. */
 export function indexAt(starts: number[], ms: number): number {
   let lo = 0
   let hi = starts.length - 1

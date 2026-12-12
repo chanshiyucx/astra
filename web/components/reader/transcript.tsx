@@ -124,7 +124,7 @@ export function SelectionActions({
   return (
     <div
       lang="zh-CN"
-      // Keep selection alive while clicking a menu button.
+      // Preserve the text selection.
       onPointerDown={(e) => e.preventDefault()}
       style={{ left: menu.x, top: menu.y }}
       className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
@@ -267,10 +267,10 @@ function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
   )
 }
 
-// React Compiler does not memoize per list item; keep memo so only the active sentence re-renders.
+// React Compiler does not memoize individual list items.
 export const SentenceText = memo(function SentenceText({
   sentence,
-  mark = sentence.id,
+  mark,
   currentWord,
   dimmed = false,
   favorite,
@@ -299,7 +299,7 @@ export const SentenceText = memo(function SentenceText({
       const current = i === currentWord
       parts.push(
         <span
-          key={i}
+          key={w.charStart}
           data-start={w.start}
           data-current={current || undefined}
           className={cn(
@@ -321,12 +321,11 @@ export const SentenceText = memo(function SentenceText({
 
   return (
     <span
-      data-sentence={mark}
+      data-sentence={mark ?? sentence.id}
       className={cn(
         '-mx-1 rounded-[5px] box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
         currentWord >= 0 && 'bg-overlay',
         dimmed && 'opacity-40',
-        // Background-image highlighter layers cleanly over bg-overlay.
         favorite &&
           'bg-linear-to-b from-transparent from-55% to-gold/35 to-55% dark:to-gold/50',
       )}

@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react'
-import { create } from 'zustand'
+import { createStore, useStore } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
+/** Time offsets survive sentence ID changes. */
 type LessonSpot = { ms: number; at: number }
 
 export type FavoriteSpot = { lesson: string; sentence: number; text: string }
 
-/** "keep": stay if already in lesson (tab switch); "first": jump to first sentence. `n` deduplicates requests. */
+/** "keep" preserves the spot in the same lesson. `n` deduplicates jumps. */
 export type FavoritesJump = {
   lesson: string
   mode: 'keep' | 'first'
@@ -26,7 +27,7 @@ type Progress = {
   jumpFavorites: (lesson: string, mode: FavoritesJump['mode']) => void
 }
 
-export const useProgress = create<Progress>()(
+export const progressStore = createStore<Progress>()(
   persist(
     (set) => ({
       lesson: null,
@@ -64,16 +65,20 @@ export const useProgress = create<Progress>()(
         lessons,
         favorites,
       }),
-      // Rehydrated after first render (ProgressHydration) to match SSR HTML.
+      // Defer hydration to match the server render.
       skipHydration: true,
     },
   ),
 )
 
+export function useProgress<T>(selector: (state: Progress) => T): T {
+  return useStore(progressStore, selector)
+}
+
 export function useProgressLoaded(): boolean {
   return useSyncExternalStore(
-    (onChange) => useProgress.persist.onFinishHydration(onChange),
-    () => useProgress.persist.hasHydrated(),
+    (onChange) => progressStore.persist.onFinishHydration(onChange),
+    () => progressStore.persist.hasHydrated(),
     () => false,
   )
 }

@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server'
 import { env } from '@/env'
 import { favoritesSchema, NO_FAVORITES, type Favorites } from '@/lib/favorites'
 
-const KEY = 'user/favorites.json'
+const KEY = 'user/favorites.json' // Preserved by sync_r2.sh.
 
 type Snapshot = { favorites: Favorites; version: string | null }
 
@@ -17,8 +17,7 @@ type Store = {
   write(favorites: Favorites, version: string | null): Promise<boolean>
 }
 
-/** R2 in production (requires keys + token), else local file in development. */
-export function favoritesStore(): Store | null {
+function favoritesStore(): Store | null {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env
   const production = process.env.NODE_ENV === 'production'
   if (production && !env.FAVORITES_TOKEN) {
@@ -52,11 +51,10 @@ export async function openFavorites(request: Request) {
 
 const WRONG_TOKEN_DELAY_MS = 1000
 
-export async function checkToken(request: Request): Promise<boolean> {
+async function checkToken(request: Request): Promise<boolean> {
   if (authorized(request)) {
     return true
   }
-  // Delay only wrong tokens; missing token is an unauthenticated device checking status.
   if (request.headers.has('authorization')) {
     await new Promise((resolve) => setTimeout(resolve, WRONG_TOKEN_DELAY_MS))
   }
@@ -68,10 +66,10 @@ function authorized(request: Request): boolean {
   if (!expected) {
     return process.env.NODE_ENV !== 'production'
   }
-  const given = /^Bearer (.+)$/.exec(
+  const given = /^Bearer (.+)$/i.exec(
     request.headers.get('authorization') ?? '',
   )?.[1]
-  // Hash first so timingSafeEqual gets fixed-length buffers and hides token length.
+  // timingSafeEqual requires equal-length inputs.
   return given != null && timingSafeEqual(sha256(given), sha256(expected))
 }
 
@@ -99,7 +97,7 @@ function r2Store(
     region: 'auto',
   })
   const url = `https://${account}.r2.cloudflarestorage.com/${env.R2_BUCKET}/${KEY}`
-  // Send string body directly: a signed Request streams chunked, which R2 rejects without Content-Length.
+  // R2 requires Content-Length, which a streamed body omits.
   const send = async ({ body, ...init }: { body?: string } & RequestInit) => {
     const signed = await client.sign(url, init)
     return fetch(signed.url, {
@@ -112,7 +110,7 @@ function r2Store(
 
   return {
     async read() {
-      // Avoid weak ETag (W/"…") from compression, which breaks If-Match.
+      // Compression can produce weak ETags that fail If-Match.
       const res = await send({
         method: 'GET',
         headers: { 'Accept-Encoding': 'identity' },
@@ -139,7 +137,7 @@ function r2Store(
             : { 'If-Match': version }),
         },
       })
-      // 412: stale ETag, 409: concurrent write in progress.
+      // 412: stale ETag. 409: concurrent write.
       if (res.status === 412 || res.status === 409) {
         return false
       }

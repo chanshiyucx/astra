@@ -4,7 +4,7 @@
     scrollbar-color: var(--color-muted) transparent;
   }
 
-  /* scrollbar-width is not inherited; set on descendants for inner scroll containers. */
+  /* scrollbar-width is not inherited. */
   * {
     scrollbar-width: thin;
   }
@@ -19,15 +19,5 @@
 
   ::selection {
     background-color: var(--color-highlight-med);
-  }
-
-  /* Prevent page scrolling behind open modal dialogs. */
-  dialog:modal {
-    overscroll-behavior: contain;
-  }
-
-  dialog::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
   }
 }

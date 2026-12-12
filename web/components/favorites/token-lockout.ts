@@ -66,7 +66,7 @@ export function subscribeLockout(listener: () => void) {
 
 export function getLockout(): TokenLockout | null {
   const raw = readRaw()
-  // Stable reference for useSyncExternalStore until storage changes or lockout expires.
+  // useSyncExternalStore requires a stable snapshot.
   if (raw !== cachedRaw) {
     const { lockedUntil, durationMs } = readRecord(raw)
     cachedRaw = raw
@@ -101,9 +101,21 @@ export function recordFailedToken() {
   })
 }
 
-/** Clear current lockout while keeping `lockoutCount` for exponential backoff. */
-export function endLockout() {
-  writeRecord({ ...readRecord(), lockedUntil: 0, durationMs: 0 })
+export function scheduleLockoutEnd(lockedUntil: number, onExpire: () => void) {
+  const expire = () => {
+    const remaining = lockedUntil - Date.now()
+    if (remaining > 0) {
+      timer = window.setTimeout(expire, remaining)
+      return
+    }
+    const record = readRecord()
+    if (record.lockedUntil === lockedUntil) {
+      writeRecord({ ...record, lockedUntil: 0, durationMs: 0 })
+      onExpire()
+    }
+  }
+  let timer = window.setTimeout(expire, Math.max(0, lockedUntil - Date.now()))
+  return () => window.clearTimeout(timer)
 }
 
 export function clearLockout() {

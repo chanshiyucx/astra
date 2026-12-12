@@ -30,8 +30,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
       return
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopImmediatePropagation()
+      if (e.key === 'Escape' && !document.querySelector('dialog:modal')) {
+        e.preventDefault()
         setOpen(false)
       }
     }

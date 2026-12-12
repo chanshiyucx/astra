@@ -1,6 +1,6 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Rosé Pine palette: light-dark(Dawn, Moon) */
+/* Rosé Pine Dawn and Moon */
 @theme {
   --color-*: initial;
   --color-base: light-dark(hsl(32deg 57% 95%), hsl(246deg, 24%, 17%));

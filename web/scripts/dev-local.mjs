@@ -1,4 +1,4 @@
-// Serve ../pipeline/library (with Range support) on a free port and run `next dev` against it.
+// Serve local lessons with range support for audio seeking.
 import { spawn } from 'node:child_process'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'

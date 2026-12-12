@@ -14,10 +14,10 @@ import {
 } from 'react'
 import {
   clearLockout,
-  endLockout,
   getLockout,
   getLockoutOnServer,
   recordFailedToken,
+  scheduleLockoutEnd,
   subscribeLockout,
 } from '@/components/favorites/token-lockout'
 import { cn } from '@/lib/utils/style'
@@ -35,6 +35,12 @@ const FIELD: Record<Status, string> = {
   error:
     'border-love has-[input:focus-visible]:ring-4 has-[input:focus-visible]:ring-love/20',
   idle: 'border-highlight-med hover:border-highlight-high has-[input:focus-visible]:border-accent has-[input:focus-visible]:ring-4 has-[input:focus-visible]:ring-accent/20',
+}
+
+const MESSAGES = {
+  locked: '错太多次了，稍后再试',
+  'wrong-token': '口令不对',
+  unavailable: '暂时无法验证口令，请稍后再试',
 }
 
 const SHAKE: Keyframe[] = [
@@ -59,7 +65,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
   const [value, setValue] = useState('')
   const [visible, setVisible] = useState(false)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<'wrong-token' | 'unavailable' | null>(null)
   const lockout = useSyncExternalStore(
     subscribeLockout,
     getLockout,
@@ -72,56 +78,65 @@ export function TokenUnlock({ onSubmit, className }: Props) {
     if (!lockout) {
       return
     }
-    const remainingMs = Math.max(0, lockout.lockedUntil - Date.now())
-    // A negative delay resumes the ring partway through after a reload.
+    const { lockedUntil, durationMs } = lockout
+    const remaining = Math.max(0, lockedUntil - Date.now())
+    // Resume the countdown using a negative delay.
     const animation = ringRef.current?.animate(
       [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }],
       {
-        duration: lockout.durationMs,
-        delay: remainingMs - lockout.durationMs,
+        duration: durationMs,
+        delay: remaining - durationMs,
         easing: 'linear',
         fill: 'forwards',
       },
     )
-    const timer = window.setTimeout(() => {
-      endLockout()
+    const cancelTimer = scheduleLockoutEnd(lockedUntil, () => {
       inputRef.current?.focus()
-    }, remainingMs)
+    })
     return () => {
       animation?.cancel()
-      window.clearTimeout(timer)
+      cancelTimer()
     }
   }, [lockout])
 
+  const token = value.trim()
+  const blocked = locked || !token
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const token = value.trim()
-    if (!token || pending || locked) {
+    if (pending || blocked) {
       return
     }
     setPending(true)
-    const ok = await onSubmit(token).finally(() => setPending(false))
-    if (ok) {
-      clearLockout()
+    let accepted: boolean
+    try {
+      accepted = await onSubmit(token)
+    } catch (e) {
+      console.error(e)
+      setError('unavailable')
+      setPending(false)
       return
     }
-    recordFailedToken()
-    setError(true)
-    setValue('')
-    inputRef.current?.focus()
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      fieldRef.current?.animate(SHAKE, { duration: 320, easing: 'ease-out' })
+    setPending(false)
+    if (accepted) {
+      clearLockout()
+    } else {
+      recordFailedToken()
+      setError('wrong-token')
+      setValue('')
+      inputRef.current?.focus()
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        fieldRef.current?.animate(SHAKE, { duration: 320, easing: 'ease-out' })
+      }
     }
   }
 
-  const message = locked ? '错太多次了，稍后再试' : error ? '口令不对' : null
+  const message = locked ? MESSAGES.locked : error && MESSAGES[error]
 
   return (
     <form
       onSubmit={submit}
       className={cn('flex w-full max-w-72 flex-col items-center', className)}
     >
-      {/* MingCute sets `color: currentColor` inline, so color goes on the wrapper. */}
       <span className={cn('transition-colors duration-200', ICON[status])}>
         <LockRegular size={28} aria-hidden />
       </span>
@@ -143,13 +158,12 @@ export function TokenUnlock({ onSubmit, className }: Props) {
           autoFocus
           autoComplete="off"
           placeholder="收藏口令"
-          // Read-only rather than disabled, so focus stays in the field.
-          readOnly={locked}
-          aria-invalid={error || undefined}
+          readOnly={locked || pending}
+          aria-invalid={error === 'wrong-token' || undefined}
           aria-describedby={message ? messageId : undefined}
           onChange={(e) => {
             setValue(e.target.value)
-            setError(false)
+            setError(null)
           }}
           className="h-full min-w-0 flex-1 bg-transparent text-sm text-text outline-none placeholder:text-muted"
         />
@@ -169,11 +183,11 @@ export function TokenUnlock({ onSubmit, className }: Props) {
         </button>
         <button
           type="submit"
-          disabled={pending || locked || value.trim() === ''}
+          disabled={pending || blocked}
           aria-label={locked ? '稍后再试' : pending ? '正在验证' : '确定'}
           className={cn(
             'relative grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,transform,opacity] duration-150 motion-reduce:transition-none',
-            locked || value.trim() === ''
+            blocked
               ? 'cursor-not-allowed bg-overlay text-muted'
               : 'bg-accent text-surface hover:opacity-90 active:scale-95 disabled:cursor-wait disabled:opacity-70 motion-reduce:active:scale-100 dark:text-base',
           )}
@@ -208,7 +222,13 @@ export function TokenUnlock({ onSubmit, className }: Props) {
           )}
         </button>
       </div>
-      <p id={messageId} role="alert" className="sr-only">
+      <p
+        id={messageId}
+        role="alert"
+        className={
+          error === 'unavailable' ? 'mt-2 text-sm text-love' : 'sr-only'
+        }
+      >
         {message}
       </p>
     </form>

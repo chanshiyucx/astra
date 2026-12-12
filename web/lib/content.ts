@@ -66,7 +66,7 @@ function lessonPath(dir: string, file: string): string {
   return `lessons/${encodeURIComponent(dir)}/${encodeURIComponent(file)}`
 }
 
-// Keep fetch out of Next's cross-build fetch cache; caching is handled by "use cache" below.
+// Bypass the fetch cache so rebuilds pick up fresh assets.
 const NO_FETCH_CACHE: RequestInit = { cache: 'no-store' }
 
 export function assetUrl(path: string): string {
