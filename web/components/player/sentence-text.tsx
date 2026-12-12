@@ -2,7 +2,7 @@
 
 import { memo, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
-import type { Sentence } from '@/lib/schema'
+import type { ReaderSentence } from '@/lib/schema'
 
 function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
   return (
@@ -31,7 +31,7 @@ export const SentenceText = memo(function SentenceText({
   flagA,
   flagB,
 }: {
-  sentence: Sentence
+  sentence: ReaderSentence
   mark?: number
   currentWord: number
   dimmed?: boolean
@@ -47,7 +47,7 @@ export const SentenceText = memo(function SentenceText({
       parts.push(text.slice(cursor, w.charStart))
     }
     const label = text.slice(w.charStart, w.charEnd)
-    if (w.start == null) {
+    if (w.start === null) {
       parts.push(label)
     } else {
       const current = i === currentWord
@@ -75,7 +75,9 @@ export const SentenceText = memo(function SentenceText({
 
   return (
     <span
-      data-sentence={mark ?? sentence.id}
+      data-sentence={
+        sentence.start === null ? undefined : (mark ?? sentence.id)
+      }
       className={cn(
         '-mx-1 rounded-[5px] box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
         currentWord >= 0 && 'bg-overlay',

@@ -62,7 +62,7 @@ async function callFavorites(
       headers.set('Authorization', `Bearer ${token}`)
     }
   }
-  if (requestInit.body != null) {
+  if (requestInit.body !== undefined && requestInit.body !== null) {
     headers.set('Content-Type', 'application/json')
   }
   const url = `${API}${path}`

@@ -30,7 +30,7 @@ export async function GET(request: Request) {
           title: entry.title,
           audio: audioUrl(entry, lesson),
           sentences: lesson.sentences.filter(
-            (s) => placed.has(s.id) && s.start != null,
+            (s) => placed.has(s.id) && s.start !== null,
           ),
         }
       }),

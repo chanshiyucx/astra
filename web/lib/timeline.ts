@@ -1,29 +1,41 @@
-import type { Sentence } from './schema.ts'
+import type { ReaderSentence } from './schema.ts'
 
 export type TimedWord = {
   start: number
-  end: number
+  span: number
   sentence: number
   word: number
 }
 
-export function buildTimeline(sentences: Sentence[]): TimedWord[] {
+export function buildTimeline(sentences: ReaderSentence[]) {
+  const spans = buildSpans(sentences)
+  const spanIndex = new Map(spans.map((s, i) => [s.id, i]))
   const words: TimedWord[] = []
   for (const s of sentences) {
+    const span = spanIndex.get(s.id)
+    if (span === undefined) {
+      continue
+    }
     s.words.forEach((w, i) => {
-      if (w.start != null && w.end != null) {
-        words.push({ start: w.start, end: w.end, sentence: s.id, word: i })
+      if (w.start !== null) {
+        words.push({ start: w.start, span, sentence: s.id, word: i })
       }
     })
   }
-  return words.sort((a, b) => a.start - b.start)
+  words.sort((a, b) => a.start - b.start)
+  const starts = words.map((w) => w.start)
+  return {
+    spans,
+    spanIndex,
+    wordAt: (ms: number): TimedWord | undefined => words[indexAt(starts, ms)],
+  }
 }
 
 export type SentenceSpan = { id: number; start: number; end: number }
 
-export function buildSpans(sentences: Sentence[]): SentenceSpan[] {
+function buildSpans(sentences: ReaderSentence[]): SentenceSpan[] {
   const timed = sentences.flatMap((s) =>
-    s.start == null ? [] : [{ id: s.id, start: s.start, end: s.end }],
+    s.start === null ? [] : [{ id: s.id, start: s.start, end: s.end }],
   )
   return timed.map((s, i) => ({
     id: s.id,

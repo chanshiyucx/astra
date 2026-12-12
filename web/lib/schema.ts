@@ -55,6 +55,28 @@ export type Lesson = z.infer<typeof lessonSchema>
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>
 export type Catalog = z.infer<typeof catalogSchema>
 
+// The reader slices words out of the sentence text using their character offsets.
+export function toReaderLesson({ duration, paragraphs, sentences }: Lesson) {
+  return {
+    duration,
+    paragraphs,
+    sentences: sentences.map(({ id, text, start, end, words }) => ({
+      id,
+      text,
+      start,
+      end,
+      words: words.map(({ charStart, charEnd, start }) => ({
+        charStart,
+        charEnd,
+        start,
+      })),
+    })),
+  }
+}
+
+export type ReaderLesson = ReturnType<typeof toReaderLesson>
+export type ReaderSentence = ReaderLesson['sentences'][number]
+
 export function lessonNumber(dir: string): string | null {
   return /^\d+/.exec(dir)?.[0] ?? null
 }

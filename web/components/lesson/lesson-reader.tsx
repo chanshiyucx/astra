@@ -18,19 +18,14 @@ import {
 } from '@/components/player/use-player'
 import { MobileHeader } from '@/components/shell/nav'
 import { placeFavorites } from '@/lib/favorites/model'
-import {
-  PREROLL_MS,
-  prerollStart,
-  resolvePreroll,
-  stepSentence,
-} from '@/lib/playback'
+import { prerollStart, resolvePreroll, stepSentence } from '@/lib/playback'
 import { progressStore, useProgress, useProgressLoaded } from '@/lib/progress'
-import type { Lesson } from '@/lib/schema'
-import { buildSpans, buildTimeline, indexAt } from '@/lib/timeline'
+import type { ReaderLesson } from '@/lib/schema'
+import { buildTimeline, type TimedWord } from '@/lib/timeline'
 
 type Props = {
   lessonId: string
-  lesson: Lesson
+  lesson: ReaderLesson
   title: string
   audioSrc: string
 }
@@ -39,11 +34,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const timeline = buildTimeline(lesson.sentences)
-  const wordStarts = timeline.map((w) => w.start)
-  const spans = buildSpans(lesson.sentences)
-  const sentenceStarts = spans.map((s) => s.start)
-  const spanIndex = new Map(spans.map((s, i) => [s.id, i]))
+  const { wordAt, spans, spanIndex } = buildTimeline(lesson.sentences)
   const loop = useLoop(spans.length)
   const metadataSeek = useMetadataSeek()
 
@@ -56,14 +47,41 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     void toggle(lessonId, lesson.sentences, ids)
 
   const targetRef = useRef<number | null>(null)
+  const [active, setActive] = useState<TimedWord>()
+  const current = active?.span ?? 0
 
-  const seekAudio = (audio: HTMLAudioElement, ms: number, exact = false) => {
+  const { onManualScroll, resetManualScroll } = useAutoScroll(
+    scrollRef,
+    active,
+    (container) => container.querySelector<HTMLElement>('[data-current]'),
+  )
+
+  const positionAudio = (
+    audio: HTMLAudioElement,
+    ms: number,
+    exact = false,
+  ) => {
     metadataSeek.cancel()
     targetRef.current = exact ? null : ms
     audio.currentTime = (exact ? ms : prerollStart(ms)) / 1000
+    const word = wordAt(ms)
+    setActive(word)
+    return word
   }
 
-  const [current, setCurrent] = useState(-1)
+  const seek = (ms: number, { play = false, exact = false } = {}) => {
+    const audio = audioRef.current
+    if (!audio) {
+      return
+    }
+    resetManualScroll()
+    const word = positionAudio(audio, ms, exact)
+    loop.follow(word?.span ?? 0)
+    if (play) {
+      playAudio(audio)
+    }
+  }
+
   useAudioClock(audioRef, (audio, ended) => {
     if (audio.readyState < 1) {
       return
@@ -76,10 +94,11 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
           !audio.seeking &&
           audio.currentTime * 1000 >= spans[activeLoop.last].end))
     ) {
-      seekAudio(audio, spans[activeLoop.first].start)
+      positionAudio(audio, spans[activeLoop.first].start)
       if (ended) {
         playAudio(audio)
       }
+      return
     }
     const { time, inPreroll } = resolvePreroll(
       audio.currentTime * 1000,
@@ -88,18 +107,8 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     if (!inPreroll) {
       targetRef.current = null
     }
-    setCurrent(indexAt(wordStarts, time))
+    setActive(wordAt(time))
   })
-
-  const jumpTo = (ms: number, exact = false) => {
-    const audio = audioRef.current
-    if (audio) {
-      seekAudio(audio, ms, exact)
-      setCurrent(indexAt(wordStarts, ms))
-    }
-  }
-
-  const active = timeline[current]
 
   const loaded = useProgressLoaded()
   const restored = useRef(false)
@@ -109,10 +118,10 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     if (!spot || !audio || spot.ms <= 0) {
       return
     }
-    jumpTo(spot.ms)
+    positionAudio(audio, spot.ms)
     // Retry once the media is seekable.
     if (audio.readyState < 1) {
-      metadataSeek.schedule(audio, () => jumpTo(spot.ms))
+      metadataSeek.schedule(audio, () => positionAudio(audio, spot.ms))
     }
   })
   useEffect(() => {
@@ -123,39 +132,12 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   }, [loaded])
 
   const saveLesson = useProgress((s) => s.saveLesson)
-  const activeSpan = active ? spanIndex.get(active.sentence) : undefined
-  const sentenceStart =
-    activeSpan === undefined ? undefined : spans[activeSpan].start
+  const sentenceStart = active && spans[active.span].start
   useEffect(() => {
     if (restored.current && sentenceStart !== undefined) {
       saveLesson(lessonId, sentenceStart)
     }
   }, [sentenceStart, lessonId, saveLesson])
-
-  const { onManualScroll, resetManualScroll } = useAutoScroll(
-    scrollRef,
-    active,
-    (container) => container.querySelector<HTMLElement>('[data-current]'),
-  )
-
-  // Include preroll in the target sentence.
-  const sentenceNow = () => {
-    const now = (audioRef.current?.currentTime ?? 0) * 1000
-    return Math.max(0, indexAt(sentenceStarts, now + PREROLL_MS + 1))
-  }
-
-  const seek = (ms: number, play: boolean, exact = false) => {
-    const audio = audioRef.current
-    if (!audio) {
-      return
-    }
-    resetManualScroll()
-    loop.follow(Math.max(0, indexAt(sentenceStarts, ms)))
-    jumpTo(ms, exact)
-    if (play) {
-      playAudio(audio)
-    }
-  }
 
   const togglePlay = () => {
     const audio = audioRef.current
@@ -174,49 +156,48 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     if (!audio || spans.length === 0) {
       return
     }
-    const i = sentenceNow()
     const target = stepSentence(
-      i,
-      audio.currentTime * 1000 - sentenceStarts[i],
+      current,
+      audio.currentTime * 1000 - spans[current].start,
       direction,
       spans.length,
       loop.getLoop(),
     )
-    seek(sentenceStarts[target], !audio.paused)
+    seek(spans[target].start)
   }
 
   const loopSentences = (firstId: number, lastId: number) => {
-    const first = spans.findIndex((s) => s.id >= firstId)
-    const last = spans.findLastIndex((s) => s.id <= lastId)
-    if (first < 0 || last < first) {
+    const first = spanIndex.get(firstId)
+    const last = spanIndex.get(lastId)
+    if (first === undefined || last === undefined) {
       return
     }
     loop.setRange(first, last)
-    seek(spans[first].start, true)
+    seek(spans[first].start, { play: true })
   }
 
   usePlayerKeys({
     togglePlay,
     prev: () => jumpSentence(-1),
     next: () => jumpSentence(1),
-    toggleSentenceLoop: () => loop.toggleSentence(sentenceNow()),
-    markA: () => loop.markA(sentenceNow()),
-    markB: () => loop.markB(sentenceNow()),
+    toggleSentenceLoop: () => loop.toggleSentence(current),
+    markA: () => loop.markA(current),
+    markB: () => loop.markB(current),
     toggleFavorite: () => {
       if (spans.length > 0) {
-        toggleFavorites([spans[sentenceNow()].id])
+        toggleFavorites([spans[current].id])
       }
     },
     exitRange: loop.exitRange,
   })
 
   const favoriteMarks: FavoriteMark[] = lesson.sentences.flatMap((s) =>
-    s.start != null && favoriteIds.has(s.id)
+    s.start !== null && favoriteIds.has(s.id)
       ? [{ id: s.id, start: s.start, text: s.text }]
       : [],
   )
   const pickFavorite = (mark: FavoriteMark) => {
-    seek(mark.start, false)
+    seek(mark.start)
     scrollRef.current
       ?.querySelector(`[data-sentence="${mark.id}"]`)
       ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -245,7 +226,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
               currentWord={active?.word ?? -1}
               loop={loop.state}
               favorites={favoriteIds}
-              onWordClick={(ms) => seek(ms, true)}
+              onWordClick={(ms) => seek(ms, { play: true })}
               onLoopSelection={loopSentences}
               onFavoriteSelection={favoritesEnabled ? toggleFavorites : null}
             />
@@ -270,11 +251,11 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             : null
         }
         pendingA={pendingA === null ? null : spans[pendingA].start}
-        onSeek={(ms) => seek(ms, false, true)}
+        onSeek={(ms) => seek(ms, { exact: true })}
         onTogglePlay={togglePlay}
         onPrevSentence={() => jumpSentence(-1)}
         onNextSentence={() => jumpSentence(1)}
-        onToggleLoop={() => loop.toggleSentence(sentenceNow())}
+        onToggleLoop={() => loop.toggleSentence(current)}
         onExitRange={loop.exitRange}
       />
       <audio ref={audioRef} src={audioSrc} preload="metadata" />

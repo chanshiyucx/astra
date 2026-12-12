@@ -185,7 +185,8 @@ export function useAutoScroll(
     }
     const container = scrollRef.current
     if (
-      trigger == null ||
+      trigger === null ||
+      trigger === undefined ||
       !container ||
       Date.now() - manualScrollAt.current < MANUAL_SCROLL_HOLD_MS
     ) {
@@ -231,11 +232,12 @@ export function usePlayerKeys(keys: PlayerKeys) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) {
       return
     }
+    const target = e.target instanceof Element ? e.target : null
     if (
-      (e.target instanceof Element &&
-        e.target.closest(
-          'input, select, textarea, button, a, [contenteditable], [role="slider"]',
-        )) ||
+      target?.closest(
+        'input, select, textarea, [contenteditable], [role="slider"]',
+      ) ||
+      (e.key === ' ' && target?.closest('button, a')) ||
       document.querySelector('dialog:modal')
     ) {
       return

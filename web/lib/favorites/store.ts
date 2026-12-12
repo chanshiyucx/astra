@@ -84,7 +84,7 @@ function authorized(request: Request): boolean {
     request.headers.get('authorization') ?? '',
   )?.[1]
   // timingSafeEqual requires equal-length inputs.
-  return given != null && timingSafeEqual(sha256(given), sha256(expected))
+  return given !== undefined && timingSafeEqual(sha256(given), sha256(expected))
 }
 
 function sha256(text: string): Buffer {

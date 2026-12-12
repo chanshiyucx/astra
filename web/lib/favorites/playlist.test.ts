@@ -5,7 +5,6 @@ import {
   buildPlaylist,
   findSpot,
   playlistSignature,
-  sameFavoriteLessons,
   spotOf,
   startingPlace,
 } from './playlist.ts'
@@ -59,7 +58,6 @@ describe('favorites playlist', () => {
         ['0002-daily', 2],
       ],
     )
-    assert.equal(playlistSignature(groups), '0001-intro:2,5|0002-daily:1,4')
   })
 
   it('locates a saved spot by exact match, moved text, or next remaining sentence', () => {
@@ -101,10 +99,18 @@ describe('favorites playlist', () => {
     )
   })
 
-  it('detects structural equality without JSON serialization', () => {
-    const clone = structuredClone(groups)
-    assert.equal(sameFavoriteLessons(groups, clone), true)
-    clone[1].sentences[1].words[0].end = 3600
-    assert.equal(sameFavoriteLessons(groups, clone), false)
+  it('keeps the player for title edits and resets it for new tracks or timing', () => {
+    const original = playlistSignature(groups)
+    const updated = structuredClone(groups)
+    updated[0].title = 'New title'
+    assert.equal(playlistSignature(updated), original)
+    updated[0].sentences[0].start = 1100
+    assert.notEqual(playlistSignature(updated), original)
+    assert.notEqual(playlistSignature(groups.toReversed()), original)
+    assert.notEqual(playlistSignature(groups.slice(1)), original)
+    assert.notEqual(
+      playlistSignature([{ ...groups[0], audio: 'new.mp3' }, groups[1]]),
+      original,
+    )
   })
 })

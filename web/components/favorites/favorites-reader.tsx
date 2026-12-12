@@ -6,11 +6,7 @@ import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { TokenUnlock } from '@/components/favorites/token-unlock'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
-import {
-  buildPlaylist,
-  playlistSignature,
-  sameFavoriteLessons,
-} from '@/lib/favorites/playlist'
+import { buildPlaylist, playlistSignature } from '@/lib/favorites/playlist'
 import { useProgressLoaded } from '@/lib/progress'
 import type { Sentence } from '@/lib/schema'
 
@@ -50,11 +46,7 @@ function FavoritesPlaylist() {
     load(signal).then(
       (groups) => {
         if (groups && !signal.aborted) {
-          setPlaylist((prev) =>
-            prev.status === 'ready' && sameFavoriteLessons(prev.groups, groups)
-              ? prev
-              : { status: 'ready', groups },
-          )
+          setPlaylist({ status: 'ready', groups })
         }
       },
       (error: unknown) => {

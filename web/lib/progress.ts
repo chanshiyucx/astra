@@ -23,7 +23,10 @@ type Progress = {
   jump: FavoritesJump | null
   setLesson: (lesson: string) => void
   saveLesson: (lesson: string, ms: number) => void
-  saveFavorite: (spot: FavoriteSpot | null) => void
+  saveFavorite: (
+    spot: FavoriteSpot | null,
+    options?: { preserveLessonFocus?: boolean },
+  ) => void
   jumpFavorites: (lesson: string, mode: FavoritesJump['mode']) => void
 }
 
@@ -50,7 +53,12 @@ export const progressStore = createStore<Progress>()(
           }
           return { lessons }
         }),
-      saveFavorite: (favorites) => set({ favorites }),
+      saveFavorite: (favorites, { preserveLessonFocus } = {}) =>
+        set(
+          favorites && !preserveLessonFocus
+            ? { favorites, lesson: favorites.lesson }
+            : { favorites },
+        ),
       jumpFavorites: (lesson, mode) =>
         set((state) => ({
           jump: { lesson, mode, n: (state.jump?.n ?? 0) + 1 },

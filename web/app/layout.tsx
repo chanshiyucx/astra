@@ -26,12 +26,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: { default: 'Astra', template: '%s · Astra' },
-  description: '逐词高亮的英语听力跟读',
+  description: '英语听力跟读',
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    // next-themes sets data-theme on <html> before hydration.
     <html
       lang="zh-CN"
       suppressHydrationWarning

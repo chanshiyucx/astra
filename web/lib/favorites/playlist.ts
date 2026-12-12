@@ -68,59 +68,14 @@ export function startingPlace(
   return spot !== null && items[spot].lesson.id === lesson ? spot : first
 }
 
+// Keep playback state across refreshes unless the tracks or their timing changed.
 export function playlistSignature(groups: FavoriteLesson[]): string {
   return groups
-    .map((g) => `${g.id}:${g.sentences.map((s) => s.id).join(',')}`)
+    .map(({ id, audio, sentences }) => {
+      const tracks = sentences.map((s) => `${s.id}:${s.start}-${s.end}`)
+      return `${id}:${audio}:${tracks.join(',')}`
+    })
     .join('|')
-}
-
-export function sameFavoriteLessons(
-  a: FavoriteLesson[],
-  b: FavoriteLesson[],
-): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i++) {
-    const la = a[i]
-    const lb = b[i]
-    if (
-      la.id !== lb.id ||
-      la.number !== lb.number ||
-      la.title !== lb.title ||
-      la.audio !== lb.audio ||
-      la.sentences.length !== lb.sentences.length
-    ) {
-      return false
-    }
-    for (let j = 0; j < la.sentences.length; j++) {
-      const sa = la.sentences[j]
-      const sb = lb.sentences[j]
-      if (
-        sa.id !== sb.id ||
-        sa.start !== sb.start ||
-        sa.end !== sb.end ||
-        sa.text !== sb.text ||
-        sa.words.length !== sb.words.length
-      ) {
-        return false
-      }
-      for (let k = 0; k < sa.words.length; k++) {
-        const wa = sa.words[k]
-        const wb = sb.words[k]
-        if (
-          wa.start !== wb.start ||
-          wa.end !== wb.end ||
-          wa.charStart !== wb.charStart ||
-          wa.charEnd !== wb.charEnd ||
-          wa.text !== wb.text
-        ) {
-          return false
-        }
-      }
-    }
-  }
-  return true
 }
 
 function toFavoriteItem(
@@ -128,7 +83,7 @@ function toFavoriteItem(
   sentence: Sentence,
 ): FavoriteItem {
   const timed = sentence.words.flatMap((w, i) =>
-    w.start == null ? [] : [{ start: w.start, end: w.end, i }],
+    w.start === null ? [] : [{ start: w.start, end: w.end, i }],
   )
   return {
     lesson,

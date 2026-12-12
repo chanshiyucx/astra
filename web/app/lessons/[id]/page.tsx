@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { LessonReader } from '@/components/lesson/lesson-reader'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
 import { audioUrl, findLesson, getCatalog, getLesson } from '@/lib/content'
+import { toReaderLesson } from '@/lib/schema'
 
 export async function generateStaticParams() {
   const { lessons } = await getCatalog()
@@ -40,7 +41,7 @@ async function LessonContent({
     <LessonReader
       key={entry.id}
       lessonId={entry.id}
-      lesson={lesson}
+      lesson={toReaderLesson(lesson)}
       title={entry.title}
       audioSrc={audioUrl(entry, lesson)}
     />

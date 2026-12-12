@@ -1,13 +1,6 @@
 'use client'
 
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   favoriteGroupId,
   FavoritesList,
@@ -56,15 +49,16 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   const playing = usePlaying(audioRef) || resting
   const metadataSeek = useMetadataSeek()
 
-  const cancelGap = useCallback(() => {
+  const cancelGap = () => {
     if (gapRef.current !== null) {
       window.clearTimeout(gapRef.current)
       gapRef.current = null
       setResting(false)
     }
-  }, [])
+  }
   // Next.js preserves playback state when hiding the route.
-  useLayoutEffect(() => cancelGap, [cancelGap])
+  const onHide = useEffectEvent(cancelGap)
+  useEffect(() => () => onHide(), [])
 
   const [{ startAt, jumpN }] = useState(() => {
     const state = progressStore.getState()
@@ -74,21 +68,11 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     }
   })
   const curRef = useRef<number | null>(startAt)
-  const [cur, setCurState] = useState<number | null>(startAt)
+  const [cur, setCur] = useState<number | null>(startAt)
   const [word, setWord] = useState(-1)
   const loop = useLoop(items.length)
   const srcRef = useRef<string | null>(null)
   const targetRef = useRef<number | null>(null)
-
-  const setCur = (i: number | null, focus = true) => {
-    curRef.current = i
-    setCurState(i)
-    const { saveFavorite, setLesson } = progressStore.getState()
-    saveFavorite(i === null ? null : spotOf(items[i]))
-    if (i !== null && focus) {
-      setLesson(items[i].lesson.id)
-    }
-  }
 
   const { onManualScroll, resetManualScroll } = useAutoScroll(
     scrollRef,
@@ -99,7 +83,18 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     true,
   )
 
-  const go = (i: number, play: boolean, ms?: number, quiet = false) => {
+  const go = (
+    i: number,
+    {
+      play = true,
+      targetMs,
+      preserveLessonFocus = false,
+    }: {
+      play?: boolean
+      targetMs?: number
+      preserveLessonFocus?: boolean
+    } = {},
+  ) => {
     const audio = audioRef.current
     const item = items[i]
     if (!audio || !item) {
@@ -107,10 +102,12 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     }
     cancelGap()
     metadataSeek.cancel()
-    const target = ms ?? item.start
+    const target = targetMs ?? item.start
     const at = prerollStart(target) / 1000
     targetRef.current = target
-    setCur(i, !quiet)
+    curRef.current = i
+    setCur(i)
+    progressStore.getState().saveFavorite(spotOf(item), { preserveLessonFocus })
     const k = indexAt(item.starts, target)
     setWord(k < 0 ? -1 : item.words[k])
     resetManualScroll()
@@ -131,22 +128,33 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   }
 
   const finished = (audio: HTMLAudioElement, i: number) => {
-    const next = nextAfter(i, loop.getLoop())
     audio.pause()
-    if (next < items.length) {
-      setResting(true)
-      gapRef.current = window.setTimeout(() => {
-        gapRef.current = null
-        setResting(false)
-        go(next, true)
-      }, GAP_MS)
-    } else {
+    const stop = () => {
       audio.removeAttribute('src')
       audio.load()
       srcRef.current = null
+      curRef.current = null
       setCur(null)
       setWord(-1)
+      progressStore.getState().saveFavorite(null)
     }
+    if (nextAfter(i, loop.getLoop()) >= items.length) {
+      stop()
+      return
+    }
+
+    setResting(true)
+    gapRef.current = window.setTimeout(() => {
+      gapRef.current = null
+      setResting(false)
+      // Loop controls remain active during the pause between sentences.
+      const next = nextAfter(i, loop.getLoop())
+      if (next < items.length) {
+        go(next)
+      } else {
+        stop()
+      }
+    }, GAP_MS)
   }
 
   useAudioClock(audioRef, (audio, ended) => {
@@ -191,7 +199,9 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   const open = useEffectEvent(() => {
     if (startAt !== null) {
       reveal(startAt, false)
-      progressStore.getState().saveFavorite(spotOf(items[startAt]))
+      progressStore
+        .getState()
+        .saveFavorite(spotOf(items[startAt]), { preserveLessonFocus: true })
     }
   })
   useEffect(() => {
@@ -223,7 +233,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     const audio = audioRef.current
     const playingNow =
       (audio !== null && !audio.paused) || gapRef.current !== null
-    go(first, playingNow, undefined, jump.mode === 'keep')
+    go(first, { play: playingNow, preserveLessonFocus: jump.mode === 'keep' })
     // Hold auto-scroll briefly so it doesn't yank the section heading off-screen.
     onManualScroll()
     reveal(first, jump.mode === 'first')
@@ -253,11 +263,11 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     if (gapRef.current !== null) {
       cancelGap()
     } else if (i === null || srcRef.current !== items[i].lesson.audio) {
-      go(i ?? 0, true)
+      go(i ?? 0)
     } else if (audio.paused) {
       if (audio.currentTime * 1000 >= items[i].end) {
         const next = nextAfter(i, loop.getLoop())
-        go(next < items.length ? next : i, true)
+        go(next < items.length ? next : i)
       } else {
         playAudio(audio)
       }
@@ -270,7 +280,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     const audio = audioRef.current
     const i = curRef.current
     if (!audio || i === null) {
-      go(0, false)
+      go(0, { play: false })
       return
     }
     const target = stepSentence(
@@ -280,7 +290,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       items.length,
       loop.getLoop(),
     )
-    go(target, !audio.paused || gapRef.current !== null)
+    go(target, { play: !audio.paused || gapRef.current !== null })
   }
 
   usePlayerKeys({
@@ -318,11 +328,11 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
             cur={cur}
             word={word}
             loopState={loop.state}
-            onPick={(i, ms) => go(i, true, ms)}
+            onPick={(i, targetMs) => go(i, { targetMs })}
             onToggle={onToggle}
             onLoopSelection={(first, last) => {
               loop.setRange(first, last)
-              go(first, true)
+              go(first)
             }}
           />
         </article>
@@ -334,7 +344,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         current={cur}
         loop={activeLoop?.kind ?? null}
         range={activeLoop?.kind === 'range' ? activeLoop : null}
-        onPick={(i) => go(i, true)}
+        onPick={go}
         onTogglePlay={togglePlay}
         onPrevSentence={() => step(-1)}
         onNextSentence={() => step(1)}

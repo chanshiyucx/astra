@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { resolvePreroll } from './playback.ts'
 import type { Sentence } from './schema.ts'
-import { buildSpans, buildTimeline, formatTime, indexAt } from './timeline.ts'
+import { buildTimeline, formatTime, indexAt } from './timeline.ts'
 
 const sentence = (
   id: number,
@@ -32,14 +33,28 @@ describe('timeline helpers', () => {
       ]),
       sentence(0, 100, 400, [{ start: 200, end: 350 }]),
     ])
-    assert.deepEqual(timeline, [
-      { start: 200, end: 350, sentence: 0, word: 0 },
-      { start: 1000, end: 1200, sentence: 1, word: 1 },
+    assert.equal(timeline.wordAt(199), undefined)
+    assert.equal(timeline.wordAt(200)?.sentence, 0)
+    assert.equal(timeline.wordAt(999)?.sentence, 0)
+    assert.equal(timeline.wordAt(1000)?.word, 1)
+  })
+
+  it('uses the highlighted sentence for controls and only anticipates an explicit seek', () => {
+    const { wordAt, spans } = buildTimeline([
+      sentence(70, null, null, []),
+      sentence(71, 685000, 686305, [{ start: 685000, end: 686305 }]),
+      sentence(72, 686395, 687000, [{ start: 686395, end: 687000 }]),
     ])
+    const now = 686295
+    const playing = wordAt(resolvePreroll(now, null).time)!
+    assert.equal(spans[playing.span].id, 71)
+    const seeking = wordAt(resolvePreroll(now, 686395).time)!
+    assert.equal(spans[seeking.span].id, 72)
+    assert.equal(wordAt(686395), seeking)
   })
 
   it('builds sentence spans with fallback end times', () => {
-    const spans = buildSpans([
+    const { spans } = buildTimeline([
       sentence(0, null, null, []),
       sentence(1, 100, null, []),
       sentence(2, 500, 900, []),

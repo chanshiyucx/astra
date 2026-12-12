@@ -7,10 +7,10 @@ import {
 } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
 import { loopMarks, type LoopState } from '@/lib/playback'
-import type { Lesson } from '@/lib/schema'
+import type { ReaderLesson } from '@/lib/schema'
 
 type Props = {
-  lesson: Lesson
+  lesson: ReaderLesson
   spanIndex: Map<number, number>
   currentSentence: number
   currentWord: number
