@@ -6,8 +6,8 @@ export function Card({
   children,
 }: {
   title: string
-  meta: ReactNode
-  children: ReactNode
+  meta?: ReactNode
+  children?: ReactNode
 }) {
   return (
     <section
@@ -16,7 +16,7 @@ export function Card({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[15px] font-bold">{title}</h2>
-        <span className="text-xs text-subtle">{meta}</span>
+        {meta != null && <span className="text-xs text-subtle">{meta}</span>}
       </div>
       {children}
     </section>

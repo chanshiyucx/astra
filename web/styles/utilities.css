@@ -197,6 +197,11 @@
     sans-serif;
   translate: -50% 0;
 }
+@keyframes stats-breathe {
+  50% {
+    opacity: 0.65;
+  }
+}
 @keyframes grow-bar {
   from {
     transform: scaleY(0);
@@ -206,6 +211,9 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .stats-placeholder {
+    animation: stats-breathe 2s ease-in-out infinite;
+  }
   .stats-tip {
     animation: lift-in 120ms ease-out;
   }

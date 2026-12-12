@@ -49,11 +49,43 @@ function StatsBack() {
   )
 }
 
+function StatsShell({
+  header,
+  children,
+}: {
+  header?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 pb-12 md:px-10 md:pt-9 md:pb-16">
+        <div className="flex flex-wrap items-center justify-between gap-3.5">
+          <div className="flex items-center gap-1">
+            <StatsBack />
+            <h1 className="text-[26px] leading-tight font-bold max-md:hidden">
+              学习统计
+            </h1>
+          </div>
+          {header}
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
 export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
   const status = useStats((s) => s.status)
   const { tryToken } = useFavoritesContext()
 
   if (status === 'ready') return <StatsReady catalog={catalog} />
+  if (status === 'loading') {
+    return (
+      <StatsShell>
+        <StatsSkeleton />
+      </StatsShell>
+    )
+  }
   return (
     <>
       <div className="mx-auto w-full max-w-240 px-4 pt-5 md:px-10 md:pt-9">
@@ -65,10 +97,8 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
         <div className="flex flex-1 items-center justify-center px-6 pb-16">
           <TokenUnlock onSubmit={tryToken} />
         </div>
-      ) : status === 'error' ? (
-        <Notice>统计没有加载出来，请刷新再试。</Notice>
       ) : (
-        <StatsSkeleton />
+        <Notice>统计没有加载出来，请刷新再试。</Notice>
       )}
     </>
   )
@@ -102,119 +132,110 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
   const nextYear = index < years.length - 1 ? years[index + 1] : null
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 pb-12 md:px-10 md:pt-9 md:pb-16">
-        <div className="flex flex-wrap items-center justify-between gap-3.5">
-          <div className="flex items-center gap-1">
-            <StatsBack />
-            <h1 className="text-[26px] leading-tight font-bold max-md:hidden">
-              学习统计
-            </h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 md:gap-4">
-            <SyncButton />
-            {years.length === 1 ? (
-              <span className="font-mono text-sm font-bold text-subtle">
-                {year} 年
+    <StatsShell
+      header={
+        <div className="flex flex-wrap items-center gap-3 md:gap-4">
+          <SyncButton />
+          {years.length === 1 ? (
+            <span className="font-mono text-sm font-bold text-subtle">
+              {year} 年
+            </span>
+          ) : (
+            <div
+              role="group"
+              aria-label="选择年份"
+              className="flex items-center gap-0.5 rounded-[11px] bg-overlay p-0.75"
+            >
+              <YearButton
+                label="上一年"
+                year={prevYear}
+                onPick={chooseYear}
+                icon={<LeftRegular size={16} aria-hidden />}
+              />
+              <span className="min-w-14 text-center font-mono text-[13px] font-bold">
+                {year}
               </span>
-            ) : (
-              <div
-                role="group"
-                aria-label="选择年份"
-                className="flex items-center gap-0.5 rounded-[11px] bg-overlay p-0.75"
+              <YearButton
+                label="下一年"
+                year={nextYear}
+                onPick={chooseYear}
+                icon={<RightRegular size={16} aria-hidden />}
+              />
+            </div>
+          )}
+        </div>
+      }
+    >
+      <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
+        <Tile label="累计听力">
+          <Duration ms={summary.totalMs} />
+        </Tile>
+        <Tile label="听力天数">
+          <Big>{summary.activeDays}</Big>
+          <Unit>天</Unit>
+        </Tile>
+        <Tile
+          label={year === today.getFullYear() ? '连续天数' : '最长连续'}
+          badge={
+            year === today.getFullYear() && summary.longest > 0 ? (
+              <span
+                title={`${year} 年最长连续 ${summary.longest} 天`}
+                className="rounded-full bg-accent/8 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-subtle"
               >
-                <YearButton
-                  label="上一年"
-                  year={prevYear}
-                  onPick={chooseYear}
-                  icon={<LeftRegular size={16} aria-hidden />}
-                />
-                <span className="min-w-14 text-center font-mono text-[13px] font-bold">
-                  {year}
-                </span>
-                <YearButton
-                  label="下一年"
-                  year={nextYear}
-                  onPick={chooseYear}
-                  icon={<RightRegular size={16} aria-hidden />}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
-          <Tile label="累计听力">
-            <Duration ms={summary.totalMs} />
-          </Tile>
-          <Tile label="听力天数">
-            <Big>{summary.activeDays}</Big>
-            <Unit>天</Unit>
-          </Tile>
-          <Tile
-            label={year === today.getFullYear() ? '连续天数' : '最长连续'}
-            badge={
-              year === today.getFullYear() && summary.longest > 0 ? (
-                <span
-                  title={`${year} 年最长连续 ${summary.longest} 天`}
-                  className="rounded-full bg-accent/8 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-subtle"
-                >
-                  最长 {summary.longest} 天
-                </span>
-              ) : null
-            }
-          >
-            <Big className="text-accent">
-              {year === today.getFullYear() ? streak : summary.longest}
-            </Big>
-            <Unit>天</Unit>
-          </Tile>
-          <Tile label="日均听力">
-            <Duration ms={summary.avgMs} />
-          </Tile>
-        </div>
-
-        <Heatmap
-          key={`${year}-${month}`}
-          summary={summary}
-          today={today}
-          month={month}
-          onMonth={setMonth}
-          title={`${year} 年的每一天`}
-          meta={`${summary.activeDays} 天 · ${formatDuration(summary.totalMs)}`}
-        />
-
-        <div
-          key={year}
-          className="grid min-w-0 grid-cols-1 gap-5 @min-[650px]:grid-cols-2"
+                最长 {summary.longest} 天
+              </span>
+            ) : null
+          }
         >
-          <Card title="每月时长" meta={hours ? '单位 · 小时' : '单位 · 分钟'}>
-            <Bars
-              values={summary.months}
-              highlight={
-                month ??
-                (year === today.getFullYear() ? today.getMonth() : null)
-              }
-              unit={hours ? 'hours' : 'minutes'}
-              selected={month}
-              onPick={(m) => setMonth(m === month ? null : m)}
-            />
-          </Card>
-          <Card
-            title="听力时段"
-            meta={
-              peak === null
-                ? '按当地时间'
-                : `听得最多 · ${String(peak).padStart(2, '0')}:00–${String(peak + 1).padStart(2, '0')}:00`
-            }
-          >
-            <Bars values={summary.hours} highlight={peak} />
-          </Card>
-        </div>
-
-        <LessonTable catalog={catalog} data={data} summaries={summaries} />
+          <Big className="text-accent">
+            {year === today.getFullYear() ? streak : summary.longest}
+          </Big>
+          <Unit>天</Unit>
+        </Tile>
+        <Tile label="日均听力">
+          <Duration ms={summary.avgMs} />
+        </Tile>
       </div>
-    </div>
+
+      <Heatmap
+        key={`${year}-${month}`}
+        summary={summary}
+        today={today}
+        month={month}
+        onMonth={setMonth}
+        title={`${year} 年的每一天`}
+        meta={`${summary.activeDays} 天 · ${formatDuration(summary.totalMs)}`}
+      />
+
+      <div
+        key={year}
+        className="grid min-w-0 grid-cols-1 gap-5 @min-[650px]:grid-cols-2"
+      >
+        <Card title="每月时长" meta={hours ? '单位 · 小时' : '单位 · 分钟'}>
+          <Bars
+            values={summary.months}
+            highlight={
+              month ?? (year === today.getFullYear() ? today.getMonth() : null)
+            }
+            unit={hours ? 'hours' : 'minutes'}
+            selected={month}
+            onPick={(m) => setMonth(m === month ? null : m)}
+          />
+        </Card>
+        <Card
+          title="听力时段"
+          meta={
+            peak === null
+              ? '按当地时间'
+              : `听得最多 · ${String(peak).padStart(2, '0')}:00–${String(peak + 1).padStart(2, '0')}:00`
+          }
+        >
+          <Bars values={summary.hours} highlight={peak} />
+        </Card>
+      </div>
+
+      <LessonTable catalog={catalog} data={data} summaries={summaries} />
+    </StatsShell>
   )
 }
 
@@ -391,16 +412,26 @@ function Unit({
 
 function StatsSkeleton() {
   return (
-    <div
-      aria-hidden
-      className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 motion-safe:animate-pulse md:px-10 md:pt-9"
-    >
+    <div role="status" className="flex flex-col gap-5">
+      <span className="sr-only">正在加载学习统计</span>
       <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-25 rounded-[14px] bg-overlay" />
+        {['累计听力', '听力天数', '连续天数', '日均听力'].map((label) => (
+          <Tile key={label} label={label}>
+            <span className="stats-placeholder my-0.5 h-[18px] w-14 rounded-md bg-overlay @min-[360px]:h-5 @min-[480px]:h-[21px] @min-[740px]:h-[26px]" />
+          </Tile>
         ))}
       </div>
-      <div className="h-60 rounded-2xl bg-overlay" />
+      <Card title="每日听力">
+        <div className="mt-4 mb-10 h-[131px] rounded-lg bg-overlay/40 @min-[726px]:@max-[867px]:h-[117px]" />
+      </Card>
+      <div className="grid min-w-0 grid-cols-1 gap-5 @min-[650px]:grid-cols-2">
+        {['每月时长', '听力时段'].map((title) => (
+          <Card key={title} title={title}>
+            <div className="mt-5 h-[140.5px]" />
+          </Card>
+        ))}
+      </div>
+      <Card title="课程投入" />
     </div>
   )
 }
