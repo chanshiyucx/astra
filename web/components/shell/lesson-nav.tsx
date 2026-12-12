@@ -73,7 +73,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
       <nav
         aria-label="课程列表"
-        className="-mx-1 -mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-1"
+        className="-mx-3 -mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-1"
       >
         {lessons.length === 0 ? (
           <p className="px-2 py-1 text-[13px] text-subtle">还没有课程</p>
