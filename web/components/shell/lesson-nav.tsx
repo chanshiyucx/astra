@@ -18,6 +18,7 @@ export type LessonItem = {
 }
 
 const FAVORITES_PATH = '/favorites'
+const STATS_PATH = '/stats'
 
 function parseOpenedLesson(pathname: string): string | null {
   const match = /^\/lessons\/([^/]+)$/.exec(pathname)
@@ -41,6 +42,8 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const jumpFavorites = useProgress((s) => s.jumpFavorites)
   const { favorites, status } = useFavoritesContext()
   const onFavorites = pathname === FAVORITES_PATH
+  // The stats page sits outside both tabs.
+  const onStats = pathname === STATS_PATH
   const opened = parseOpenedLesson(pathname)
 
   useEffect(() => {
@@ -69,9 +72,14 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           className={cn(
             'pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.06)] motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]',
             onFavorites && 'translate-x-[calc(100%+var(--spacing)*0.5)]',
+            onStats && 'opacity-0',
           )}
         />
-        <Tab href={lessonsHref} active={!onFavorites} count={lessons.length}>
+        <Tab
+          href={lessonsHref}
+          active={!onFavorites && !onStats}
+          count={lessons.length}
+        >
           全部课程
         </Tab>
         <Tab
@@ -154,7 +162,7 @@ function rowClass(active: boolean) {
     'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors',
     active
       ? 'bg-surface before:absolute before:left-0 before:h-4 before:w-0.75 before:rounded-full before:bg-accent'
-      : 'hover:bg-highlight-low',
+      : 'hover:bg-overlay',
   )
 }
 

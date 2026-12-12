@@ -8,6 +8,7 @@ import {
 } from '@/components/lesson/favorite-marks'
 import { Transcript } from '@/components/lesson/transcript'
 import { PlayerBar } from '@/components/player/player-bar'
+import { useListenTracker } from '@/components/player/use-listen-tracker'
 import {
   playAudio,
   scrollBehavior,
@@ -43,6 +44,8 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     setPlayingLesson(lessonId)
     return () => setPlayingLesson(null)
   }, [playing, lessonId, setPlayingLesson])
+
+  useListenTracker(audioRef, () => lessonId)
 
   const { wordAt, spans, spanIndex } = buildTimeline(lesson.sentences)
   const loop = useLoop(spans.length)

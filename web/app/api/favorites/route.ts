@@ -1,5 +1,6 @@
 import { favoritesChangeSchema } from '@/lib/favorites/model'
-import { jsonNoStore, openFavorites } from '@/lib/favorites/store'
+import { openFavorites } from '@/lib/favorites/store'
+import { jsonNoStore } from '@/lib/user-data'
 
 export async function GET(request: Request) {
   const { store, error } = await openFavorites(request)

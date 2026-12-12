@@ -12,13 +12,15 @@ import {
 import { TokenDialog } from '@/components/favorites/token-unlock'
 import {
   clearStoredToken,
-  fetchFavoriteLessons,
-  fetchFavorites,
   getStoredToken,
   isUnauthorized,
   isUnavailable,
-  saveFavoriteChange,
   setStoredToken,
+} from '@/lib/api-client'
+import {
+  fetchFavoriteLessons,
+  fetchFavorites,
+  saveFavoriteChange,
 } from '@/lib/favorites/client'
 import {
   applyChange,

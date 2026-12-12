@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import type { VersionedStore } from '../versioned.ts'
 import {
   applyChange,
   commitFavoriteChange,
@@ -7,7 +8,6 @@ import {
   placeFavorites,
   toggleChange,
   type Favorites,
-  type VersionedFavoritesStore,
 } from './model.ts'
 
 const AT = '2026-01-01T00:00:00Z'
@@ -92,9 +92,9 @@ describe('commitFavoriteChange', () => {
     let conflictsLeft = 2
     const waits: number[] = []
 
-    const store: VersionedFavoritesStore = {
+    const store: VersionedStore<Favorites> = {
       async read() {
-        return { favorites: data, version: String(version) }
+        return { value: data, version: String(version) }
       },
       async write(next, expected) {
         if (conflictsLeft > 0) {
@@ -138,9 +138,9 @@ describe('commitFavoriteChange', () => {
   })
 
   it('returns null once retry attempts are exhausted', async () => {
-    const store: VersionedFavoritesStore = {
+    const store: VersionedStore<Favorites> = {
       async read() {
-        return { favorites: NO_FAVORITES, version: 'v1' }
+        return { value: NO_FAVORITES, version: 'v1' }
       },
       async write() {
         return false

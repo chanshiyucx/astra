@@ -7,7 +7,9 @@ import { LessonList, LessonListSkeleton } from '@/components/shell/lesson-list'
 import { Logo } from '@/components/shell/logo'
 import { CloseSidebar, NavProvider, Sidebar } from '@/components/shell/nav'
 import { ProgressHydration } from '@/components/shell/progress-hydration'
+import { StatsEntry } from '@/components/shell/stats-entry'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
+import { StatsSync } from '@/components/stats/stats-sync'
 import { cn } from '@/lib/cn'
 import '@/styles/tailwindcss.css'
 
@@ -44,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <ThemeProvider defaultTheme="system" enableSystem>
           <ProgressHydration />
           <FavoritesProvider>
+            <StatsSync />
             <NavProvider>
               <div className="flex h-dvh">
                 <Sidebar>
@@ -58,6 +61,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                   <Suspense fallback={<LessonListSkeleton />}>
                     <LessonList />
                   </Suspense>
+                  <StatsEntry />
                 </Sidebar>
                 <main className="flex min-w-0 flex-1 flex-col">
                   <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface transition-colors md:border-l md:border-highlight-med">

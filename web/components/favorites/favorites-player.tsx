@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { FavoritesList } from '@/components/favorites/favorites-list'
 import { SegmentedPlayerBar } from '@/components/player/player-bar'
+import { useListenTracker } from '@/components/player/use-listen-tracker'
 import {
   playAudio,
   useAudioClock,
@@ -184,6 +185,11 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   const loop = useLoop(items.length)
   const srcRef = useRef<string | null>(null)
   const targetRef = useRef<number | null>(null)
+
+  useListenTracker(audioRef, () => {
+    const i = curRef.current
+    return i === null ? null : (items[i]?.lesson.id ?? null)
+  })
 
   const { onManualScroll, resetManualScroll } = useAutoScroll(
     scrollRef,

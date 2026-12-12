@@ -1,7 +1,8 @@
 import { audioUrl, getCatalog, getLesson } from '@/lib/content'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
-import { jsonNoStore, openFavorites } from '@/lib/favorites/store'
+import { openFavorites } from '@/lib/favorites/store'
 import { lessonNumber } from '@/lib/schema'
+import { jsonNoStore } from '@/lib/user-data'
 
 export async function GET(request: Request) {
   const { store, error } = await openFavorites(request)

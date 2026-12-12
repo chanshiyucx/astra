@@ -8,7 +8,7 @@ pipeline ──▶ pipeline/library/ ──同步──▶ R2（自定义域名�
                          Vercel 上的 Next.js ──读取─┘   浏览器 <audio> 直接从 R2 播放
 ```
 
-- **收藏的句子**是唯一由网页写入的数据：同一个桶里的 `user/favorites.json`，由 `/api/favorites` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5 节）。
+- **收藏的句子**和**学习统计**是仅有的由网页写入的数据：同一个桶里的 `user/favorites.json` 和 `user/stats.json`，由 `/api/favorites`、`/api/stats` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5、9 节）。
 - **代码和内容分开发布**。新增一课只需跑完流程，再运行 `./sync_r2.sh` 同步到 R2，不用改代码。
 - 页面在服务端读取 `catalog.json` 和 `alignment.json`，用 `"use cache"` 缓存：课程列表 `hours`，单课 `days`。浏览器只直接请求音频，`<audio>` 播放跨域文件不需要 CORS，所以 R2 不用配置 CORS 规则。
 - 构建时 `generateStaticParams` 会把已有课程预渲染成静态页。之后新增的课程第一次访问时按需渲染并缓存，同时列表在 1 小时内更新。想立即生效就在 Vercel 重新部署。读取 R2 的 `fetch` 都加了 `cache: "no-store"`，缓存只由 `"use cache"` 管理；否则 `fetch` 的结果会另外存进 `.next/cache`，而 Vercel 会在两次构建之间保留它，重新部署后仍可能读到旧内容。
@@ -25,6 +25,7 @@ lessons/<dir>/audio.mp3         与对齐时使用的音频为同一文件
 
 ```
 user/favorites.json             收藏，由网页写入，格式见第 5 节
+user/stats.json                 学习统计，由网页写入，格式见第 9 节
 ```
 
 `user/` 只属于网页：`sync_r2.sh` 推送和拉取都排除它，镜像推送时也不会删掉它。
@@ -44,8 +45,10 @@ web/
     layout.tsx               左侧栏（手机上是抽屉）+ 右侧阅读区，ThemeProvider
     page.tsx                 首页：有上次读的课程就直接打开它，否则提示选课
     favorites/page.tsx       我的收藏：所有收藏的句子一起列出和播放
+    stats/page.tsx           学习统计：听力时长、天数、热力图和每课投入
     api/favorites/route.ts   收藏接口：GET 读全部，POST 改一处，都要口令
     api/favorites/sentences/route.ts  收藏页的数据：每句的原文、单词时间和音频地址
+    api/stats/route.ts       统计接口：GET 读全部，POST 加一次上传，都要口令；都附带每课听过的句数
     lessons/[id]/page.tsx    按 slug 查 catalog，读取数据并渲染 LessonReader
   components/
     shell/
@@ -54,6 +57,7 @@ web/
       nav.tsx                侧栏、手机顶栏和抽屉开关
       progress-hydration.tsx 首次渲染后读入本地保存的进度
       resume-lesson.tsx      首页跳到上次读的课程
+      stats-entry.tsx        侧栏底部的学习统计入口：今天的时长、连续天数和本周
       logo.tsx               标志（改图形时同步 app/icon.svg）
       theme-toggle.tsx       浅色 / 深色切换按钮
     favorites/
@@ -66,21 +70,38 @@ web/
       lesson-reader.tsx      单课播放、循环和位置恢复
       favorite-marks.tsx     正文右侧的收藏刻度
       transcript.tsx         正文段落、句子和选中文字后的菜单
+    stats/
+      stats-sync.tsx        读入统计、每分钟和页面隐藏时上传
+      stats-view.tsx        统计页：同步状态、年份、数字卡片，组合下面几块
+      heatmap.tsx           一年的每日热力图
+      bars.tsx              每月和每日时段的柱状图
+      lesson-table.tsx      课程投入表
+      card.tsx              统计页的卡片
     player/
       player-bar.tsx        共用的播放控制栏、课文进度条和收藏分段进度条
       reader-skeleton.tsx   阅读区加载占位
       selection-actions.tsx 文字选区和操作菜单
       sentence-text.tsx     逐词高亮、收藏底纹和 AB 标记
       use-player.ts         共用的音频时钟、循环、自动滚动和快捷键
+      use-listen-tracker.ts 记录真正播放过的音频片段，交给统计
   lib/
     content.ts               课程资源地址、读取和缓存（server-only）
     schema.ts                课程目录和对齐数据的格式、类型与校验
     favorites/
-      client.ts              浏览器端收藏 API 和口令存取
+      client.ts              浏览器端收藏 API
       lockout.ts             连续输错后的锁定计时，存在 localStorage
       model.ts               收藏格式、修改规则和按原文重新定位
       playlist.ts            收藏播放列表、句子时间和位置恢复
-      store.ts               R2 与开发本地存储、请求口令校验（server-only）
+      store.ts               打开 user/favorites.json（server-only）
+    stats/
+      model.ts               统计格式、合并、区间和整遍判定
+      summary.ts             按年汇总、连续天数、时长格式
+      recorder.ts            浏览器端：待上传的听力（存在 localStorage）、上传和重试
+      client.ts              浏览器端统计 API
+      store.ts               打开 user/stats.json（server-only）
+    user-data.ts             user/ 下 JSON 文件的 R2 与开发本地存储、请求口令校验（server-only）
+    api-client.ts            浏览器端调用本站接口：带上口令、HTTP 错误、口令存取（收藏和统计共用）
+    versioned.ts             带版本的读改写与冲突重试
     playback.ts              循环、预卷和切句规则
     progress.ts              播放进度（zustand + persist，只存本地）：当前课程、每课位置、收藏页位置
     timeline.ts              时间轴与二分查找
@@ -228,3 +249,41 @@ cd web && pnpm install && pnpm dev
 
   本地想直接读写线上的收藏，把同样的变量写进 `web/.env.local`（已被 git 忽略）。
 - 构建时会读取 `catalog.json`，所以要先运行 `./sync_r2.sh` 同步。同步后线上列表最多 1 小时内更新，重新部署可以立即生效。
+
+## 9. 学习统计
+
+**入口**：侧栏底部的卡片，显示今天听了多久、连续天数和本周每天是否听过，点开是 `/stats`。统计页不属于两个 tab，打开时两个 tab 都不高亮。没开启收藏（接口 503）时入口不出现；没有口令时统计页显示和收藏页相同的口令输入框，口令也是同一个。
+
+**统计页**：可以切换年份（从第一次有记录的那年到今年）。
+
+- 四个数字：累计听力、听力天数、连续天数（角标是这一年里最长的连续天数）、日均时长（只算听过的日子）。
+- 热力图：每天一格，按当天分钟数分 5 档（0 / 1–14 / 15–29 / 30–59 / 60+），今天描边；悬停或点击一格，下面显示那天听了多久，方向键可以逐天移动。手机上横向滚动，默认停在最近的日期。
+- 每月时长、每日时段（按播放时的本地小时）两张柱状图。
+- 课程投入：每课的听过的句子（至少播了一半的句子占全部的比例）、完整听完的遍数和时长，按时长排序，先显示 6 课。
+
+**怎么算**（`components/player/use-listen-tracker.ts`）：课文页和收藏页的播放器都挂了同一个记录器，监听 `<audio>` 的 `timeupdate`。只有连续播放才算：播放位置的前进不能超过实际经过的时间（加 1 秒余量），拖动进度条、切句、单句和 AB 循环跳回、换课都会结束当前片段。一个片段记下课程、起止时间（毫秒，和阅读位置一样不受重新对齐影响）和结束时的本地日期、小时，最长 15 秒提交一次。时长按音频时间算：0.75 倍速听 10 分钟记 7.5 分钟，记的是听过的内容量。
+
+**完整听完**：每台设备各自记着从上一遍以来听过的片段；播到一课结尾（最后 1.5 秒内）且这些片段覆盖了全课 90% 以上，就记一遍并清空。只在一台设备上算，跨设备拼起来不算。
+
+**上传**（`lib/stats/recorder.ts`）：听力先加到本机的待上传数据里（`localStorage` 的 `astra.stats`），每分钟和页面隐藏时上传一次（隐藏时用 `keepalive`，关掉页面也能发完）。每次上传带一个随机 id，服务端记着最近 100 个 id，同一次上传重发不会重复计入；没收到回复的上传下次原样重发。服务端合并后返回整份统计，页面显示的是服务器的数据加上本机还没上传的部分，所以播放时数字会实时变化。写回同样用 ETag 条件写入和重试（`lib/versioned.ts`）。
+
+统计页右上角显示同步状态：「已同步」表示本机记下的都已在服务器上；「待同步」表示还有没上传的，点一下立即上传；「同步中」表示正在上传。打开统计页时先上传待同步的部分（回复里带着最新的句数），没有可上传的且数据超过 30 秒没刷新才重新读取，所以直接打开统计页只请求一次。
+
+已知限制：待上传数据存在 `localStorage`，各标签页之间不同步。几个标签页同时打开时（比如浏览器恢复上次的窗口），它们读到同一份待上传数据，各自用不同的 id 上传，这部分会算多次。每分钟都会上传，所以多算的最多是一分钟左右。
+
+**格式**（`lib/stats/model.ts`）：
+
+```json
+{
+  "schema": 1,
+  "days": { "2026-12-12": { "ms": 2040000, "hours": { "21": 1800000, "22": 240000 } } },
+  "lessons": { "0001-introducing-yourself": { "ms": 5400000, "heard": [[0, 1294000]], "passes": 2 } },
+  "applied": ["<最近上传的 id>"]
+}
+```
+
+- `days` 按听的设备的本地日期，`hours` 是当天每个小时听了多少毫秒。
+- `lessons[].heard` 是听过的时间区间，合并重叠（间隔 250 毫秒以内也合并），所以一遍听完只剩一段。听过的句数由接口按当前的对齐结果现算，不存。
+- 数量上限（400 天、500 课、每课 2000 段）只检查每次上传，不检查存下的文件：文件靠合并上传不断变大，给它设一个可能超过的上限，超过后整份文件就读不出来了。
+- 存在哪和收藏相同（第 5 节的表），开发时没有 R2 密钥就写本地 `pipeline/library/user/stats.json`。
+

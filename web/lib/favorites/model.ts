@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import { sentenceSchema } from '../schema.ts'
+import {
+  commitWithRetry,
+  type RetryOptions,
+  type VersionedStore,
+} from '../versioned.ts'
 
 /** Text lets favorites survive re-alignment. */
 const favoriteSchema = z.object({
@@ -115,45 +120,16 @@ export function toggleChange(
   }
 }
 
-export type FavoritesSnapshot = { favorites: Favorites; version: string | null }
-
-export type VersionedFavoritesStore = {
-  read(): Promise<FavoritesSnapshot>
-  /** Returns false without writing if `version` is stale. */
-  write(favorites: Favorites, version: string | null): Promise<boolean>
-}
-
-const DEFAULT_ATTEMPTS = 5
-const DEFAULT_RETRY_DELAY_MS = 150
-
-const defaultWait = (attempt: number) =>
-  new Promise<void>((resolve) =>
-    setTimeout(resolve, Math.random() * DEFAULT_RETRY_DELAY_MS * attempt),
-  )
-
 /** Applies a change with optimistic concurrency retries; returns null on persistent conflict. */
-export async function commitFavoriteChange(
-  store: VersionedFavoritesStore,
+export function commitFavoriteChange(
+  store: VersionedStore<Favorites>,
   change: FavoritesChange,
-  options?: {
-    attempts?: number
-    now?: () => string
-    wait?: (attempt: number) => Promise<void>
-  },
+  options?: RetryOptions & { now?: () => string },
 ): Promise<Favorites | null> {
-  const attempts = options?.attempts ?? DEFAULT_ATTEMPTS
   const now = options?.now ?? (() => new Date().toISOString())
-  const wait = options?.wait ?? defaultWait
-
-  for (let i = 0; i < attempts; i++) {
-    if (i > 0) {
-      await wait(i)
-    }
-    const { favorites, version } = await store.read()
-    const next = applyChange(favorites, change, now())
-    if (await store.write(next, version)) {
-      return next
-    }
-  }
-  return null
+  return commitWithRetry(
+    store,
+    (favorites) => applyChange(favorites, change, now()),
+    options,
+  )
 }
