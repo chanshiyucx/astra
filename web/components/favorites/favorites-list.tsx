@@ -110,13 +110,17 @@ export function FavoritesList({
                   title={isKept ? '取消收藏' : '重新收藏'}
                   className={cn(
                     '-ml-1.5 grid h-[1.85em] w-7 shrink-0 place-items-center rounded-lg text-gold hover:bg-overlay',
-                    'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:transition-[opacity,scale,translate] md:duration-200 md:ease-out md:motion-reduce:transition-none',
+                    'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:transition-opacity md:duration-200 md:ease-out md:motion-reduce:transition-none',
                     isKept &&
-                      'md:-translate-x-1 md:scale-75 md:opacity-0 md:group-hover:translate-x-0 md:group-hover:scale-100 md:group-hover:opacity-100 md:focus-visible:translate-x-0 md:focus-visible:scale-100 md:focus-visible:opacity-100',
+                      'md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100',
                   )}
                 >
                   {isKept ? (
-                    <StarFilled size={16} aria-hidden />
+                    <StarFilled
+                      size={16}
+                      aria-hidden
+                      className="origin-center md:scale-85 md:transition-transform md:duration-200 md:ease-out md:group-focus-within:scale-100 md:group-hover:scale-100 md:motion-reduce:transition-none"
+                    />
                   ) : (
                     <StarRegular size={16} aria-hidden />
                   )}
