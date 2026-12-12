@@ -4,6 +4,14 @@
     scrollbar-color: var(--color-muted) transparent;
   }
 
+  /* touch-action is not inherited, and double-tap zoom runs on any element
+     left at auto. manipulation keeps panning and pinch, drops double-tap. */
+  *,
+  ::before,
+  ::after {
+    touch-action: manipulation;
+  }
+
   /* scrollbar-width is not inherited. */
   * {
     scrollbar-width: thin;

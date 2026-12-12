@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { ThemeProvider } from 'next-themes'
 import { JetBrains_Mono, Merriweather } from 'next/font/google'
 import { Suspense } from 'react'
@@ -10,6 +10,7 @@ import { ProgressHydration } from '@/components/shell/progress-hydration'
 import { ProgressSync } from '@/components/shell/progress-sync'
 import { StatsEntry } from '@/components/shell/stats-entry'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
+import { TouchGestures } from '@/components/shell/touch-gestures'
 import { StatsSync } from '@/components/stats/stats-sync'
 import { cn } from '@/lib/cn'
 import '@/styles/tailwindcss.css'
@@ -32,6 +33,15 @@ export const metadata: Metadata = {
   description: '英语听力跟读',
 }
 
+// Blocks pinch zoom where the browser honors it; iOS Safari ignores
+// user-scalable=no, so TouchGestures covers it there.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+}
+
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
@@ -45,6 +55,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
     >
       <body className="h-full bg-base text-text">
         <ThemeProvider defaultTheme="system" enableSystem>
+          <TouchGestures />
           <ProgressHydration />
           <FavoritesProvider>
             <ProgressSync />
