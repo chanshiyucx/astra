@@ -150,7 +150,11 @@ describe('summaries', () => {
     assert.equal(year.days.at(-1)?.future, true)
   })
 
-  it('formats durations in minutes and hours', () => {
+  it('formats short listening sessions, minutes and hours', () => {
+    assert.equal(formatDuration(0), '0 分钟')
+    assert.equal(formatDuration(350), '1 秒')
+    assert.equal(formatDuration(59999), '59 秒')
+    assert.equal(formatDuration(3600000), '1 小时')
     assert.equal(formatDuration(25 * 60000), '25 分钟')
     assert.equal(formatDuration(125 * 60000), '2 小时 5 分')
   })

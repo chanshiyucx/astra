@@ -181,3 +181,39 @@
     animation: lift-in 160ms ease-out 320ms backwards;
   }
 }
+
+.stats-tip {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 9px;
+  color: var(--color-surface);
+  background: var(--color-text);
+  box-shadow: var(--shadow-card);
+  white-space: nowrap;
+  font:
+    400 12px/1.5 system-ui,
+    sans-serif;
+  translate: -50% 0;
+}
+@keyframes grow-bar {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stats-tip {
+    animation: lift-in 120ms ease-out;
+  }
+  .stats-number {
+    animation: lift-in 280ms ease-out;
+  }
+  .stats-bar {
+    transform-origin: bottom;
+    animation: grow-bar 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}

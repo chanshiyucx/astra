@@ -12,6 +12,7 @@ import { currentStreak, formatDuration } from '@/lib/stats/summary'
 const WEEK = ['一', '二', '三', '四', '五', '六', '日']
 const EMPTY_WEEK = WEEK.map((label) => ({
   label,
+  date: '',
   ms: 0,
   isToday: false,
   future: false,
@@ -20,7 +21,7 @@ const EMPTY_WEEK = WEEK.map((label) => ({
 /** Sidebar link to the stats page with today's minutes, the streak and this week at a glance. */
 export function StatsEntry() {
   const pathname = usePathname()
-  const { setOpen } = useNav()
+  const { setOpen, markStatsEntry, exitStats } = useNav()
   const status = useStats((s) => s.status)
   const data = useStatsData()
   if (status === 'off') {
@@ -34,7 +35,14 @@ export function StatsEntry() {
 
   return (
     <Link
-      href="/stats"
+      href={active ? '/' : '/stats'}
+      title={active ? '返回学习' : undefined}
+      onNavigate={(event) => {
+        if (active) {
+          event.preventDefault()
+          exitStats()
+        } else markStatsEntry()
+      }}
       aria-current={active ? 'page' : undefined}
       onClick={() => setOpen(false)}
       className={cn(
@@ -53,7 +61,10 @@ export function StatsEntry() {
           </span>
         </span>
         <span className="flex flex-col items-end gap-0.5">
-          <span className="font-mono text-[15px] font-bold">
+          <span
+            key={glance?.streak}
+            className="stats-number font-mono text-[15px] font-bold"
+          >
             {glance ? glance.streak : '–'} 天
           </span>
           <span className="text-[11px] text-subtle">连续天数</span>
@@ -61,7 +72,15 @@ export function StatsEntry() {
       </span>
       <span aria-hidden className="grid grid-cols-7 gap-1">
         {week.map((d) => (
-          <span key={d.label} className="flex flex-col items-center gap-1">
+          <span
+            key={d.label}
+            title={
+              d.date
+                ? `${d.date} · ${d.future ? '还没到这一天' : formatDuration(d.ms)}`
+                : undefined
+            }
+            className="flex flex-col items-center gap-1"
+          >
             <span
               className={cn(
                 'h-1.5 w-full rounded-full',
@@ -75,7 +94,14 @@ export function StatsEntry() {
                   'ring-[1.5px] ring-accent ring-offset-1 ring-offset-surface',
               )}
             />
-            <span className="text-[10px] text-subtle">{d.label}</span>
+            <span
+              className={cn(
+                'text-[10px]',
+                d.isToday ? 'font-bold text-accent' : 'text-subtle',
+              )}
+            >
+              {d.label}
+            </span>
           </span>
         ))}
       </span>
@@ -95,6 +121,7 @@ function glanceOf(data: StatsData) {
       const key = localDay(date)
       return {
         label,
+        date: `${date.getMonth() + 1} 月 ${date.getDate()} 日`,
         ms: data.days[key]?.ms ?? 0,
         isToday: key === todayKey,
         future: key > todayKey,

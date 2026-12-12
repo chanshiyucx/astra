@@ -1,6 +1,13 @@
 'use client'
 
-import { useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
 import { localDay } from '@/lib/stats/model'
@@ -13,8 +20,8 @@ import {
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 /** Minutes a day needs to reach each shade. */
 const LEVELS = [
-  { min: 0, className: 'bg-overlay', label: '0 分钟' },
-  { min: 1, className: 'bg-accent/25', label: '1–14 分钟' },
+  { min: 0, className: 'bg-highlight-med/60', label: '没有记录' },
+  { min: 0, className: 'bg-accent/30', label: '不足 15 分钟' },
   { min: 15, className: 'bg-accent/50', label: '15–29 分钟' },
   { min: 30, className: 'bg-accent/75', label: '30–59 分钟' },
   { min: 60, className: 'bg-accent', label: '60 分钟以上' },
@@ -45,10 +52,14 @@ function describeDay({ ms, future }: { ms: number; future: boolean }) {
 
 export function Heatmap({
   summary,
+  month,
+  onMonth,
   today,
   title,
   meta,
 }: {
+  month: number | null
+  onMonth: (month: number | null) => void
   summary: YearSummary
   today: Date
   title: string
@@ -57,21 +68,100 @@ export function Heatmap({
   const todayKey = localDay(today)
   const todayIndex = summary.days.findIndex((d) => d.date === todayKey)
   const lastPast = summary.days.findLastIndex((d) => !d.future)
-  const [selected, setSelected] = useState(
-    todayIndex >= 0 ? todayIndex : Math.max(lastPast, 0),
-  )
+  const initial = todayIndex >= 0 ? todayIndex : Math.max(lastPast, 0)
+  const [pinned, pin] = useState<number | null>(null)
+  const [hover, setHover] = useState<{
+    i: number
+    x: number
+    y: number
+  } | null>(null)
+  const [edges, setEdges] = useState({ left: false, right: false, away: false })
+  const [legend, setLegend] = useState<string | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const firstInMonth =
+    month === null
+      ? initial
+      : summary.days.findIndex((d) => Number(d.date.slice(5, 7)) === month + 1)
+  const selected = pinned ?? firstInMonth
+  const centerDay = useEffectEvent((el: HTMLDivElement) => {
+    const cell = el.querySelector<HTMLElement>(`[data-day="${selected}"]`)
+    if (cell)
+      el.scrollLeft =
+        cell.offsetLeft -
+        (month !== null && pinned === null ? 24 : el.clientWidth / 2)
+  })
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const home = el.querySelector<HTMLElement>(`[data-day="${initial}"]`)
+    const update = () => {
+      const left = el.scrollLeft > 1
+      const right = el.scrollWidth - el.scrollLeft - el.clientWidth > 1
+      const x = (home?.offsetLeft ?? 0) - el.scrollLeft
+      const away = x < 0 || x + 12 > el.clientWidth
+      setEdges((prev) =>
+        prev.left === left && prev.right === right && prev.away === away
+          ? prev
+          : { left, right, away },
+      )
+    }
+    const observer = new ResizeObserver(() => {
+      if (scroller.current !== el) return
+      centerDay(el)
+      update()
+    })
+    observer.observe(el)
+    el.addEventListener('scroll', update)
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', update)
+    }
+  }, [initial])
+  useEffect(() => {
+    if (month !== null)
+      card.current?.scrollIntoView({
+        block: 'nearest',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      })
+  }, [month])
+  const reset = () => {
+    pin(null)
+    setHover(null)
+    onMonth(null)
+    scroller.current
+      ?.querySelector(`[data-day="${initial}"]`)
+      ?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  }
   const offset = weekOffset(summary.year)
   const columns = Math.ceil((offset + summary.days.length) / 7)
-  const template = { gridTemplateColumns: `repeat(${columns}, 12px)` }
+  const template = { gridTemplateColumns: `repeat(${columns}, var(--cell))` }
   const months = Array.from({ length: 12 }, (_, m) => {
     const first = summary.days.findIndex(
       (d) => Number(d.date.slice(5, 7)) === m + 1,
     )
     return { label: `${m + 1}月`, column: Math.floor((offset + first) / 7) + 1 }
   })
-  const day = summary.days[selected]
+  const day = summary.days[pinned ?? firstInMonth]
+  const monthDays =
+    month === null
+      ? []
+      : summary.days.filter(
+          (d) => Number(d.date.slice(5, 7)) === month + 1 && d.ms > 0,
+        )
+  const monthLabel =
+    month === null
+      ? null
+      : `${month + 1} 月 · ${monthDays.length} 天 · ${formatDuration(summary.months[month])}`
+  const tip = hover && summary.days[hover.i]
 
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      reset()
+      return
+    }
     const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[
       e.key
     ]
@@ -79,25 +169,41 @@ export function Heatmap({
       return
     }
     e.preventDefault()
-    const next = Math.min(Math.max(selected + step, 0), summary.days.length - 1)
-    setSelected(next)
+    const current = Number((e.target as HTMLElement).dataset.day ?? selected)
+    const next = Math.min(Math.max(current + step, 0), summary.days.length - 1)
+    setHover(null)
+    pin(next)
     e.currentTarget.querySelector<HTMLElement>(`[data-day="${next}"]`)?.focus()
   }
 
   return (
-    <Card title={title} meta={<span className="font-mono">{meta}</span>}>
-      <div className="mt-4.5 overflow-x-auto p-0.75 pb-1.5 [direction:rtl]">
-        <div className="inline-flex min-w-full gap-2 [direction:ltr]">
-          <div
-            aria-hidden
-            className="grid grid-rows-[16px_repeat(7,12px)] gap-y-0.75 text-[10px] leading-3 text-subtle"
-          >
-            <span />
-            {['一', '', '三', '', '五', '', '日'].map((label, i) => (
-              <span key={i}>{label}</span>
-            ))}
-          </div>
-          <div className="flex flex-col gap-0.75">
+    <Card
+      title={title}
+      meta={<span className="font-mono">{monthLabel ?? meta}</span>}
+    >
+      <div
+        ref={card}
+        className="relative mt-4 flex scroll-mt-20 gap-2 pt-1 [--cell:12px] @min-[726px]:@max-[867px]:[--cell:10px]"
+      >
+        <div
+          aria-hidden
+          className="grid grid-rows-[16px_repeat(7,var(--cell))] gap-y-0.75 text-[10px] leading-3 text-subtle"
+        >
+          <span />
+          {['一', '', '三', '', '五', '', '日'].map((label, i) => (
+            <span key={i}>{label}</span>
+          ))}
+        </div>
+        <div
+          ref={scroller}
+          onScroll={() => setHover(null)}
+          className={cn(
+            'relative min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overscroll-x-contain px-1 pb-1.5',
+            edges.left && 'mask-l-from-[calc(100%-16px)]',
+            edges.right && 'mask-r-from-[calc(100%-16px)]',
+          )}
+        >
+          <div className="flex w-max flex-col gap-0.75">
             <div aria-hidden className="grid h-4 gap-x-0.75" style={template}>
               {months.map(({ label, column }) => (
                 <span
@@ -113,7 +219,8 @@ export function Heatmap({
               role="group"
               aria-label="每天的听力时长，方向键切换日期"
               onKeyDown={move}
-              className="grid grid-flow-col grid-rows-[repeat(7,12px)] gap-0.75"
+              onMouseLeave={() => setHover(null)}
+              className="grid grid-flow-col grid-rows-[repeat(7,var(--cell))] gap-0.75"
               style={template}
             >
               {Array.from({ length: offset }, (_, i) => (
@@ -126,39 +233,102 @@ export function Heatmap({
                   data-day={i}
                   tabIndex={i === selected ? 0 : -1}
                   aria-label={`${describeDate(d.date)}，${describeDay(d)}`}
-                  aria-pressed={i === selected}
-                  title={`${describeDate(d.date)}，${describeDay(d)}`}
-                  onClick={() => setSelected(i)}
-                  onMouseEnter={() => setSelected(i)}
+                  aria-pressed={i === pinned}
+                  aria-current={i === todayIndex ? 'date' : undefined}
+                  onClick={() => {
+                    pin(i === pinned ? null : i)
+                    setHover(null)
+                  }}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'touch') return
+                    const rect = e.currentTarget.getBoundingClientRect()
+                    const box = card.current?.getBoundingClientRect()
+                    if (!box) return
+                    setHover({
+                      i,
+                      x: rect.left - box.left + rect.width / 2,
+                      y: rect.top - box.top,
+                    })
+                  }}
                   className={cn(
-                    'size-3 rounded-[3px] outline-offset-1 transition-transform motion-safe:hover:scale-130',
-                    d.future ? 'bg-overlay opacity-40' : shade(d.ms),
+                    'size-[var(--cell)] rounded-[3px] transition-colors duration-100 hover:brightness-90 focus-visible:-outline-offset-2 focus-visible:outline-text dark:hover:brightness-125',
+                    d.future
+                      ? 'inset-ring-1 inset-ring-highlight-med/60'
+                      : shade(d.ms),
+                    month !== null &&
+                      i !== pinned &&
+                      Number(d.date.slice(5, 7)) !== month + 1 &&
+                      'opacity-40',
                     i === todayIndex
-                      ? 'ring-2 ring-accent'
-                      : i === selected && 'ring-2 ring-text',
+                      ? 'ring-1 inset-ring-1 ring-accent inset-ring-accent'
+                      : i === pinned &&
+                          'ring-1 inset-ring-1 ring-text inset-ring-text',
                   )}
                 />
               ))}
             </div>
           </div>
         </div>
+        {tip && (
+          <span
+            className="stats-tip"
+            style={{
+              left: `clamp(105px, ${hover.x}px, 100% - 105px)`,
+              bottom: `calc(100% - ${hover.y}px + 6px)`,
+            }}
+          >
+            {describeDate(tip.date)} · {describeDay(tip)}
+          </span>
+        )}
       </div>
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
-        <p role="status" className="text-[13px]">
-          <b>{describeDate(day.date)}</b>
-          <span className="text-subtle"> · {describeDay(day)}</span>
-        </p>
-        <div className="flex items-center gap-1 text-[11px] text-subtle">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-h-7 flex-wrap items-center gap-x-2 text-xs">
+          <p aria-live="polite">
+            {month !== null && pinned === null ? (
+              <b>{month + 1} 月听力记录</b>
+            ) : (
+              <>
+                <b>{day.date === todayKey ? '今天' : describeDate(day.date)}</b>
+                <span className="text-subtle"> · {describeDay(day)}</span>
+              </>
+            )}
+          </p>
+          {(pinned !== null || month !== null || edges.away) && (
+            <button
+              type="button"
+              className="rounded-md px-1.5 py-1 text-accent hover:bg-accent/10"
+              onClick={reset}
+            >
+              {todayIndex >= 0 ? '回到今天' : '重置'}
+            </button>
+          )}
+        </div>
+        <div
+          className="relative flex items-center text-[11px] text-subtle"
+          onMouseLeave={() => setLegend(null)}
+        >
           <span className="mr-1">少</span>
           {LEVELS.map((level) => (
-            <span
+            <button
+              type="button"
               key={level.label}
-              title={level.label}
-              className={cn('size-3 rounded-[3px]', level.className)}
-            />
+              aria-label={level.label}
+              className="grid h-7 w-5 place-items-center rounded pointer-coarse:w-7"
+              onMouseEnter={() => setLegend(level.label)}
+              onFocus={() => setLegend(level.label)}
+              onBlur={() => setLegend(null)}
+              onClick={() => setLegend(level.label)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setLegend(null)
+              }}
+            >
+              <span className={cn('size-3 rounded-[3px]', level.className)} />
+            </button>
           ))}
           <span className="ml-1">多</span>
-          <span className="ml-2.5 font-mono">0 · 15 · 30 · 60+ 分钟</span>
+          {legend && (
+            <span className="stats-tip bottom-full left-1/2">{legend}</span>
+          )}
         </div>
       </div>
     </Card>

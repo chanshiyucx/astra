@@ -19,7 +19,7 @@ import {
   usePlayerKeys,
   usePlaying,
 } from '@/components/player/use-player'
-import { MobileHeader, useNav } from '@/components/shell/nav'
+import { MobileHeader, usePlayingLesson } from '@/components/shell/nav'
 import { placeFavorites } from '@/lib/favorites/model'
 import { prerollStart, resolvePreroll, stepSentence } from '@/lib/playback'
 import {
@@ -44,12 +44,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const playing = usePlaying(audioRef)
-  const { setPlayingLesson } = useNav()
-  useEffect(() => {
-    if (!playing) return
-    setPlayingLesson(lessonId)
-    return () => setPlayingLesson(null)
-  }, [playing, lessonId, setPlayingLesson])
+  usePlayingLesson(playing ? lessonId : null)
 
   useListenTracker(audioRef, () => lessonId)
 

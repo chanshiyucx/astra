@@ -91,6 +91,8 @@ export function weekOffset(year: number): number {
 }
 
 export function formatDuration(ms: number): string {
+  if (ms > 0 && ms < 60000)
+    return `${Math.min(59, Math.max(1, Math.floor(ms / 1000)))} 秒`
   const minutes = Math.round(ms / 60000)
   if (minutes < 60) {
     return `${minutes} 分钟`

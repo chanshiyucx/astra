@@ -1,10 +1,13 @@
 'use client'
 
 import { MenuRegular } from '@mingcute/react/core-regular/menu'
+import { useRouter } from 'next/navigation'
 import {
   createContext,
   use,
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,6 +16,8 @@ import { ThemeToggle } from '@/components/shell/theme-toggle'
 import { cn } from '@/lib/cn'
 
 type Nav = {
+  markStatsEntry: () => void
+  exitStats: () => void
   playingLesson: string | null
   setPlayingLesson: (id: string | null) => void
   open: boolean
@@ -23,12 +28,30 @@ const NavContext = createContext<Nav | null>(null)
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const router = useRouter()
+  const enteredStats = useRef(false)
+  const markStatsEntry = useCallback(() => {
+    enteredStats.current = true
+  }, [])
+  const exitStats = useCallback(() => {
+    setOpen(false)
+    // Only go back for an in-app entry. Direct visits resume through Home.
+    if (enteredStats.current) router.back()
+    else router.replace('/')
+  }, [router])
   const [playingLesson, setPlayingLesson] = useState<string | null>(null)
-  return (
-    <NavContext value={{ open, setOpen, playingLesson, setPlayingLesson }}>
-      {children}
-    </NavContext>
+  const value = useMemo(
+    () => ({
+      open,
+      setOpen,
+      playingLesson,
+      setPlayingLesson,
+      markStatsEntry,
+      exitStats,
+    }),
+    [open, playingLesson, markStatsEntry, exitStats],
   )
+  return <NavContext value={value}>{children}</NavContext>
 }
 
 export function useNav(): Nav {
@@ -37,6 +60,15 @@ export function useNav(): Nav {
     throw new Error('useNav must be used inside <NavProvider>')
   }
   return nav
+}
+
+export function usePlayingLesson(lessonId: string | null) {
+  const { setPlayingLesson } = useNav()
+  useEffect(() => {
+    if (!lessonId) return
+    setPlayingLesson(lessonId)
+    return () => setPlayingLesson(null)
+  }, [lessonId, setPlayingLesson])
 }
 
 export function Sidebar({ children }: { children: ReactNode }) {

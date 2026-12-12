@@ -130,6 +130,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                         <LessonRow
                           lesson={lesson}
                           active={active}
+                          playing={active && playingLesson === lesson.id}
                           side={countsReady ? count || '–' : ''}
                         />
                       </button>
@@ -150,6 +151,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                           lesson={lesson}
                           active={active}
                           playing={active && playingLesson === lesson.id}
+                          showProgress
                           side={formatTime(lesson.duration / 1000)}
                         />
                       </Link>
@@ -177,14 +179,16 @@ function LessonRow({
   active,
   side,
   playing,
+  showProgress = false,
 }: {
   lesson: LessonItem
   active: boolean
   side: ReactNode
-  playing?: boolean
+  playing: boolean
+  showProgress?: boolean
 }) {
   const ms = useProgress((s) => s.lessons[lesson.id]?.ms ?? 0)
-  const hasProgress = playing !== undefined && ms > 0 && lesson.duration > 0
+  const hasProgress = showProgress && ms > 0 && lesson.duration > 0
   const position = formatTime(ms / 1000)
   return (
     <>
@@ -223,23 +227,7 @@ function LessonRow({
       >
         {lesson.title}
       </span>
-      <span className="grid justify-items-end font-mono text-[11px] text-subtle">
-        <span
-          className={cn(
-            'col-start-1 row-start-1 transition-opacity',
-            hasProgress &&
-              'group-hover/lesson:opacity-0 group-focus-visible/lesson:opacity-0',
-          )}
-        >
-          {side}
-        </span>
-        {hasProgress && (
-          <span className="col-start-1 row-start-1 text-accent opacity-0 transition-opacity group-hover/lesson:opacity-100 group-focus-visible/lesson:opacity-100">
-            <span className="sr-only">听至</span>
-            {position}
-          </span>
-        )}
-      </span>
+      <span className="font-mono text-[11px] text-subtle">{side}</span>
       {hasProgress && (
         <span
           aria-hidden

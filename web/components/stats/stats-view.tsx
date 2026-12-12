@@ -5,6 +5,7 @@ import { RightRegular } from '@mingcute/react/core-regular/right'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { TokenUnlock } from '@/components/favorites/token-unlock'
+import { useNav } from '@/components/shell/nav'
 import { Bars } from '@/components/stats/bars'
 import { Card } from '@/components/stats/card'
 import { Heatmap } from '@/components/stats/heatmap'
@@ -27,27 +28,49 @@ import {
   summarizeYear,
 } from '@/lib/stats/summary'
 
+function StatsBack() {
+  const { exitStats } = useNav()
+  return (
+    <button
+      type="button"
+      aria-label="返回学习"
+      title="返回学习"
+      onClick={exitStats}
+      className="group -ml-2 grid size-10 shrink-0 place-items-center rounded-xl text-subtle transition-colors hover:text-text"
+    >
+      <span className="grid size-7 place-items-center rounded-lg transition-colors group-hover:bg-overlay">
+        <LeftRegular
+          size={21}
+          aria-hidden
+          className="transition-transform motion-safe:group-hover:-translate-x-0.5"
+        />
+      </span>
+    </button>
+  )
+}
+
 export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
   const status = useStats((s) => s.status)
   const { tryToken } = useFavoritesContext()
 
-  if (status === 'off') {
-    return <Notice>这个网站没有开启学习统计。</Notice>
-  }
-  if (status === 'locked') {
-    return (
-      <div className="flex flex-1 items-center justify-center px-6 pb-16">
-        <TokenUnlock onSubmit={tryToken} />
+  if (status === 'ready') return <StatsReady catalog={catalog} />
+  return (
+    <>
+      <div className="mx-auto w-full max-w-240 px-4 pt-5 md:px-10 md:pt-9">
+        <StatsBack />
       </div>
-    )
-  }
-  if (status === 'error') {
-    return <Notice>统计没有加载出来，请刷新再试。</Notice>
-  }
-  return status === 'ready' ? (
-    <StatsReady catalog={catalog} />
-  ) : (
-    <StatsSkeleton />
+      {status === 'off' ? (
+        <Notice>这个网站没有开启学习统计。</Notice>
+      ) : status === 'locked' ? (
+        <div className="flex flex-1 items-center justify-center px-6 pb-16">
+          <TokenUnlock onSubmit={tryToken} />
+        </div>
+      ) : status === 'error' ? (
+        <Notice>统计没有加载出来，请刷新再试。</Notice>
+      ) : (
+        <StatsSkeleton />
+      )}
+    </>
   )
 }
 
@@ -66,7 +89,13 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
   const [year, setYear] = useState(today.getFullYear())
   const summary = summarizeYear(data, year, today)
   const streak = currentStreak(data, today)
-  const minutes = Math.round(summary.totalMs / 60000)
+  const peak = peakOf(summary.hours)
+  const [month, setMonth] = useState<number | null>(null)
+  const chooseYear = (value: number) => {
+    setMonth(null)
+    setYear(value)
+  }
+  const hours = Math.max(...summary.months) >= 3600000
 
   const index = years.indexOf(year)
   const prevYear = index > 0 ? years[index - 1] : null
@@ -74,95 +103,112 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-240 flex-col gap-6 px-4 pt-5 pb-12 md:px-10 md:pt-9 md:pb-16">
+      <div className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 pb-12 md:px-10 md:pt-9 md:pb-16">
         <div className="flex flex-wrap items-center justify-between gap-3.5">
-          <h1 className="text-[26px] leading-tight font-bold max-md:hidden">
-            学习统计
-          </h1>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1">
+            <StatsBack />
+            <h1 className="text-[26px] leading-tight font-bold max-md:hidden">
+              学习统计
+            </h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 md:gap-4">
             <SyncButton />
-            <div
-              role="group"
-              aria-label="选择年份"
-              className="flex items-center gap-0.5 rounded-[11px] bg-overlay p-0.75"
-            >
-              <YearButton
-                label="上一年"
-                year={prevYear}
-                onPick={setYear}
-                icon={<LeftRegular size={16} aria-hidden />}
-              />
-              <span className="min-w-14 text-center font-mono text-[13px] font-bold">
-                {year}
+            {years.length === 1 ? (
+              <span className="font-mono text-sm font-bold text-subtle">
+                {year} 年
               </span>
-              <YearButton
-                label="下一年"
-                year={nextYear}
-                onPick={setYear}
-                icon={<RightRegular size={16} aria-hidden />}
-              />
-            </div>
+            ) : (
+              <div
+                role="group"
+                aria-label="选择年份"
+                className="flex items-center gap-0.5 rounded-[11px] bg-overlay p-0.75"
+              >
+                <YearButton
+                  label="上一年"
+                  year={prevYear}
+                  onPick={chooseYear}
+                  icon={<LeftRegular size={16} aria-hidden />}
+                />
+                <span className="min-w-14 text-center font-mono text-[13px] font-bold">
+                  {year}
+                </span>
+                <YearButton
+                  label="下一年"
+                  year={nextYear}
+                  onPick={chooseYear}
+                  icon={<RightRegular size={16} aria-hidden />}
+                />
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+        <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
           <Tile label="累计听力">
-            <Big>{Math.floor(minutes / 60)}</Big>
-            <Unit className="mr-1">小时</Unit>
-            <Big>{minutes % 60}</Big>
-            <Unit>分</Unit>
+            <Duration ms={summary.totalMs} />
           </Tile>
           <Tile label="听力天数">
             <Big>{summary.activeDays}</Big>
             <Unit>天</Unit>
           </Tile>
           <Tile
-            label="连续天数"
+            label={year === today.getFullYear() ? '连续天数' : '最长连续'}
             badge={
-              <span
-                title={`${year} 年最长连续 ${summary.longest} 天`}
-                className="-my-0.5 inline-flex h-5 items-center gap-1 rounded-full bg-overlay px-2 text-[11px] whitespace-nowrap text-subtle"
-              >
-                最长
-                <b className="font-mono text-text">{summary.longest}</b>
-              </span>
+              year === today.getFullYear() && summary.longest > 0 ? (
+                <span
+                  title={`${year} 年最长连续 ${summary.longest} 天`}
+                  className="rounded-full bg-accent/8 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-subtle"
+                >
+                  最长 {summary.longest} 天
+                </span>
+              ) : null
             }
           >
-            <Big className="text-accent">{streak}</Big>
+            <Big className="text-accent">
+              {year === today.getFullYear() ? streak : summary.longest}
+            </Big>
             <Unit>天</Unit>
           </Tile>
-          <Tile label="日均时长">
-            <Big>{Math.round(summary.avgMs / 60000)}</Big>
-            <Unit>分钟</Unit>
+          <Tile label="日均听力">
+            <Duration ms={summary.avgMs} />
           </Tile>
         </div>
 
         <Heatmap
-          key={year}
+          key={`${year}-${month}`}
           summary={summary}
           today={today}
+          month={month}
+          onMonth={setMonth}
           title={`${year} 年的每一天`}
           meta={`${summary.activeDays} 天 · ${formatDuration(summary.totalMs)}`}
         />
 
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-5">
-          <Card title="每月时长" meta="单位：小时">
+        <div
+          key={year}
+          className="grid min-w-0 grid-cols-1 gap-5 @min-[650px]:grid-cols-2"
+        >
+          <Card title="每月时长" meta={hours ? '单位 · 小时' : '单位 · 分钟'}>
             <Bars
               values={summary.months}
-              highlight={year === today.getFullYear() ? today.getMonth() : null}
-              labels={summary.months.map((_, m) => String(m + 1))}
-              describe={(ms, m) => `${m + 1} 月：${formatDuration(ms)}`}
-              showValues
+              highlight={
+                month ??
+                (year === today.getFullYear() ? today.getMonth() : null)
+              }
+              unit={hours ? 'hours' : 'minutes'}
+              selected={month}
+              onPick={(m) => setMonth(m === month ? null : m)}
             />
           </Card>
-          <Card title="每日时段" meta="按播放时的钟点">
-            <Bars
-              values={summary.hours}
-              highlight={peakOf(summary.hours)}
-              labels={['0', '6', '12', '18', '24']}
-              describe={(ms, h) => `${h}–${h + 1} 点：${formatDuration(ms)}`}
-              gap="gap-0.75"
-            />
+          <Card
+            title="听力时段"
+            meta={
+              peak === null
+                ? '按当地时间'
+                : `听得最多 · ${String(peak).padStart(2, '0')}:00–${String(peak + 1).padStart(2, '0')}:00`
+            }
+          >
+            <Bars values={summary.hours} highlight={peak} />
           </Card>
         </div>
 
@@ -172,26 +218,87 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
   )
 }
 
+function Duration({ ms }: { ms: number }) {
+  const minutes = Math.round(ms / 60000)
+  const hours = Math.floor(minutes / 60)
+  if (ms > 0 && ms < 60000)
+    return (
+      <>
+        <Big>{Math.max(1, Math.floor(ms / 1000))}</Big>
+        <Unit>秒</Unit>
+      </>
+    )
+  return (
+    <>
+      {hours > 0 && (
+        <span className="inline-flex items-baseline gap-1">
+          <Big>{hours}</Big>
+          <Unit>小时</Unit>
+        </span>
+      )}
+      {(!hours || minutes % 60 > 0) && (
+        <span className="inline-flex items-baseline gap-1">
+          <Big>{minutes % 60}</Big>
+          <Unit>{hours ? '分' : '分钟'}</Unit>
+        </span>
+      )}
+    </>
+  )
+}
+
 function SyncButton() {
+  const syncedAt = useStats((s) => s.syncedAt)
+  const retry = useStats((s) => !!s.outbox)
+  const time =
+    syncedAt === null
+      ? null
+      : new Date(performance.timeOrigin + syncedAt).toLocaleTimeString('zh-CN')
   const synced = useSynced()
   const uploading = useStats((s) => s.uploading)
-  const label = uploading ? '同步中' : synced ? '已同步' : '待同步'
+  const label = uploading
+    ? '同步中'
+    : synced
+      ? '已同步'
+      : retry
+        ? '重试同步'
+        : '待同步'
   return (
     <button
       type="button"
       onClick={() => void flushStats()}
       disabled={synced || uploading}
-      title={synced || uploading ? undefined : '立即同步'}
-      className="inline-flex h-8 items-center gap-1.75 rounded-full bg-base px-3 text-xs text-subtle enabled:hover:text-text"
+      title={
+        synced && time
+          ? `上次同步 · ${time}`
+          : uploading
+            ? undefined
+            : '立即同步'
+      }
+      className="inline-flex h-8 items-center gap-1.5 rounded-full px-1 text-xs text-subtle enabled:hover:text-text"
     >
-      <span
-        aria-hidden
-        className={cn(
-          'size-1.75 rounded-full',
-          synced && !uploading ? 'bg-pine' : 'bg-gold',
-          uploading && 'motion-safe:animate-pulse',
-        )}
-      />
+      {uploading ? (
+        <span
+          aria-hidden
+          className="size-3 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin"
+        />
+      ) : synced ? (
+        <svg
+          aria-hidden
+          className="text-pine"
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          stroke="currentColor"
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.8"
+        >
+          <path d="m3 8 3 3 7-7" />
+        </svg>
+      ) : (
+        <span aria-hidden className="size-2 rounded-full bg-gold" />
+      )}
       {label}
     </button>
   )
@@ -236,8 +343,8 @@ function Tile({
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-2.5 rounded-[14px] bg-base px-5 py-4.5">
-      <span className="flex items-center justify-between gap-2">
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-base px-3 py-4 @min-[370px]:px-4 @min-[740px]:px-5">
+      <span className="flex min-h-5 flex-wrap items-center justify-between gap-1">
         <span className="text-[12.5px] text-subtle">{label}</span>
         {badge}
       </span>
@@ -255,8 +362,9 @@ function Big({
 }) {
   return (
     <span
+      key={String(children)}
       className={cn(
-        'font-mono text-2xl leading-none font-bold tracking-tight md:text-[30px]',
+        'stats-number font-mono text-[22px] leading-none font-bold tracking-tight @min-[360px]:text-2xl @min-[740px]:text-[30px]',
         className,
       )}
     >
@@ -273,7 +381,11 @@ function Unit({
   className?: string
 }) {
   return (
-    <span className={cn('text-[13px] text-subtle', className)}>{children}</span>
+    <span
+      className={cn('text-xs text-subtle @min-[480px]:text-[13px]', className)}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -281,10 +393,9 @@ function StatsSkeleton() {
   return (
     <div
       aria-hidden
-      className="mx-auto flex w-full max-w-240 flex-col gap-6 px-4 pt-5 motion-safe:animate-pulse md:px-10 md:pt-9"
+      className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 motion-safe:animate-pulse md:px-10 md:pt-9"
     >
-      <div className="h-8 w-40 rounded bg-overlay max-md:hidden" />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+      <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="h-25 rounded-[14px] bg-overlay" />
         ))}

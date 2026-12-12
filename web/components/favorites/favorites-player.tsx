@@ -19,6 +19,7 @@ import {
   usePlayerKeys,
   usePlaying,
 } from '@/components/player/use-player'
+import { usePlayingLesson } from '@/components/shell/nav'
 import type { FavoriteLesson } from '@/lib/favorites/model'
 import {
   favoriteGroupId,
@@ -138,6 +139,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   const [cur, setCur] = useState(() => savedPlace(items))
   const curRef = useRef(cur)
   const displayedFavorite = cur === null ? null : items[cur].lesson.id
+  usePlayingLesson(playing ? displayedFavorite : null)
   useEffect(() => {
     progressStore.setState({ displayedFavorite })
     return () => {

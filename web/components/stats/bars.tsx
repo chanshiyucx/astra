@@ -1,78 +1,142 @@
+import { useState } from 'react'
 import { cn } from '@/lib/cn'
+import { formatDuration } from '@/lib/stats/summary'
 
-/** A bar per value, scaled to the largest; empty values show as a flat line. */
-export function Bars({
-  values,
-  highlight,
-  labels,
-  describe,
-  showValues = false,
-  gap = 'gap-1.5',
-}: {
+type Props = {
   values: number[]
   highlight: number | null
-  labels: string[]
-  describe: (ms: number, i: number) => string
-  showValues?: boolean
-  gap?: string
-}) {
-  const max = Math.max(...values, 1)
+  unit?: 'minutes' | 'hours'
+  selected?: number | null
+  onPick?: (month: number) => void
+}
+
+export function Bars({ values, highlight, unit, selected, onPick }: Props) {
+  const [hover, setHover] = useState<number | null>(null)
+  const [focus, setFocus] = useState<number | null>(null)
+  const active = hover ?? focus
+  const [cursor, setCursor] = useState(0)
+  const max = Math.max(...values)
+  const step = unit === 'hours' ? 3600000 : 60000
+  const ceiling =
+    Math.max(unit === 'minutes' ? 15 : unit ? 1 : 5, Math.ceil(max / step)) *
+    step
+  const describe = (i: number) =>
+    `${unit ? `${i + 1} 月` : `${i}:00–${i + 1}:00`} · ${formatDuration(values[i])}`
   return (
-    <>
+    <div
+      className="relative mt-5"
+      onMouseLeave={() => setHover(null)}
+      onBlur={() => setFocus(null)}
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-5 h-24 border-y border-dashed border-highlight-med/60 before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-dashed before:border-highlight-med/60" />
       <div
-        className={cn('mt-4.5 grid h-33 items-end', gap)}
-        style={{ gridTemplateColumns: `repeat(${values.length}, 1fr)` }}
+        role="group"
+        aria-label={
+          unit ? '方向键切换月份，点击月份查看日历' : '方向键切换时段'
+        }
+        className="relative flex h-29 items-end"
       >
-        {values.map((ms, i) => (
-          <div
-            key={i}
-            title={describe(ms, i)}
-            className="flex h-full flex-col items-center justify-end gap-1"
-          >
-            {showValues && (
-              <span className="font-mono text-[10px] text-subtle">
-                {ms > 0 ? formatHours(ms) : ''}
-              </span>
-            )}
-            <span
-              className={cn(
-                'w-full max-w-5.5 rounded-t-[4px] rounded-b-xs',
-                ms === 0
-                  ? 'bg-highlight-med'
-                  : i === highlight
-                    ? 'bg-accent'
-                    : 'bg-accent/40',
-              )}
-              style={{
-                height: ms > 0 ? `max(4px, ${(ms / max) * 80}%)` : '2px',
+        {values.map((ms, i) => {
+          const label = ms / step
+          const height = ms ? Math.max(3, (96 * ms) / ceiling) : 2
+          return (
+            <button
+              type="button"
+              key={i}
+              aria-label={describe(i)}
+              aria-pressed={onPick ? selected === i : undefined}
+              tabIndex={i === cursor ? 0 : -1}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== 'touch') setHover(i)
               }}
-            />
-          </div>
-        ))}
+              onFocus={(e) => {
+                setCursor(i)
+                if (e.currentTarget.matches(':focus-visible')) setFocus(i)
+              }}
+              onClick={(e) => {
+                e.currentTarget.focus({ preventScroll: true })
+                if (!window.matchMedia('(hover: hover)').matches) setFocus(i)
+                onPick?.(i)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  const next =
+                    e.key === 'ArrowRight'
+                      ? e.currentTarget.nextElementSibling
+                      : e.currentTarget.previousElementSibling
+                  if (next instanceof HTMLElement) {
+                    setHover(null)
+                    next.focus()
+                  }
+                }
+                if (e.key === 'Escape') {
+                  e.currentTarget.blur()
+                  setHover(null)
+                }
+              }}
+              className={cn(
+                'relative flex h-full min-w-0 flex-1 flex-col items-center justify-end rounded-md transition-colors hover:bg-accent/5 focus-visible:outline-offset-0',
+                unit ? 'px-0.5' : 'px-px',
+              )}
+            >
+              {unit && ms > 0 && (
+                <span className="mb-1 font-mono text-[10px] leading-3 text-subtle">
+                  {label < (unit === 'hours' ? 0.1 : 1)
+                    ? unit === 'minutes'
+                      ? '<1'
+                      : '<0.1'
+                    : Number(label.toFixed(unit === 'hours' ? 1 : 0))}
+                </span>
+              )}
+              <span
+                className={cn(
+                  'stats-bar w-full max-w-5 rounded-t-[4px] rounded-b-xs transition-[background-color,opacity,height] duration-200',
+                  !ms
+                    ? selected === i
+                      ? 'bg-accent'
+                      : 'bg-highlight-med'
+                    : i === (active ?? highlight)
+                      ? 'bg-accent'
+                      : 'bg-accent/50',
+                  active !== null && active !== i && 'opacity-60',
+                )}
+                style={{ height }}
+              />
+            </button>
+          )
+        })}
       </div>
       <div
         aria-hidden
         className={cn(
-          'mt-1.5 font-mono text-[10.5px] text-subtle',
-          labels.length === values.length
-            ? cn('grid text-center', gap)
-            : 'flex justify-between',
+          'mt-2 flex font-mono text-[11px] text-subtle',
+          !unit && 'justify-between',
         )}
-        style={
-          labels.length === values.length
-            ? { gridTemplateColumns: `repeat(${values.length}, 1fr)` }
-            : undefined
-        }
       >
-        {labels.map((label) => (
-          <span key={label}>{label}</span>
+        {(unit ? values.map((_, i) => i + 1) : [0, 6, 12, 18, 24]).map((n) => (
+          <span
+            key={n}
+            className={cn(
+              unit && 'flex-1 text-center',
+              unit && n - 1 === highlight && 'font-bold text-accent',
+            )}
+          >
+            {n}
+          </span>
         ))}
       </div>
-    </>
+      {active !== null && (
+        <span
+          className="stats-tip"
+          style={{
+            left: `clamp(92px, ${((active + 0.5) * 100) / values.length}%, 100% - 92px)`,
+            bottom: 42 + (96 * values[active]) / ceiling,
+          }}
+        >
+          {describe(active)}
+        </span>
+      )}
+    </div>
   )
-}
-
-function formatHours(ms: number): string {
-  const h = ms / 3_600_000
-  return h >= 10 ? String(Math.round(h)) : h < 0.1 ? '<0.1' : h.toFixed(1)
 }
