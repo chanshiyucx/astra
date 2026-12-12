@@ -3,7 +3,6 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { FavoritesPlayer } from '@/components/favorites/favorites-player'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
-import { TokenUnlock } from '@/components/favorites/token-unlock'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
 import { buildPlaylist, playlistSignature } from '@/lib/favorites/playlist'
@@ -11,16 +10,9 @@ import { useProgressLoaded } from '@/lib/progress/local'
 import type { Sentence } from '@/lib/schema'
 
 export function FavoritesReader() {
-  const { status, tryToken } = useFavoritesContext()
+  const { status } = useFavoritesContext()
   if (status === 'off') {
     return <Notice>这个网站没有开启收藏。</Notice>
-  }
-  if (status === 'locked') {
-    return (
-      <div className="flex flex-1 items-center justify-center px-6 pb-16">
-        <TokenUnlock onSubmit={tryToken} />
-      </div>
-    )
   }
   if (status === 'error') {
     return <Notice>收藏没有加载出来，请刷新再试。</Notice>

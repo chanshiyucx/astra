@@ -20,7 +20,11 @@ export async function fetchFavorites(options?: {
   token?: string
   signal?: AbortSignal
 }): Promise<Favorites> {
-  const body = await callFavorites('', options)
+  const timeout = AbortSignal.timeout(10_000)
+  const signal = options?.signal
+    ? AbortSignal.any([options.signal, timeout])
+    : timeout
+  const body = await callFavorites('', { ...options, signal })
   return favoritesSchema.parse(body)
 }
 

@@ -3,8 +3,6 @@
 import { LeftRegular } from '@mingcute/react/core-regular/left'
 import { RightRegular } from '@mingcute/react/core-regular/right'
 import { useEffect, useState, type ReactNode } from 'react'
-import { useFavoritesContext } from '@/components/favorites/favorites-provider'
-import { TokenUnlock } from '@/components/favorites/token-unlock'
 import { useNav } from '@/components/shell/nav'
 import { Bars } from '@/components/stats/bars'
 import { Card } from '@/components/stats/card'
@@ -76,7 +74,6 @@ function StatsShell({
 
 export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
   const status = useStats((s) => s.status)
-  const { tryToken } = useFavoritesContext()
 
   if (status === 'ready') return <StatsReady catalog={catalog} />
   if (status === 'loading') {
@@ -93,10 +90,6 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
       </div>
       {status === 'off' ? (
         <Notice>这个网站没有开启学习统计。</Notice>
-      ) : status === 'locked' ? (
-        <div className="flex flex-1 items-center justify-center px-6 pb-16">
-          <TokenUnlock onSubmit={tryToken} />
-        </div>
       ) : (
         <Notice>统计没有加载出来，请刷新再试。</Notice>
       )}

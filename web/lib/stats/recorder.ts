@@ -14,7 +14,7 @@ import {
   type StatsDelta,
 } from '@/lib/stats/model'
 
-export type StatsStatus = 'loading' | 'ready' | 'locked' | 'off' | 'error'
+export type StatsStatus = 'loading' | 'ready' | 'off' | 'error'
 
 type Recorder = {
   status: StatsStatus
@@ -142,9 +142,9 @@ async function send(delta: StatsDelta, keepalive: boolean): Promise<void> {
 
 /** Sets the status a failed request implies; other errors keep the last good state. */
 function failed(error: unknown): void {
-  if (isUnauthorized(error)) {
-    statsStore.setState({ status: 'locked' })
-  } else if (isUnavailable(error)) {
+  // The API client already expired the matching session.
+  if (isUnauthorized(error)) return
+  if (isUnavailable(error)) {
     statsStore.setState({ status: 'off' })
   } else {
     console.error(error)

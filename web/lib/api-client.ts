@@ -1,12 +1,13 @@
-/** One token unlocks favorites and stats; the key predates stats. */
-const TOKEN_KEY = 'astra.favorites-token'
+import { expireSession, getSession } from './access.ts'
 
 export class HttpError extends Error {
-  constructor(
-    readonly url: string,
-    readonly status: number,
-  ) {
+  readonly url: string
+  readonly status: number
+
+  constructor(url: string, status: number) {
     super(`${url}: HTTP ${status}`)
+    this.url = url
+    this.status = status
   }
 }
 
@@ -18,30 +19,6 @@ export function isUnavailable(error: unknown): boolean {
   return error instanceof HttpError && error.status === 503
 }
 
-export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY)
-  } catch {
-    return null
-  }
-}
-
-export function setStoredToken(token: string): void {
-  try {
-    localStorage.setItem(TOKEN_KEY, token)
-  } catch {
-    // Storage may be unavailable in restricted browsing modes.
-  }
-}
-
-export function clearStoredToken(): void {
-  try {
-    localStorage.removeItem(TOKEN_KEY)
-  } catch {
-    // Storage may be unavailable in restricted browsing modes.
-  }
-}
-
 /** Calls one of the site's own APIs with the stored token; throws HttpError on failure. */
 export async function callApi(
   url: string,
@@ -49,17 +26,23 @@ export async function callApi(
 ): Promise<unknown> {
   const { token: explicitToken, ...requestInit } = init ?? {}
   const headers = new Headers(requestInit.headers)
-  if (!headers.has('Authorization')) {
-    const token = explicitToken ?? getStoredToken()
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`)
-    }
+  const session =
+    explicitToken === undefined && !headers.has('Authorization')
+      ? getSession()
+      : null
+  const token = explicitToken ?? session?.token
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`)
   }
   if (requestInit.body !== undefined && requestInit.body !== null) {
     headers.set('Content-Type', 'application/json')
   }
   const res = await fetch(url, { ...requestInit, headers })
   if (!res.ok) {
+    // A rejected form submission or a late response must not end a newer session.
+    if (res.status === 401 && session && !requestInit.signal?.aborted) {
+      expireSession(session)
+    }
     throw new HttpError(url, res.status)
   }
   return res.json()

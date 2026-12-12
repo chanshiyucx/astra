@@ -14,6 +14,10 @@ export async function generateStaticParams() {
     : [{ id: '__none__' }]
 }
 
+// The per-lesson title reads params, which partial prefetching's shared shell
+// cannot include. Let the title stream; the route still prerenders.
+export const instant = false
+
 export async function generateMetadata({
   params,
 }: PageProps<'/lessons/[id]'>): Promise<Metadata> {

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { ThemeProvider } from 'next-themes'
 import { JetBrains_Mono, Merriweather } from 'next/font/google'
 import { Suspense } from 'react'
-import { FavoritesProvider } from '@/components/favorites/favorites-provider'
+import { AccessGate } from '@/components/shell/access-gate'
 import { LessonList, LessonListSkeleton } from '@/components/shell/lesson-list'
 import { Logo } from '@/components/shell/logo'
 import { CloseSidebar, NavProvider, Sidebar } from '@/components/shell/nav'
@@ -12,6 +12,7 @@ import { StatsEntry } from '@/components/shell/stats-entry'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
 import { TouchGestures } from '@/components/shell/touch-gestures'
 import { StatsSync } from '@/components/stats/stats-sync'
+import { env } from '@/env'
 import { cn } from '@/lib/cn'
 import '@/styles/tailwindcss.css'
 
@@ -57,7 +58,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <ThemeProvider defaultTheme="system" enableSystem>
           <TouchGestures />
           <ProgressHydration />
-          <FavoritesProvider>
+          <AccessGate requiresToken={Boolean(env.FAVORITES_TOKEN)}>
             <ProgressSync />
             <StatsSync />
             <NavProvider>
@@ -83,7 +84,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                 </main>
               </div>
             </NavProvider>
-          </FavoritesProvider>
+          </AccessGate>
         </ThemeProvider>
       </body>
     </html>

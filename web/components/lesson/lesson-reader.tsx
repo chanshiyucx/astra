@@ -58,7 +58,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const favoriteIds = new Set(
     placeFavorites(favorites.lessons[lessonId] ?? [], lesson.sentences).keys(),
   )
-  const favoritesEnabled = status === 'ready' || status === 'locked'
+  const favoritesEnabled = status === 'ready'
   const toggleFavorites = (ids: number[]) =>
     void toggle(lessonId, lesson.sentences, ids)
 

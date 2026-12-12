@@ -213,7 +213,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
         )}
       >
         <label htmlFor={inputId} className="sr-only">
-          收藏口令
+          访问口令
         </label>
         <input
           ref={inputRef}
@@ -222,7 +222,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
           value={value}
           autoFocus
           autoComplete="off"
-          placeholder="收藏口令"
+          placeholder="访问口令"
           readOnly={locked || pending}
           aria-invalid={error === 'wrong-token' || undefined}
           aria-describedby={message ? messageId : undefined}
@@ -263,66 +263,5 @@ export function TokenUnlock({ onSubmit, className }: Props) {
         {message}
       </p>
     </form>
-  )
-}
-
-const DIALOG_LIGHT_DISMISS = { closedby: 'any' } as Record<string, string>
-
-export function TokenDialog({
-  onSubmit,
-  onClose,
-}: {
-  onSubmit: (token: string) => Promise<boolean>
-  onClose: () => void
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  // Ignore drags that start inside the dialog on browsers without closedby.
-  const pressedOutside = useRef(false)
-
-  useEffect(() => {
-    const dialog = ref.current
-    dialog?.showModal()
-    return () => dialog?.close()
-  }, [])
-
-  return (
-    <dialog
-      ref={ref}
-      {...DIALOG_LIGHT_DISMISS}
-      aria-label="输入收藏口令"
-      onPointerDown={(e) => {
-        pressedOutside.current = e.target === e.currentTarget
-      }}
-      onClick={(e) => {
-        // Fallback for browsers without native closedby="any" support (e.g. Safari).
-        if (
-          'closedBy' in HTMLDialogElement.prototype ||
-          !pressedOutside.current ||
-          e.target !== e.currentTarget
-        ) {
-          return
-        }
-        const rect = e.currentTarget.getBoundingClientRect()
-        const inside =
-          rect.top <= e.clientY &&
-          e.clientY <= rect.bottom &&
-          rect.left <= e.clientX &&
-          e.clientX <= rect.right
-        if (!inside) {
-          e.currentTarget.close()
-        }
-      }}
-      // Ignore the close event from Strict Mode's effect replay.
-      onClose={(e) => {
-        if (!e.currentTarget.open) {
-          onClose()
-        }
-      }}
-      className="m-auto w-[min(calc(100%-3rem),24rem)] rounded-2xl border-0 bg-base p-0 text-text shadow-card backdrop:bg-text/20 backdrop:backdrop-blur-[2px]"
-    >
-      <div className="flex justify-center p-8">
-        <TokenUnlock onSubmit={onSubmit} />
-      </div>
-    </dialog>
   )
 }

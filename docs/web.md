@@ -54,6 +54,8 @@ web/
     lessons/[id]/page.tsx    按 slug 查 catalog，读取数据并渲染 LessonReader
   components/
     shell/
+      access-gate.tsx        根据站点配置和本机会话显示口令框或阅读界面
+      token-unlock.tsx       访问口令输入框和输错后的锁定倒计时
       lesson-list.tsx        读取 catalog（服务端组件），交给 lesson-nav
       lesson-nav.tsx         侧栏的两个 tab（全部课程 / 我的收藏）和共用的课程列表
       nav.tsx                侧栏、手机顶栏和抽屉开关
@@ -64,11 +66,10 @@ web/
       logo.tsx               标志（改图形时同步 app/icon.svg）
       theme-toggle.tsx       浅色 / 深色切换按钮
     favorites/
-      favorites-provider.tsx 全站共用的收藏、口令状态和写入队列
-      favorites-reader.tsx  收藏页加载、解锁、重试和播放列表
+      favorites-provider.tsx 收藏的加载、乐观更新和写入队列
+      favorites-reader.tsx  收藏页加载、重试和播放列表
       favorites-list.tsx    收藏句子、星标按钮和选中文字后的菜单
       favorites-player.tsx  跨课连续播放、循环、分段进度条和位置恢复
-      token-unlock.tsx       口令输入框（收藏页和弹窗共用）
     lesson/
       lesson-reader.tsx      单课播放、循环和位置恢复
       favorite-marks.tsx     正文右侧的收藏刻度
@@ -103,7 +104,8 @@ web/
       client.ts              浏览器端统计 API
       store.ts               打开 user/stats.json（server-only）
     user-data.ts             user/ 下 JSON 文件的 R2 与开发本地存储、请求口令校验（server-only）
-    api-client.ts            浏览器端调用本站接口：带上口令、HTTP 错误、口令存取（收藏、进度和统计共用）
+    access.ts                浏览器端口令存取、会话失效和跨标签页同步
+    api-client.ts            收藏、进度和统计共用的请求封装，统一处理口令和 HTTP 错误
     versioned.ts             带版本的读改写与冲突重试
     playback.ts              循环、预卷和切句规则
     progress/
@@ -163,7 +165,12 @@ Next.js 可以隐藏并保留离开的页面。离开时两个播放器都会暂
 - 除了句子 id 还存原文：重新对齐后 id 可能错位，显示时先看原 id 处的原文是否一致，不一致就找原文相同的另一句；原文已不存在的收藏不显示，但仍保留在文件里。
 - 接口每次只收一个修改（收藏或取消收藏若干句），在服务端读出、修改、写回。写回用 ETag 做条件写入（`If-Match`，文件不存在时 `If-None-Match: *`），期间别的设备写过就随机等一会儿再重读重试，最多 5 次，所以多台设备同时改也不会互相覆盖。
 
-**口令**：网站是公开的，读写收藏都要带 `FAVORITES_TOKEN`。每台设备输入一次，存在 `localStorage`：在收藏页，页面中间是口令输入框；在课文页第一次收藏时，弹出同样的输入框；输错时输入框变红并抖动（Esc 或点空白处取消）。口令失效时会清掉，下次再要。没有口令的访客看不到收藏，阅读不受影响。
+**访问口令**
+
+- 构建时设置了 `FAVORITES_TOKEN` 就启用全站口令界面。新访客直接输入口令，验证请求同时读取收藏，成功后复用结果。若验证超时（10 秒）或服务不可用，页面会提示稍后重试。没有配置口令时可以直接阅读。
+- 口令保存在 `localStorage` 的 `astra.favorites-token`，沿用原有键名。已保存口令的设备先打开阅读界面，再后台验证。网络异常时仍可阅读已经加载的课程。
+- 收藏、进度或统计接口对当前会话返回 401 时清除口令并回到输入框。其他标签页同步解锁或失效，旧会话的响应不会清除新口令。
+- 口令框只控制客户端界面。服务端会校验用户数据接口的口令，预渲染的课程数据和音频地址仍可能公开。
 
 服务端对带了错误口令的请求等 1 秒再回 401。浏览器连续输错 3 次会锁住输入框 30 秒，之后每次锁定时间翻倍，最长 5 分钟，提交按钮上的圆环显示剩余时间（`lib/favorites/lockout.ts`）。服务端的等待与 Vercel Firewall 也适用于自动化请求。
 
@@ -172,7 +179,8 @@ Next.js 可以隐藏并保留离开的页面。离开时两个播放器都会暂
 | 环境 | R2 密钥 | 存储 | 口令 |
 |---|---|---|---|
 | 生产 | 有，且设置了 `FAVORITES_TOKEN` | R2 的 `user/favorites.json` | 必须 |
-| 生产 | 缺任一项 | 收藏关闭，接口返回 503，界面上不出现收藏 | — |
+| 生产 | 未设置 `FAVORITES_TOKEN` | 收藏关闭，接口返回 503 | 公开阅读 |
+| 生产 | 已设置口令但缺少 R2 密钥 | 接口返回 503 | 新访客暂时无法验证口令 |
 | 开发 | 有 | R2（与线上同一份） | 设置了就要 |
 | 开发 | 无 | 本地 `pipeline/library/user/favorites.json` | 设置了就要 |
 
@@ -197,7 +205,7 @@ Next.js 可以隐藏并保留离开的页面。离开时两个播放器都会暂
 
 保存的进度在首次渲染之后才读入（`skipHydration`，由 `ProgressHydration` 触发），所以服务端渲染的 HTML 与浏览器第一次渲染一致；恢复位置的代码等 `useProgressLoaded()` 为真再执行。
 
-**同步**（`lib/progress/sync.ts`、`components/shell/progress-sync.tsx`）：用收藏的口令，没解锁时只存本机，和以前一样。
+**同步**（`lib/progress/sync.ts`、`components/shell/progress-sync.tsx`）：使用全站口令，首次收藏请求成功后开始同步。
 
 - 每一项（`lesson`、每课的位置、`favorites`）都记着改动时间 `at`，合并时逐项保留较新的。同一设备连续操作时保证时间递增。不同设备的时间相同时，用课程 ID、句子开始时间或收藏句子的内容打破平局，保证两边得到相同的结果。
 - **同步时机**：页面加载、回到前台和网络恢复时同步。有待上传的改动就直接 POST 整份进度（最多 100 课），否则 GET。两种请求都会返回服务器的最新进度。
@@ -270,7 +278,7 @@ cd web && pnpm install && pnpm dev
 
 - Root Directory 设为 `web`。
 - 阅读不需要环境变量；如果要指向别的桶或域名，再设置 `ASSETS_URL`，不带结尾斜杠。
-- 收藏需要以下环境变量，缺任何一项收藏都会关闭：
+- 收藏、进度和统计需要配置访问口令和 R2 密钥。修改口令后重新部署，让预渲染页面与接口使用一致的配置。
 
   | 变量 | 值 |
   |---|---|
@@ -284,7 +292,7 @@ cd web && pnpm install && pnpm dev
 
 ## 9. 学习统计
 
-**入口**：侧栏底部的卡片，显示今天听了多久、连续天数和本周每天是否听过，点开是 `/stats`。统计页不属于两个 tab，打开时两个 tab 都不高亮。没开启收藏（接口 503）时入口不出现；没有口令时统计页显示和收藏页相同的口令输入框，口令也是同一个。
+**入口**：侧栏底部的卡片，显示今天听了多久、连续天数和本周每天是否听过，点开是 `/stats`。统计页不属于两个 tab，打开时两个 tab 都不高亮。收藏服务未配置时入口不出现。统计页沿用全站口令。
 
 **统计页**：可以切换年份（从第一次有记录的那年到今年）。
 

@@ -8,11 +8,20 @@ const UPLOAD_EVERY_MS = 60_000
 
 /** Loads the stats once the token works and uploads listening every minute and when the page is hidden. */
 export function StatsSync() {
-  // Stats use the favorites token, so they follow its state.
+  // The favorites request verifies the shared token.
   const { status } = useFavoritesContext()
 
   useEffect(() => {
     void statsStore.persist.rehydrate()
+    return () => {
+      // Keep unsent listening, but wait for the next session's own sync.
+      statsStore.setState({
+        status: 'loading',
+        server: null,
+        lessons: [],
+        syncedAt: null,
+      })
+    }
   }, [])
 
   useEffect(() => {

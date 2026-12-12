@@ -9,14 +9,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { TokenDialog } from '@/components/favorites/token-unlock'
-import {
-  clearStoredToken,
-  getStoredToken,
-  isUnauthorized,
-  isUnavailable,
-  setStoredToken,
-} from '@/lib/api-client'
+import { getSession } from '@/lib/access'
+import { isUnauthorized, isUnavailable } from '@/lib/api-client'
 import {
   fetchFavoriteLessons,
   fetchFavorites,
@@ -31,7 +25,7 @@ import {
   type FavoritesChange,
 } from '@/lib/favorites/model'
 
-export type FavoritesStatus = 'loading' | 'ready' | 'locked' | 'off' | 'error'
+export type FavoritesStatus = 'loading' | 'ready' | 'off' | 'error'
 
 type PendingChange = { change: FavoritesChange; at: string }
 
@@ -40,7 +34,6 @@ const RESOLVED = Promise.resolve()
 type FavoritesContextValue = {
   favorites: Favorites
   status: FavoritesStatus
-  tryToken: (token: string) => Promise<boolean>
   toggle: (
     lesson: string,
     sentences: { id: number; text: string }[],
@@ -51,22 +44,27 @@ type FavoritesContextValue = {
 
 const Context = createContext<FavoritesContextValue | null>(null)
 
-export function FavoritesProvider({ children }: { children: ReactNode }) {
-  const [favorites, setFavoritesState] = useState<Favorites>(NO_FAVORITES)
-  const [status, setStatus] = useState<FavoritesStatus>('loading')
+export function FavoritesProvider({
+  initialFavorites,
+  children,
+}: {
+  initialFavorites?: Favorites
+  children: ReactNode
+}) {
+  const [favorites, setFavoritesState] = useState(
+    initialFavorites ?? NO_FAVORITES,
+  )
+  const [status, setStatus] = useState<FavoritesStatus>(
+    initialFavorites ? 'ready' : 'loading',
+  )
   const favoritesRef = useRef(favorites)
-  const statusRef = useRef(status)
-  const confirmed = useRef(NO_FAVORITES)
+  const confirmed = useRef(favorites)
   const pending = useRef<PendingChange[]>([])
   const queue = useRef<Promise<void>>(RESOLVED)
 
   const setFavorites = (next: Favorites) => {
     favoritesRef.current = next
     setFavoritesState(next)
-  }
-  const setStatusBoth = (next: FavoritesStatus) => {
-    statusRef.current = next
-    setStatus(next)
   }
 
   const publishFavorites = () =>
@@ -77,30 +75,23 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       ),
     )
 
-  const lock = () => {
-    clearStoredToken()
-    confirmed.current = NO_FAVORITES
-    setFavorites(NO_FAVORITES)
-    setStatusBoth('locked')
-  }
-
   const onLoaded = useEffectEvent((next: Favorites) => {
     confirmed.current = next
     publishFavorites()
-    setStatusBoth('ready')
+    setStatus('ready')
   })
   const onLoadError = useEffectEvent((error: unknown) => {
-    if (isUnauthorized(error)) {
-      lock()
-    } else if (isUnavailable(error)) {
-      setStatusBoth('off')
+    if (isUnavailable(error)) {
+      setStatus('off')
     } else {
-      console.error(error)
-      setStatusBoth('error')
+      if (!isUnauthorized(error)) console.error(error)
+      setStatus('error')
     }
   })
 
   useEffect(() => {
+    // The unlock request already returned this session's favorites.
+    if (initialFavorites) return
     const controller = new AbortController()
     const { signal } = controller
     fetchFavorites({ signal }).then(
@@ -116,47 +107,14 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       },
     )
     return () => controller.abort()
-  }, [])
-
-  const tryToken = async (token: string) => {
-    await queue.current
-    try {
-      confirmed.current = await fetchFavorites({ token })
-    } catch (error) {
-      if (isUnauthorized(error)) {
-        return false
-      }
-      throw error
-    }
-    setStoredToken(token)
-    publishFavorites()
-    setStatusBoth('ready')
-    return true
-  }
-
-  const [asking, setAsking] = useState(false)
-  const answer = useRef<((ok: boolean) => void) | null>(null)
-  const unlock = () =>
-    new Promise<boolean>((resolve) => {
-      answer.current?.(false)
-      answer.current = resolve
-      setAsking(true)
-    })
-  const closeDialog = (ok: boolean) => {
-    answer.current?.(ok)
-    answer.current = null
-    setAsking(false)
-  }
+  }, [initialFavorites])
 
   const toggle: FavoritesContextValue['toggle'] = async (
     lesson,
     sentences,
     ids,
   ) => {
-    if (statusRef.current === 'locked' && !(await unlock())) {
-      return
-    }
-    if (statusRef.current !== 'ready') {
+    if (status !== 'ready') {
       return
     }
     const next = toggleChange(
@@ -172,35 +130,29 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     pending.current.push({ change: next, at })
     setFavorites(applyChange(favoritesRef.current, next, at))
 
+    const session = getSession()
     const send = async () => {
-      if (statusRef.current !== 'ready') {
+      if (session !== getSession()) {
         return
       }
       try {
         confirmed.current = await saveFavoriteChange(next)
       } catch (error) {
-        if (isUnauthorized(error)) {
-          lock()
-        } else {
-          console.error(error)
-          window.alert('收藏没有保存，请稍后再试')
-          // Re-read in case the write reached the server.
-          try {
-            confirmed.current = await fetchFavorites()
-          } catch (refreshError) {
-            if (isUnauthorized(refreshError)) {
-              lock()
-            } else {
-              console.error(refreshError)
-            }
-          }
+        if (isUnauthorized(error) || session !== getSession()) return
+        console.error(error)
+        window.alert('收藏没有保存，请稍后再试')
+        // Re-read in case the write reached the server.
+        try {
+          confirmed.current = await fetchFavorites()
+        } catch (refreshError) {
+          if (!isUnauthorized(refreshError)) console.error(refreshError)
         }
       }
     }
 
     queue.current = queue.current.then(send).finally(() => {
       pending.current.shift()
-      if (statusRef.current === 'ready') {
+      if (session === getSession()) {
         publishFavorites()
       }
     })
@@ -210,41 +162,15 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const loadLessons: FavoritesContextValue['loadLessons'] = async (signal) => {
     await queue.current
     signal.throwIfAborted()
-    if (statusRef.current !== 'ready') {
+    if (status !== 'ready') {
       return null
     }
-    const token = getStoredToken()
-    try {
-      return await fetchFavoriteLessons(signal)
-    } catch (error) {
-      if (
-        isUnauthorized(error) &&
-        !signal.aborted &&
-        statusRef.current === 'ready' &&
-        token === getStoredToken()
-      ) {
-        lock()
-        return null
-      }
-      throw error
-    }
+    return fetchFavoriteLessons(signal)
   }
 
   return (
-    <Context value={{ favorites, status, tryToken, toggle, loadLessons }}>
+    <Context value={{ favorites, status, toggle, loadLessons }}>
       {children}
-      {asking && (
-        <TokenDialog
-          onSubmit={async (token) => {
-            const ok = await tryToken(token)
-            if (ok) {
-              closeDialog(true)
-            }
-            return ok
-          }}
-          onClose={() => closeDialog(false)}
-        />
-      )}
     </Context>
   )
 }

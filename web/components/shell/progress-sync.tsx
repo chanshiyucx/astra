@@ -23,13 +23,16 @@ export function ProgressSync() {
     const onVisibility = () =>
       void sync.refresh(document.visibilityState === 'hidden')
     // The home page waits for this before resuming the last lesson.
-    void sync
-      .refresh()
-      .finally(() => progressStore.setState({ remoteChecked: true }))
+    let active = true
+    void sync.refresh().finally(() => {
+      if (active) progressStore.setState({ remoteChecked: true })
+    })
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('online', refresh)
     return () => {
+      active = false
       sync.stop()
+      progressStore.setState({ remoteChecked: false })
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('online', refresh)
     }
