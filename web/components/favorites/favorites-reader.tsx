@@ -7,7 +7,7 @@ import { TokenUnlock } from '@/components/favorites/token-unlock'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
 import { buildPlaylist, playlistSignature } from '@/lib/favorites/playlist'
-import { useProgressLoaded } from '@/lib/progress'
+import { useProgressLoaded } from '@/lib/progress/local'
 import type { Sentence } from '@/lib/schema'
 
 export function FavoritesReader() {

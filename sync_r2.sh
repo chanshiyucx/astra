@@ -29,7 +29,7 @@ command -v rclone >/dev/null || { echo "❌ 未安装 rclone" >&2; exit 1; }
 
 # --checksum compares size + MD5 from the bucket listing, so no per-object HEAD requests for modtimes.
 # --s3-no-check-bucket: the bucket exists, and a bucket-scoped token may not call CreateBucket.
-# user/ holds what the website writes (favorites, stats): never pushed, pulled or deleted from here.
+# user/ holds what the website writes (favorites, progress, stats): never pushed, pulled or deleted from here.
 RCLONE_FLAGS=(--checksum --fast-list --s3-no-check-bucket --exclude ".DS_Store" --exclude "user/**" --transfers 8)
 # Flags for the transfer itself; built by appending so no empty array is expanded (macOS bash 3.2 + set -u).
 TRANSFER_FLAGS=("${RCLONE_FLAGS[@]}" --progress)

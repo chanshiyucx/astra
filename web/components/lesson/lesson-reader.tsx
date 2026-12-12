@@ -22,9 +22,15 @@ import {
 import { MobileHeader, useNav } from '@/components/shell/nav'
 import { placeFavorites } from '@/lib/favorites/model'
 import { prerollStart, resolvePreroll, stepSentence } from '@/lib/playback'
-import { progressStore, useProgress, useProgressLoaded } from '@/lib/progress'
+import {
+  progressStore,
+  useProgress,
+  useProgressLoaded,
+} from '@/lib/progress/local'
 import type { ReaderLesson } from '@/lib/schema'
 import { buildTimeline, type TimedWord } from '@/lib/timeline'
+
+type PositionSource = 'playback' | 'seek' | 'passive'
 
 type Props = {
   lessonId: string
@@ -47,7 +53,9 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
 
   useListenTracker(audioRef, () => lessonId)
 
-  const { wordAt, spans, spanIndex } = buildTimeline(lesson.sentences)
+  const { wordAt, spans, spanIndex, matchesSentence } = buildTimeline(
+    lesson.sentences,
+  )
   const loop = useLoop(spans.length)
   const metadataSeek = useMetadataSeek()
 
@@ -98,26 +106,59 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       ?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
   }
 
+  const loaded = useProgressLoaded()
+  const spot = useProgress((state) => state.lessons[lessonId])
+  const sentence = useRef<number | undefined>(undefined)
+
+  // An explicit play or seek can reclaim focus from another device even
+  // within the same sentence. The store skips writes when neither changed.
+  const rememberPosition = () => {
+    if (!loaded) return
+    const state = progressStore.getState()
+    if (sentence.current === undefined) {
+      state.setLesson(lessonId)
+    } else {
+      state.saveLesson(lessonId, sentence.current)
+    }
+  }
+
+  const highlight = (word: TimedWord | undefined, source: PositionSource) => {
+    setActive(word)
+    const start = word && spans[word.span].start
+    const changed = start !== sentence.current
+    sentence.current = start
+    if (
+      source === 'seek' ||
+      (source === 'playback' && changed && start !== undefined)
+    ) {
+      rememberPosition()
+    }
+  }
+
   const positionAudio = (
     audio: HTMLAudioElement,
     ms: number,
+    source: PositionSource,
     exact = false,
   ) => {
     metadataSeek.cancel()
     targetRef.current = exact ? null : ms
     audio.currentTime = (exact ? ms : prerollStart(ms)) / 1000
     const word = wordAt(ms)
-    setActive(word)
+    highlight(word, source)
     return word
   }
 
-  const seek = (ms: number, { play = false, exact = false } = {}) => {
+  const seek = (
+    ms: number,
+    { play = false, exact = false, restore = false } = {},
+  ) => {
     const audio = audioRef.current
     if (!audio) {
       return
     }
     resetManualScroll()
-    const word = positionAudio(audio, ms, exact)
+    const word = positionAudio(audio, ms, restore ? 'passive' : 'seek', exact)
     loop.follow(word?.span ?? 0)
     if (play) {
       playAudio(audio)
@@ -136,7 +177,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
           !audio.seeking &&
           audio.currentTime * 1000 >= spans[activeLoop.last].end))
     ) {
-      positionAudio(audio, spans[activeLoop.first].start)
+      positionAudio(audio, spans[activeLoop.first].start, 'playback')
       if (ended) {
         playAudio(audio)
       }
@@ -149,37 +190,29 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     if (!inPreroll) {
       targetRef.current = null
     }
-    setActive(wordAt(time))
+    highlight(wordAt(time), !audio.paused || ended ? 'playback' : 'passive')
   })
 
-  const loaded = useProgressLoaded()
-  const restored = useRef(false)
-  const restore = useEffectEvent(() => {
-    const spot = progressStore.getState().lessons[lessonId]
+  // Reconcile on mount, on reveal and when another device moves this lesson.
+  // Leave an already paused word in place if its sentence hasn't changed.
+  const follow = useEffectEvent((ms: number) => {
     const audio = audioRef.current
-    if (!spot || !audio || spot.ms <= 0) {
+    if (
+      !audio?.paused ||
+      (audio.readyState >= 1 && matchesSentence(ms, sentence.current))
+    ) {
       return
     }
-    positionAudio(audio, spot.ms)
-    // Retry once the media is seekable.
+    seek(ms, { restore: true })
     if (audio.readyState < 1) {
-      metadataSeek.schedule(audio, () => positionAudio(audio, spot.ms))
+      metadataSeek.schedule(audio, () => {
+        if (audio.paused) seek(ms, { restore: true })
+      })
     }
   })
   useEffect(() => {
-    if (loaded && !restored.current) {
-      restored.current = true
-      restore()
-    }
-  }, [loaded])
-
-  const saveLesson = useProgress((s) => s.saveLesson)
-  const sentenceStart = active && spans[active.span].start
-  useEffect(() => {
-    if (restored.current && sentenceStart !== undefined) {
-      saveLesson(lessonId, sentenceStart)
-    }
-  }, [sentenceStart, lessonId, saveLesson])
+    if (loaded && spot) follow(spot.ms)
+  }, [loaded, spot])
 
   const togglePlay = () => {
     const audio = audioRef.current
@@ -187,6 +220,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       return
     }
     if (audio.paused) {
+      rememberPosition()
       playAudio(audio)
     } else {
       audio.pause()

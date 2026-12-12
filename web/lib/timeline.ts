@@ -24,10 +24,17 @@ export function buildTimeline(sentences: ReaderSentence[]) {
   }
   words.sort((a, b) => a.start - b.start)
   const starts = words.map((w) => w.start)
+  const wordAt = (ms: number): TimedWord | undefined =>
+    words[indexAt(starts, ms)]
   return {
     spans,
     spanIndex,
-    wordAt: (ms: number): TimedWord | undefined => words[indexAt(starts, ms)],
+    wordAt,
+    matchesSentence(ms: number, currentStart: number | undefined) {
+      // Re-alignment can leave a saved time before the first timed word.
+      const word = wordAt(ms)
+      return word !== undefined && spans[word.span].start === currentStart
+    },
   }
 }
 

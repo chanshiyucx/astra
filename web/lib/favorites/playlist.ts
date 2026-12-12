@@ -1,4 +1,4 @@
-import type { FavoriteSpot } from '../progress.ts'
+import type { FavoriteSpot } from '../progress/model.ts'
 import type { Sentence } from '../schema.ts'
 import type { FavoriteLesson } from './model.ts'
 

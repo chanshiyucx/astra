@@ -241,13 +241,18 @@ export function usePlayerKeys(keys: PlayerKeys) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) {
       return
     }
+    if (document.querySelector('dialog:modal, main[inert]')) return
     const target = e.target instanceof Element ? e.target : null
+    // Enter opens a lesson and leaves keyboard focus on its link. Space
+    // should then control the player without scrolling the course list.
+    const playFromLesson =
+      e.key === ' ' && target?.closest('nav a[aria-current="page"]')
     if (
-      target?.closest(
+      !playFromLesson &&
+      (target?.closest(
         'aside, input, select, textarea, [contenteditable], [role="slider"]',
       ) ||
-      (e.key === ' ' && target?.closest('button, a')) ||
-      document.querySelector('dialog:modal, main[inert]')
+        (e.key === ' ' && target?.closest('button, a')))
     ) {
       return
     }

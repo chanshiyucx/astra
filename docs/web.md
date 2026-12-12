@@ -8,7 +8,7 @@ pipeline ──▶ pipeline/library/ ──同步──▶ R2（自定义域名�
                          Vercel 上的 Next.js ──读取─┘   浏览器 <audio> 直接从 R2 播放
 ```
 
-- **收藏的句子**和**学习统计**是仅有的由网页写入的数据：同一个桶里的 `user/favorites.json` 和 `user/stats.json`，由 `/api/favorites`、`/api/stats` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5、9 节）。
+- **收藏的句子**、**播放进度**和**学习统计**是仅有的由网页写入的数据：同一个桶里的 `user/favorites.json`、`user/progress.json` 和 `user/stats.json`，由 `/api/favorites`、`/api/progress`、`/api/stats` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5、6、9 节）。
 - **代码和内容分开发布**。新增一课只需跑完流程，再运行 `./sync_r2.sh` 同步到 R2，不用改代码。
 - 页面在服务端读取 `catalog.json` 和 `alignment.json`，用 `"use cache"` 缓存：课程列表 `hours`，单课 `days`。浏览器只直接请求音频，`<audio>` 播放跨域文件不需要 CORS，所以 R2 不用配置 CORS 规则。
 - 构建时 `generateStaticParams` 会把已有课程预渲染成静态页。之后新增的课程第一次访问时按需渲染并缓存，同时列表在 1 小时内更新。想立即生效就在 Vercel 重新部署。读取 R2 的 `fetch` 都加了 `cache: "no-store"`，缓存只由 `"use cache"` 管理；否则 `fetch` 的结果会另外存进 `.next/cache`，而 Vercel 会在两次构建之间保留它，重新部署后仍可能读到旧内容。
@@ -25,6 +25,7 @@ lessons/<dir>/audio.mp3         与对齐时使用的音频为同一文件
 
 ```
 user/favorites.json             收藏，由网页写入，格式见第 5 节
+user/progress.json              播放进度，由网页写入，格式见第 6 节
 user/stats.json                 学习统计，由网页写入，格式见第 9 节
 ```
 
@@ -49,6 +50,7 @@ web/
     api/favorites/route.ts   收藏接口：GET 读全部，POST 改一处，都要口令
     api/favorites/sentences/route.ts  收藏页的数据：每句的原文、单词时间和音频地址
     api/stats/route.ts       统计接口：GET 读全部，POST 加一次上传，都要口令；都附带每课听过的句数
+    api/progress/route.ts    进度接口：GET 读，POST 合并一台设备的进度并返回结果，都要口令
     lessons/[id]/page.tsx    按 slug 查 catalog，读取数据并渲染 LessonReader
   components/
     shell/
@@ -56,6 +58,7 @@ web/
       lesson-nav.tsx         侧栏的两个 tab（全部课程 / 我的收藏）和共用的课程列表
       nav.tsx                侧栏、手机顶栏和抽屉开关
       progress-hydration.tsx 首次渲染后读入本地保存的进度
+      progress-sync.tsx      进度同步：打开和回到页面时拉取，改动后和页面隐藏时上传
       resume-lesson.tsx      首页跳到上次读的课程
       stats-entry.tsx        侧栏底部的学习统计入口：今天的时长、连续天数和本周
       logo.tsx               标志（改图形时同步 app/icon.svg）
@@ -100,10 +103,15 @@ web/
       client.ts              浏览器端统计 API
       store.ts               打开 user/stats.json（server-only）
     user-data.ts             user/ 下 JSON 文件的 R2 与开发本地存储、请求口令校验（server-only）
-    api-client.ts            浏览器端调用本站接口：带上口令、HTTP 错误、口令存取（收藏和统计共用）
+    api-client.ts            浏览器端调用本站接口：带上口令、HTTP 错误、口令存取（收藏、进度和统计共用）
     versioned.ts             带版本的读改写与冲突重试
     playback.ts              循环、预卷和切句规则
-    progress.ts              播放进度（zustand + persist，只存本地）：当前课程、每课位置、收藏页位置
+    progress/
+      model.ts               进度格式和合并规则（逐项保留较新的）
+      local.ts               本机的进度（zustand + persist）：当前课程、每课位置、收藏页位置
+      sync.ts                与服务器的拉取和上传
+      client.ts              浏览器端进度 API
+      store.ts               打开 user/progress.json（server-only）
     timeline.ts              时间轴与二分查找
     cn.ts                    用 clsx 和 tailwind-merge 合并 class
   styles/                    全局样式，由 layout.tsx 引入 tailwindcss.css
@@ -170,9 +178,9 @@ Next.js 可以隐藏并保留离开的页面。离开时两个播放器都会暂
 
 ## 6. 播放进度
 
-只存在本机（`localStorage` 的 `astra.progress`，`lib/progress.ts`，用 zustand 的 persist），不跨设备同步：
+页面读写的是本机的一份（`localStorage` 的 `astra.progress`，`lib/progress/local.ts`，用 zustand 的 persist），后台再和服务器的 `user/progress.json` 同步，所以换一台设备也能接着读：
 
-- `lesson`：当前课程，两个 tab 共用。打开一课、在收藏页点课程或播放到另一课时改变；只是切 tab 看一眼不会改变。首页 `/` 有它就直接打开这一课。
+- `lesson`：当前课程，两个 tab 共用。打开一课、主动播放或跳转、读一课时换句、在收藏页点课程或播放到另一课时改变。另一台设备切课后，在本机继续播放同一句也会切回本课。只是切 tab 看一眼不会改变。首页 `/` 有它就直接打开这一课。
 - `lessons`：每课读到的句子，存句子的开始时间（毫秒）——重新对齐后句子 id 可能变，时间不会。换句时保存；最多记 100 课，最久没读的先删。
 - `favorites`：收藏页的位置，存课程、句子 id 和原文；那句取消收藏了就落到它后面的一句。
 
@@ -188,6 +196,30 @@ Next.js 可以隐藏并保留离开的页面。离开时两个播放器都会暂
 第二种情况当前课程不变，切回「全部课程」还是原来那一课。
 
 保存的进度在首次渲染之后才读入（`skipHydration`，由 `ProgressHydration` 触发），所以服务端渲染的 HTML 与浏览器第一次渲染一致；恢复位置的代码等 `useProgressLoaded()` 为真再执行。
+
+**同步**（`lib/progress/sync.ts`、`components/shell/progress-sync.tsx`）：用收藏的口令，没解锁时只存本机，和以前一样。
+
+- 每一项（`lesson`、每课的位置、`favorites`）都记着改动时间 `at`，合并时逐项保留较新的。同一设备连续操作时保证时间递增。不同设备的时间相同时，用课程 ID、句子开始时间或收藏句子的内容打破平局，保证两边得到相同的结果。
+- **同步时机**：页面加载、回到前台和网络恢复时同步。有待上传的改动就直接 POST 整份进度（最多 100 课），否则 GET。两种请求都会返回服务器的最新进度。
+- **上传**：本机改动后等 15 秒批量上传。上一笔尚未完成时等它结束再发，页面隐藏时立即用 `keepalive` 发送最新进度。网络请求失败后从 15 秒开始重试，间隔逐次翻倍，最长 2 分钟。口令失效时停止同步。
+- 本地存储仍然是主数据，打开页面立即恢复位置，不用等网络。服务器确认上传且本机没有后续改动时才清除 `dirty` 标记，上传中刷新也能补传。
+- **正在打开的课**：暂停时跟随另一台设备的新位置，切回被 Next.js 保留的课程时也会核对位置。单句循环随之移动，跳到 AB 范围外时退出循环。正在播放时不中断，下一次换句会保存本机进度。
+- **收藏页**：打开时只恢复位置，使用当前显示的课程高亮侧栏。页面打开期间不跟随远端进度，下次打开时再用新位置。
+- 旧版本只存本地的进度（persist 版本 1）在迁移时把改动时间记为 0，所以服务器上已有的进度优先，服务器上没有的项会上传。
+- 各设备的时钟有误差，相差几秒内的两次改动先后可能判断错，对进度影响很小。
+
+格式（`user/progress.json`）：
+
+```json
+{
+  "schema": 1,
+  "lesson": { "id": "0002-getting-up", "at": 1797000000000 },
+  "lessons": { "0002-getting-up": { "ms": 41250, "at": 1797000000000 } },
+  "favorites": { "spot": { "lesson": "0001-introducing-yourself", "sentence": 12, "text": "Nice to meet you." }, "at": 1796990000000 }
+}
+```
+
+`favorites.spot` 为 `null` 表示收藏列表播放到了最后。存在哪和收藏相同（第 5 节的表），开发时没有 R2 密钥就写本地 `pipeline/library/user/progress.json`。
 
 ## 7. 主题
 

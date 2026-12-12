@@ -53,6 +53,17 @@ describe('timeline helpers', () => {
     assert.equal(wordAt(686395), seeking)
   })
 
+  it('only skips restoring a saved time when it resolves to the current sentence', () => {
+    const { matchesSentence } = buildTimeline([
+      sentence(0, 1090, 2000, [{ start: 1090, end: 2000 }]),
+      sentence(1, 2400, 3000, [{ start: 2400, end: 3000 }]),
+    ])
+    assert.equal(matchesSentence(880, undefined), false)
+    assert.equal(matchesSentence(880, 1090), false)
+    assert.equal(matchesSentence(1200, 1090), true)
+    assert.equal(matchesSentence(2400, 1090), false)
+  })
+
   it('builds sentence spans with fallback end times', () => {
     const { spans } = buildTimeline([
       sentence(0, null, null, []),

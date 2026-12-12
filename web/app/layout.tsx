@@ -7,6 +7,7 @@ import { LessonList, LessonListSkeleton } from '@/components/shell/lesson-list'
 import { Logo } from '@/components/shell/logo'
 import { CloseSidebar, NavProvider, Sidebar } from '@/components/shell/nav'
 import { ProgressHydration } from '@/components/shell/progress-hydration'
+import { ProgressSync } from '@/components/shell/progress-sync'
 import { StatsEntry } from '@/components/shell/stats-entry'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
 import { StatsSync } from '@/components/stats/stats-sync'
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <ThemeProvider defaultTheme="system" enableSystem>
           <ProgressHydration />
           <FavoritesProvider>
+            <ProgressSync />
             <StatsSync />
             <NavProvider>
               <div className="flex h-dvh">

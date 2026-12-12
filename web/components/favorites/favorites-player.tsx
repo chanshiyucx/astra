@@ -34,7 +34,7 @@ import {
   resolvePreroll,
   stepSentence,
 } from '@/lib/playback'
-import { progressStore, type FavoritesJump } from '@/lib/progress'
+import { progressStore } from '@/lib/progress/local'
 import type { Sentence } from '@/lib/schema'
 import { indexAt } from '@/lib/timeline'
 
@@ -79,21 +79,20 @@ function useGapTimer() {
   }
 }
 
-function useFavoritesReveal({
-  items,
-  listRef,
-  startAt,
-  jumpN,
-  curRef,
-  onJumpToFirst,
-}: {
-  items: FavoriteItem[]
-  listRef: RefObject<HTMLDivElement | null>
-  startAt: number | null
-  jumpN: number
-  curRef: RefObject<number | null>
-  onJumpToFirst: (first: number, mode: FavoritesJump['mode']) => void
-}) {
+function savedPlace(items: FavoriteItem[]) {
+  const state = progressStore.getState()
+  return startingPlace(items, {
+    lesson: state.lesson?.id ?? null,
+    favorites: state.favorites?.spot ?? null,
+  })
+}
+
+function useFavoritesReveal(
+  items: FavoriteItem[],
+  listRef: RefObject<HTMLDivElement | null>,
+  onRestore: (i: number | null) => void,
+  onJump: (i: number) => void,
+) {
   const reveal = (i: number, smooth: boolean) => {
     const behavior = smooth ? 'smooth' : 'instant'
     if (i === 0 || items[i - 1].lesson !== items[i].lesson) {
@@ -107,60 +106,24 @@ function useFavoritesReveal({
     }
   }
 
-  // Next.js reruns effects when revealing a route.
-  const opened = useRef(false)
+  // Re-read the saved spot when a retained route becomes visible. Merely
+  // revealing a sentence must never give old local progress a fresh timestamp.
   const open = useEffectEvent(() => {
-    if (startAt !== null) {
-      reveal(startAt, false)
-      progressStore
-        .getState()
-        .saveFavorite(spotOf(items[startAt]), { preserveLessonFocus: true })
-    }
+    const i = savedPlace(items)
+    onRestore(i)
+    if (i !== null) reveal(i, false)
+  })
+  const jump = useEffectEvent((lesson: string) => {
+    const first = items.findIndex((it) => it.lesson.id === lesson)
+    if (first < 0) return
+    onJump(first)
+    reveal(first, true)
   })
   useEffect(() => {
-    if (!opened.current) {
-      opened.current = true
-      open()
-    }
-  }, [])
-
-  const handledJump = useRef(jumpN)
-  const handleJump = useEffectEvent((jump: FavoritesJump | null) => {
-    if (!jump || jump.n === handledJump.current) {
-      return
-    }
-    handledJump.current = jump.n
-    const first = items.findIndex((it) => it.lesson.id === jump.lesson)
-    if (first < 0) {
-      return
-    }
-    const i = curRef.current
-    if (
-      jump.mode === 'keep' &&
-      i !== null &&
-      items[i].lesson.id === jump.lesson
-    ) {
-      reveal(i, false)
-      return
-    }
-    onJumpToFirst(first, jump.mode)
-    reveal(first, jump.mode === 'first')
-  })
-
-  useEffect(() => {
-    let active = true
-    queueMicrotask(() => {
-      if (active) {
-        handleJump(progressStore.getState().jump)
-      }
+    open()
+    return progressStore.subscribe((state, prev) => {
+      if (state.jump && state.jump !== prev.jump) jump(state.jump.lesson)
     })
-    const unsubscribe = progressStore.subscribe((state) =>
-      handleJump(state.jump),
-    )
-    return () => {
-      active = false
-      unsubscribe()
-    }
   }, [])
 }
 
@@ -172,15 +135,15 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   const playing = usePlaying(audioRef) || gap.resting
   const metadataSeek = useMetadataSeek()
 
-  const [{ startAt, jumpN }] = useState(() => {
-    const state = progressStore.getState()
-    return {
-      startAt: startingPlace(items, state),
-      jumpN: state.jump?.n ?? 0,
+  const [cur, setCur] = useState(() => savedPlace(items))
+  const curRef = useRef(cur)
+  const displayedFavorite = cur === null ? null : items[cur].lesson.id
+  useEffect(() => {
+    progressStore.setState({ displayedFavorite })
+    return () => {
+      progressStore.setState({ displayedFavorite: null })
     }
-  })
-  const curRef = useRef<number | null>(startAt)
-  const [cur, setCur] = useState<number | null>(startAt)
+  }, [displayedFavorite])
   const [word, setWord] = useState(-1)
   const loop = useLoop(items.length)
   const srcRef = useRef<string | null>(null)
@@ -205,11 +168,9 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     {
       play = true,
       targetMs,
-      preserveLessonFocus = false,
     }: {
       play?: boolean
       targetMs?: number
-      preserveLessonFocus?: boolean
     } = {},
   ) => {
     const audio = audioRef.current
@@ -224,7 +185,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     targetRef.current = target
     curRef.current = i
     setCur(i)
-    progressStore.getState().saveFavorite(spotOf(item), { preserveLessonFocus })
+    progressStore.getState().saveFavorite(spotOf(item))
     const k = indexAt(item.starts, target)
     setWord(k < 0 ? -1 : item.words[k])
     resetManualScroll()
@@ -274,7 +235,12 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   useAudioClock(audioRef, (audio, ended) => {
     const i = curRef.current
     const item = i === null ? undefined : items[i]
-    if (i === null || !item || audio.readyState < 1) {
+    if (
+      i === null ||
+      !item ||
+      srcRef.current !== item.lesson.audio ||
+      audio.readyState < 1
+    ) {
       return
     }
     const ms = audio.currentTime * 1000
@@ -295,20 +261,28 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     }
   })
 
-  useFavoritesReveal({
+  useFavoritesReveal(
     items,
     listRef,
-    startAt,
-    jumpN,
-    curRef,
-    onJumpToFirst: (first, mode) => {
-      const audio = audioRef.current
-      const playingNow = (audio !== null && !audio.paused) || gap.isActive()
-      go(first, { play: playingNow, preserveLessonFocus: mode === 'keep' })
+    (i) => {
+      if (curRef.current === i) return
+      curRef.current = i
+      srcRef.current = null
+      targetRef.current = null
+      setCur(i)
+      setWord(-1)
+      if (i !== null) loop.follow(i)
       // Hold auto-scroll briefly so it doesn't yank the section heading off-screen.
       onManualScroll()
     },
-  })
+    (first) => {
+      const audio = audioRef.current
+      const playingNow = (audio !== null && !audio.paused) || gap.isActive()
+      go(first, { play: playingNow })
+      // Hold auto-scroll briefly so it doesn't yank the section heading off-screen.
+      onManualScroll()
+    },
+  )
 
   const togglePlay = () => {
     const audio = audioRef.current
@@ -339,9 +313,13 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       go(0, { play: false })
       return
     }
+    const elapsed =
+      srcRef.current === items[i].lesson.audio
+        ? audio.currentTime * 1000 - items[i].start
+        : 0
     const target = stepSentence(
       i,
-      audio.currentTime * 1000 - items[i].start,
+      elapsed,
       direction,
       items.length,
       loop.getLoop(),

@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  it,
+  mock,
+  type TestContext,
+} from 'node:test'
+import { NO_PROGRESS, type ProgressData } from './model.ts'
+
+// Zustand captures the storage at import time. Use the actual persistence
+// middleware so we can inspect what a reload would see during a request.
+const storage = new Map<string, string>()
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  },
+})
+const { progressStore } = await import('./local.ts')
+const { createProgressSync } = await import('./sync.ts')
+
+function persisted() {
+  return JSON.parse(storage.get('astra.progress')!).state
+}
+
+function session(
+  t: TestContext,
+  overrides: Partial<Parameters<typeof createProgressSync>[0]>,
+) {
+  const sync = createProgressSync({
+    fetchProgress: async () => NO_PROGRESS,
+    uploadProgress: async (data) => data,
+    isUnauthorized: () => false,
+    ...overrides,
+  })
+  t.after(sync.stop)
+  return sync
+}
+
+describe('progress sync', () => {
+  beforeEach(() => {
+    mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 })
+    progressStore.setState(progressStore.getInitialState(), true)
+  })
+
+  afterEach(() => mock.timers.reset())
+
+  it('persists pending edits until acknowledged and resends after a reload', async (t) => {
+    const pending = Promise.withResolvers<ProgressData>()
+    const first = session(t, { uploadProgress: () => pending.promise })
+    progressStore.getState().saveLesson('a', 2000)
+    const request = first.refresh()
+    assert.equal(persisted().dirty, true)
+    assert.equal(persisted().revision, undefined)
+    first.stop()
+    await progressStore.persist.rehydrate()
+    const upload = t.mock.fn(async (data: ProgressData) => data)
+    const second = session(t, { uploadProgress: upload })
+    await second.refresh()
+    assert.equal(upload.mock.calls[0].arguments[0].lessons.a.ms, 2000)
+    assert.equal(persisted().dirty, false)
+    pending.resolve({ ...NO_PROGRESS, lesson: { id: 'stale', at: 9000 } })
+    await request
+    assert.equal(persisted().lesson.id, 'a')
+  })
+
+  it('keeps a later backwards seek dirty when an older upload succeeds', async (t) => {
+    const pending = Promise.withResolvers<ProgressData>()
+    const snapshots: ProgressData[] = []
+    const sync = session(t, {
+      uploadProgress: async (data) => {
+        snapshots.push(data)
+        return snapshots.length === 1 ? pending.promise : data
+      },
+    })
+    progressStore.getState().saveLesson('a', 2000)
+    const request = sync.refresh()
+    progressStore.getState().saveLesson('a', 1000)
+    pending.resolve(snapshots[0])
+    await request
+    assert.equal(persisted().dirty, true)
+    mock.timers.tick(15_000)
+    assert.equal(snapshots[1].lessons.a.ms, 1000)
+    await Promise.resolve()
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('flushes immediately when a slow upload outlasts the next timer', async (t) => {
+    const pending = Promise.withResolvers<ProgressData>()
+    const upload = t.mock.fn((data: ProgressData) =>
+      data.lesson?.id === 'a' ? pending.promise : Promise.resolve(data),
+    )
+    const sync = session(t, { uploadProgress: upload })
+    progressStore.getState().setLesson('a')
+    const request = sync.refresh()
+    progressStore.getState().setLesson('b')
+    mock.timers.tick(15_000)
+    assert.equal(upload.mock.callCount(), 1)
+    pending.resolve(upload.mock.calls[0].arguments[0])
+    await request
+    assert.equal(upload.mock.calls[1].arguments[0].lesson?.id, 'b')
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('sends the latest snapshot on hide without waiting for the normal upload', async (t) => {
+    const pending = Promise.withResolvers<ProgressData>()
+    const upload = t.mock.fn((data: ProgressData, keepalive: boolean) =>
+      keepalive ? Promise.resolve(data) : pending.promise,
+    )
+    const sync = session(t, { uploadProgress: upload })
+    progressStore.getState().setLesson('a')
+    const request = sync.refresh()
+    progressStore
+      .getState()
+      .saveFavorite({ lesson: 'b', sentence: 4, text: 'Hi.' })
+    await sync.refresh(true)
+    assert.equal(upload.mock.calls[1].arguments[1], true)
+    assert.equal(upload.mock.calls[1].arguments[0].favorites?.spot?.sentence, 4)
+    assert.equal(persisted().dirty, false)
+    pending.reject(new Error('superseded'))
+    await request
+    mock.timers.tick(30_000)
+    assert.equal(upload.mock.callCount(), 2)
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('retries failed pulls and uploads without a visibility change', async (t) => {
+    t.mock.method(console, 'error', () => {})
+    const fetchProgress = t.mock.fn(async () => NO_PROGRESS)
+    const uploadProgress = t.mock.fn(async (data: ProgressData) => data)
+    const offline = async () => {
+      throw new Error('offline')
+    }
+    fetchProgress.mock.mockImplementationOnce(offline)
+    uploadProgress.mock.mockImplementationOnce(offline)
+    const sync = session(t, { fetchProgress, uploadProgress })
+    await sync.refresh()
+    mock.timers.tick(15_000)
+    await Promise.resolve()
+    assert.equal(fetchProgress.mock.callCount(), 2)
+    progressStore.getState().setLesson('a')
+    await sync.refresh()
+    assert.equal(persisted().dirty, true)
+    mock.timers.tick(15_000)
+    await Promise.resolve()
+    assert.equal(uploadProgress.mock.callCount(), 2)
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('stops retrying on an invalid token and preserves unsent changes', async (t) => {
+    const uploadProgress = t.mock.fn(async () => {
+      throw new Error('locked')
+    })
+    const sync = session(t, { uploadProgress, isUnauthorized: () => true })
+    progressStore.getState().setLesson('a')
+    await sync.refresh()
+    progressStore.getState().setLesson('b')
+    mock.timers.tick(120_000)
+    assert.equal(uploadProgress.mock.callCount(), 1)
+    assert.equal(persisted().dirty, true)
+  })
+
+  it('reclaims a lesson on the same sentence after another device switches lessons', async (t) => {
+    const sync = session(t, {
+      fetchProgress: async () => ({
+        ...NO_PROGRESS,
+        lesson: { id: 'b', at: 2000 },
+      }),
+    })
+    const { saveLesson } = progressStore.getState()
+    saveLesson('a', 1000)
+    await sync.refresh()
+    await sync.refresh()
+    assert.equal(persisted().lesson.id, 'b')
+    assert.equal(persisted().dirty, false)
+
+    saveLesson('a', 1000)
+    assert.equal(persisted().lesson.id, 'a')
+    assert.equal(persisted().dirty, true)
+    await sync.refresh()
+    saveLesson('a', 1000)
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('ignores repeated saves of the same favorite spot', async (t) => {
+    const upload = t.mock.fn(async (data: ProgressData) => data)
+    const sync = session(t, { uploadProgress: upload })
+    const spot = { lesson: 'a', sentence: 1, text: 'Hi.' }
+    progressStore.getState().saveFavorite(spot)
+    await sync.refresh()
+    assert.equal(upload.mock.callCount(), 1)
+    progressStore.getState().saveFavorite({ ...spot })
+    mock.timers.tick(30_000)
+    assert.equal(upload.mock.callCount(), 1)
+    assert.equal(persisted().dirty, false)
+    // Saving a finished playlist once marks dirty; repeating null does not.
+    progressStore.getState().saveFavorite(null)
+    await sync.refresh()
+    assert.equal(upload.mock.callCount(), 2)
+    progressStore.getState().saveFavorite(null)
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('keeps retry backoff when edits arrive during a failing upload', async (t) => {
+    t.mock.method(console, 'error', () => {})
+    const secondAttempt = Promise.withResolvers<ProgressData>()
+    let calls = 0
+    const uploadProgress = t.mock.fn((data: ProgressData) => {
+      calls++
+      if (calls === 1) return Promise.reject(new Error('offline'))
+      if (calls === 2) return secondAttempt.promise
+      return Promise.resolve(data)
+    })
+    const sync = session(t, { uploadProgress })
+    progressStore.getState().setLesson('a')
+    await sync.refresh()
+    // First failure schedules 15s backoff; next failure will back off 30s.
+    mock.timers.tick(15_000)
+    assert.equal(uploadProgress.mock.callCount(), 2)
+    progressStore.getState().setLesson('b')
+    secondAttempt.reject(new Error('still offline'))
+    await Promise.resolve()
+    await Promise.resolve()
+    mock.timers.tick(29_000)
+    assert.equal(uploadProgress.mock.callCount(), 2)
+    mock.timers.tick(1_000)
+    await Promise.resolve()
+    assert.equal(uploadProgress.mock.callCount(), 3)
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('skips store notifications when a remote pull changes nothing', async (t) => {
+    const remote: ProgressData = {
+      ...NO_PROGRESS,
+      lesson: { id: 'a', at: 500 },
+      lessons: { a: { ms: 1000, at: 500 } },
+    }
+    const sync = session(t, {
+      fetchProgress: async () => structuredClone(remote),
+    })
+    await sync.refresh()
+    const onChange = t.mock.fn()
+    const unsubscribe = progressStore.subscribe(onChange)
+    t.after(unsubscribe)
+    await sync.refresh()
+    assert.equal(onChange.mock.callCount(), 0)
+  })
+})

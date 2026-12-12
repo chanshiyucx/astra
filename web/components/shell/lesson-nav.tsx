@@ -3,11 +3,11 @@
 import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { useNav } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
-import { useProgress } from '@/lib/progress'
+import { useProgress, useProgressLoaded } from '@/lib/progress/local'
 import { formatTime } from '@/lib/timeline'
 
 export type LessonItem = {
@@ -36,8 +36,9 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const pathname = usePathname()
   const { open, setOpen, playingLesson } = useNav()
   const list = useRef<HTMLElement>(null)
-  const focus = useProgress((s) => s.lesson)
-  const favoritesAt = useProgress((s) => s.favorites?.lesson ?? null)
+  const loaded = useProgressLoaded()
+  const focus = useProgress((s) => s.lesson?.id ?? null)
+  const favoritesAt = useProgress((s) => s.displayedFavorite)
   const setLesson = useProgress((s) => s.setLesson)
   const jumpFavorites = useProgress((s) => s.jumpFavorites)
   const { favorites, status } = useFavoritesContext()
@@ -47,10 +48,10 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const opened = parseOpenedLesson(pathname)
 
   useEffect(() => {
-    if (opened) {
+    if (loaded && opened) {
       setLesson(opened)
     }
-  }, [opened, setLesson])
+  }, [loaded, opened, setLesson])
 
   useEffect(() => {
     const current = list.current?.querySelector('[aria-current]')
@@ -63,6 +64,12 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
     0,
   )
   const lessonsHref = (focus ? `/lessons/${focus}` : '/') as Route
+
+  const finishSelection = (event: MouseEvent<HTMLElement>) => {
+    // Release pointer focus for player shortcuts, but keep the keyboard's Tab position.
+    if (event.detail > 0) event.currentTarget.blur()
+    setOpen(false)
+  }
 
   return (
     <>
@@ -86,7 +93,6 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           href={FAVORITES_PATH}
           active={onFavorites}
           count={countsReady ? totalFavorites : null}
-          onClick={() => !onFavorites && focus && jumpFavorites(focus, 'keep')}
         >
           我的收藏
         </Tab>
@@ -111,10 +117,10 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                         type="button"
                         disabled={!countsReady || count === 0}
                         aria-current={active ? 'location' : undefined}
-                        onClick={() => {
+                        onClick={(event) => {
                           setLesson(lesson.id)
-                          jumpFavorites(lesson.id, 'first')
-                          setOpen(false)
+                          jumpFavorites(lesson.id)
+                          finishSelection(event)
                         }}
                         className={cn(
                           rowClass(active),
@@ -136,7 +142,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                     <li key={lesson.id}>
                       <Link
                         href={`/lessons/${lesson.id}` as Route}
-                        onClick={() => setOpen(false)}
+                        onClick={finishSelection}
                         aria-current={active ? 'page' : undefined}
                         className={rowClass(active)}
                       >
@@ -159,7 +165,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
 function rowClass(active: boolean) {
   return cn(
-    'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors',
+    'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors focus-visible:bg-accent/10 focus-visible:outline-hidden',
     active
       ? 'bg-surface before:absolute before:left-0 before:h-4 before:w-0.75 before:rounded-full before:bg-accent'
       : 'hover:bg-overlay',
@@ -211,7 +217,7 @@ function LessonRow({
         }
         lang="en"
         className={cn(
-          'min-w-0 flex-1 truncate text-[13px]',
+          'min-w-0 flex-1 truncate text-[13px] decoration-accent underline-offset-4 group-focus-visible/lesson:underline',
           active && 'font-bold',
         )}
       >
@@ -253,18 +259,15 @@ function Tab({
   href,
   active,
   count,
-  onClick,
   children,
 }: {
   href: Route
   active: boolean
   count: number | null
-  onClick?: () => void
   children: ReactNode
 }) {
   return (
     <Link
-      onClick={onClick}
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cn(
