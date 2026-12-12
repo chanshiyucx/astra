@@ -9,24 +9,33 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { TokenUnlock } from '@/components/favorites/token-unlock'
+import { TokenDialog } from '@/components/favorites/token-unlock'
+import {
+  clearStoredToken,
+  fetchFavoriteLessons,
+  fetchFavorites,
+  getStoredToken,
+  isUnauthorized,
+  isUnavailable,
+  saveFavoriteChange,
+  setStoredToken,
+} from '@/lib/favorites/client'
 import {
   applyChange,
-  favoritesSchema,
   NO_FAVORITES,
   toggleChange,
+  type FavoriteLesson,
   type Favorites,
   type FavoritesChange,
-} from '@/lib/favorites'
-import { callFavorites, HttpError, TOKEN_KEY } from '@/lib/favorites-client'
+} from '@/lib/favorites/model'
 
-type FavoritesStatus = 'loading' | 'ready' | 'locked' | 'off' | 'error'
+export type FavoritesStatus = 'loading' | 'ready' | 'locked' | 'off' | 'error'
 
 type PendingChange = { change: FavoritesChange; at: string }
 
 const RESOLVED = Promise.resolve()
 
-type FavoritesContext = {
+type FavoritesContextValue = {
   favorites: Favorites
   status: FavoritesStatus
   tryToken: (token: string) => Promise<boolean>
@@ -35,10 +44,10 @@ type FavoritesContext = {
     sentences: { id: number; text: string }[],
     ids: number[],
   ) => Promise<void>
-  saved: () => Promise<void>
+  loadLessons: (signal: AbortSignal) => Promise<FavoriteLesson[] | null>
 }
 
-const Context = createContext<FavoritesContext | null>(null)
+const Context = createContext<FavoritesContextValue | null>(null)
 
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [favorites, setFavoritesState] = useState<Favorites>(NO_FAVORITES)
@@ -67,7 +76,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     )
 
   const lock = () => {
-    localStorage.removeItem(TOKEN_KEY)
+    clearStoredToken()
     confirmed.current = NO_FAVORITES
     setFavorites(NO_FAVORITES)
     setStatusBoth('locked')
@@ -78,50 +87,46 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     publishFavorites()
     setStatusBoth('ready')
   })
-  const onLoadError = useEffectEvent((e: unknown) => {
-    if (e instanceof HttpError && e.status === 401) {
+  const onLoadError = useEffectEvent((error: unknown) => {
+    if (isUnauthorized(error)) {
       lock()
-    } else if (e instanceof HttpError && e.status === 503) {
+    } else if (isUnavailable(error)) {
       setStatusBoth('off')
     } else {
-      console.error(e)
+      console.error(error)
       setStatusBoth('error')
     }
   })
+
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    callFavorites('', { signal })
-      .then((body) => favoritesSchema.parse(body))
-      .then(
-        (next) => {
-          if (!signal.aborted) {
-            onLoaded(next)
-          }
-        },
-        (e: unknown) => {
-          if (!signal.aborted) {
-            onLoadError(e)
-          }
-        },
-      )
+    fetchFavorites({ signal }).then(
+      (next) => {
+        if (!signal.aborted) {
+          onLoaded(next)
+        }
+      },
+      (error: unknown) => {
+        if (!signal.aborted) {
+          onLoadError(error)
+        }
+      },
+    )
     return () => controller.abort()
   }, [])
 
   const tryToken = async (token: string) => {
     await queue.current
     try {
-      const body = await callFavorites('', {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      confirmed.current = favoritesSchema.parse(body)
-    } catch (e) {
-      if (e instanceof HttpError && e.status === 401) {
+      confirmed.current = await fetchFavorites({ token })
+    } catch (error) {
+      if (isUnauthorized(error)) {
         return false
       }
-      throw e
+      throw error
     }
-    localStorage.setItem(TOKEN_KEY, token)
+    setStoredToken(token)
     publishFavorites()
     setStatusBoth('ready')
     return true
@@ -141,7 +146,11 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     setAsking(false)
   }
 
-  const toggle: FavoritesContext['toggle'] = async (lesson, sentences, ids) => {
+  const toggle: FavoritesContextValue['toggle'] = async (
+    lesson,
+    sentences,
+    ids,
+  ) => {
     if (statusRef.current === 'locked' && !(await unlock())) {
       return
     }
@@ -160,30 +169,24 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     const at = new Date().toISOString()
     pending.current.push({ change: next, at })
     setFavorites(applyChange(favoritesRef.current, next, at))
+
     const send = async () => {
       if (statusRef.current !== 'ready') {
         return
       }
       try {
-        const body = await callFavorites('', {
-          method: 'POST',
-          body: JSON.stringify(next),
-        })
-        confirmed.current = favoritesSchema.parse(body)
-      } catch (e) {
-        if (e instanceof HttpError && e.status === 401) {
+        confirmed.current = await saveFavoriteChange(next)
+      } catch (error) {
+        if (isUnauthorized(error)) {
           lock()
         } else {
-          console.error(e)
+          console.error(error)
           window.alert('收藏没有保存，请稍后再试')
           // Re-read in case the write reached the server.
           try {
-            confirmed.current = favoritesSchema.parse(await callFavorites())
+            confirmed.current = await fetchFavorites()
           } catch (refreshError) {
-            if (
-              refreshError instanceof HttpError &&
-              refreshError.status === 401
-            ) {
+            if (isUnauthorized(refreshError)) {
               lock()
             } else {
               console.error(refreshError)
@@ -192,6 +195,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         }
       }
     }
+
     queue.current = queue.current.then(send).finally(() => {
       pending.current.shift()
       if (statusRef.current === 'ready') {
@@ -201,10 +205,31 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     await queue.current
   }
 
-  const saved = () => queue.current
+  const loadLessons: FavoritesContextValue['loadLessons'] = async (signal) => {
+    await queue.current
+    signal.throwIfAborted()
+    if (statusRef.current !== 'ready') {
+      return null
+    }
+    const token = getStoredToken()
+    try {
+      return await fetchFavoriteLessons(signal)
+    } catch (error) {
+      if (
+        isUnauthorized(error) &&
+        !signal.aborted &&
+        statusRef.current === 'ready' &&
+        token === getStoredToken()
+      ) {
+        lock()
+        return null
+      }
+      throw error
+    }
+  }
 
   return (
-    <Context value={{ favorites, status, tryToken, toggle, saved }}>
+    <Context value={{ favorites, status, tryToken, toggle, loadLessons }}>
       {children}
       {asking && (
         <TokenDialog
@@ -222,7 +247,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   )
 }
 
-export function useFavoritesContext(): FavoritesContext {
+export function useFavoritesContext(): FavoritesContextValue {
   const context = use(Context)
   if (!context) {
     throw new Error(
@@ -230,48 +255,4 @@ export function useFavoritesContext(): FavoritesContext {
     )
   }
   return context
-}
-
-function TokenDialog({
-  onSubmit,
-  onClose,
-}: {
-  onSubmit: (token: string) => Promise<boolean>
-  onClose: () => void
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  // Ignore drags that start inside the dialog.
-  const pressedOutside = useRef(false)
-
-  useEffect(() => {
-    const dialog = ref.current
-    dialog?.showModal()
-    return () => dialog?.close()
-  }, [])
-
-  return (
-    <dialog
-      ref={ref}
-      aria-label="输入收藏口令"
-      onPointerDown={(e) => {
-        pressedOutside.current = e.target === e.currentTarget
-      }}
-      onClick={(e) => {
-        if (pressedOutside.current && e.target === e.currentTarget) {
-          e.currentTarget.close()
-        }
-      }}
-      // Ignore the close event from Strict Mode's effect replay.
-      onClose={(e) => {
-        if (!e.currentTarget.open) {
-          onClose()
-        }
-      }}
-      className="m-auto w-[min(calc(100%-3rem),24rem)] rounded-2xl border-0 bg-base p-0 text-text shadow-card backdrop:bg-text/20 backdrop:backdrop-blur-[2px]"
-    >
-      <div className="flex justify-center p-8">
-        <TokenUnlock onSubmit={onSubmit} />
-      </div>
-    </dialog>
-  )
 }

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { Reader } from '@/components/reader/reader'
+import { LessonReader } from '@/components/lesson/lesson-reader'
+import { ReaderSkeleton } from '@/components/player/reader-skeleton'
 import { audioUrl, findLesson, getCatalog, getLesson } from '@/lib/content'
 
 export async function generateStaticParams() {
@@ -21,13 +22,13 @@ export async function generateMetadata({
 
 export default function LessonPage({ params }: PageProps<'/lessons/[id]'>) {
   return (
-    <Suspense fallback={<ReaderSkeleton />}>
-      <LessonReader params={params} />
+    <Suspense fallback={<ReaderSkeleton withTitle />}>
+      <LessonContent params={params} />
     </Suspense>
   )
 }
 
-async function LessonReader({
+async function LessonContent({
   params,
 }: Pick<PageProps<'/lessons/[id]'>, 'params'>) {
   const entry = await findLesson((await params).id)
@@ -36,30 +37,12 @@ async function LessonReader({
     notFound()
   }
   return (
-    <Reader
+    <LessonReader
       key={entry.id}
       lessonId={entry.id}
       lesson={lesson}
       title={entry.title}
       audioSrc={audioUrl(entry, lesson)}
     />
-  )
-}
-
-function ReaderSkeleton() {
-  return (
-    <div
-      className="mx-auto w-full max-w-180 space-y-4 px-6 pt-6 md:px-10 md:pt-16"
-      aria-hidden
-    >
-      <div className="mb-10 h-9 w-2/3 animate-pulse rounded bg-overlay max-md:hidden" />
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div
-          key={i}
-          className="h-5 animate-pulse rounded bg-overlay"
-          style={{ width: `${90 - i * 12}%` }}
-        />
-      ))}
-    </div>
   )
 }

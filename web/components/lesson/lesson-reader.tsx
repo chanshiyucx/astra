@@ -1,22 +1,23 @@
 'use client'
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useFavoritesContext } from '@/components/favorites-provider'
-import { MobileHeader } from '@/components/nav'
+import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import {
   FavoriteMarks,
   type FavoriteMark,
-} from '@/components/reader/favorite-marks'
-import { PlayerBar } from '@/components/reader/player-bar'
-import { Transcript } from '@/components/reader/transcript'
+} from '@/components/lesson/favorite-marks'
+import { Transcript } from '@/components/lesson/transcript'
+import { PlayerBar } from '@/components/player/player-bar'
 import {
+  playAudio,
   useAudioClock,
   useAutoScroll,
   useLoop,
+  useMetadataSeek,
   usePlayerKeys,
-} from '@/components/reader/use-player'
-import type { Lesson } from '@/lib/content'
-import { placeFavorites } from '@/lib/favorites'
+} from '@/components/player/use-player'
+import { MobileHeader } from '@/components/shell/nav'
+import { placeFavorites } from '@/lib/favorites/model'
 import {
   PREROLL_MS,
   prerollStart,
@@ -24,6 +25,7 @@ import {
   stepSentence,
 } from '@/lib/playback'
 import { progressStore, useProgress, useProgressLoaded } from '@/lib/progress'
+import type { Lesson } from '@/lib/schema'
 import { buildSpans, buildTimeline, indexAt } from '@/lib/timeline'
 
 type Props = {
@@ -33,7 +35,7 @@ type Props = {
   audioSrc: string
 }
 
-export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
+export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -43,6 +45,7 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
   const sentenceStarts = spans.map((s) => s.start)
   const spanIndex = new Map(spans.map((s, i) => [s.id, i]))
   const loop = useLoop(spans.length)
+  const metadataSeek = useMetadataSeek()
 
   const { favorites, status, toggle } = useFavoritesContext()
   const favoriteIds = new Set(
@@ -53,10 +56,9 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     void toggle(lessonId, lesson.sentences, ids)
 
   const targetRef = useRef<number | null>(null)
-  const pendingSeek = useRef<AbortController | null>(null)
 
   const seekAudio = (audio: HTMLAudioElement, ms: number, exact = false) => {
-    pendingSeek.current?.abort()
+    metadataSeek.cancel()
     targetRef.current = exact ? null : ms
     audio.currentTime = (exact ? ms : prerollStart(ms)) / 1000
   }
@@ -66,17 +68,17 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     if (audio.readyState < 1) {
       return
     }
-    const l = loop.getLoop()
+    const activeLoop = loop.getLoop()
     if (
-      l &&
+      activeLoop &&
       (ended ||
         (!audio.paused &&
           !audio.seeking &&
-          audio.currentTime * 1000 >= spans[l.last].end))
+          audio.currentTime * 1000 >= spans[activeLoop.last].end))
     ) {
-      seekAudio(audio, spans[l.first].start)
+      seekAudio(audio, spans[activeLoop.first].start)
       if (ended) {
-        void audio.play()
+        playAudio(audio)
       }
     }
     const { time, inPreroll } = resolvePreroll(
@@ -110,12 +112,7 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     jumpTo(spot.ms)
     // Retry once the media is seekable.
     if (audio.readyState < 1) {
-      const ac = new AbortController()
-      pendingSeek.current = ac
-      audio.addEventListener('loadedmetadata', () => jumpTo(spot.ms), {
-        once: true,
-        signal: ac.signal,
-      })
+      metadataSeek.schedule(audio, () => jumpTo(spot.ms))
     }
   })
   useEffect(() => {
@@ -124,6 +121,7 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
       restore()
     }
   }, [loaded])
+
   const saveLesson = useProgress((s) => s.saveLesson)
   const activeSpan = active ? spanIndex.get(active.sentence) : undefined
   const sentenceStart =
@@ -155,16 +153,19 @@ export function Reader({ lessonId, lesson, title, audioSrc }: Props) {
     loop.follow(Math.max(0, indexAt(sentenceStarts, ms)))
     jumpTo(ms, exact)
     if (play) {
-      void audio.play()
+      playAudio(audio)
     }
   }
 
   const togglePlay = () => {
     const audio = audioRef.current
-    if (audio?.paused) {
-      void audio.play()
+    if (!audio) {
+      return
+    }
+    if (audio.paused) {
+      playAudio(audio)
     } else {
-      audio?.pause()
+      audio.pause()
     }
   }
 

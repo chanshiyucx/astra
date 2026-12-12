@@ -13,12 +13,16 @@ const types = {
 }
 
 const server = createServer(async (req, res) => {
-  const file = normalize(
-    join(
-      root,
-      decodeURIComponent(new URL(req.url, 'http://localhost').pathname),
-    ),
-  )
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+  }
+  let pathname
+  try {
+    pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
+  } catch {
+    return res.writeHead(400).end()
+  }
+  const file = normalize(join(root, pathname))
   const info = file.startsWith(root) ? await stat(file).catch(() => null) : null
   if (!info?.isFile()) return res.writeHead(404).end()
 
@@ -29,6 +33,13 @@ const server = createServer(async (req, res) => {
     'Cache-Control': 'no-store',
   }
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+  if (size === 0) {
+    if (range) {
+      return res.writeHead(416, { 'Content-Range': 'bytes */0' }).end()
+    }
+    return res.writeHead(200, { ...headers, 'Content-Length': 0 }).end()
+  }
+
   let start = 0
   let end = size - 1
   if (range) {
@@ -49,7 +60,9 @@ const server = createServer(async (req, res) => {
     'Content-Length': end - start + 1,
   })
   if (req.method === 'HEAD') return res.end()
-  createReadStream(file, { start, end }).pipe(res)
+  const stream = createReadStream(file, { start, end })
+  stream.on('error', () => res.destroy())
+  stream.pipe(res)
 })
 
 server.listen(0, '127.0.0.1', () => {

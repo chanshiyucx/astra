@@ -9,7 +9,6 @@ import { RepeatOneRegular } from '@mingcute/react/core-regular/repeat-one'
 import {
   useEffect,
   useState,
-  useSyncExternalStore,
   type ComponentType,
   type CSSProperties,
   type KeyboardEvent,
@@ -17,8 +16,9 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { usePlaying } from '@/components/player/use-player'
+import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/timeline'
-import { cn } from '@/lib/utils/style'
 
 type Controls = {
   loop: 'sentence' | 'range' | null
@@ -27,24 +27,6 @@ type Controls = {
   onNextSentence: () => void
   onToggleLoop: () => void
   onExitRange: () => void
-}
-
-export function usePlaying(audioRef: RefObject<HTMLAudioElement | null>) {
-  return useSyncExternalStore(
-    (onChange) => {
-      const audio = audioRef.current
-      if (!audio) {
-        return () => {}
-      }
-      const ac = new AbortController()
-      for (const ev of ['play', 'pause', 'ended', 'emptied']) {
-        audio.addEventListener(ev, onChange, { signal: ac.signal })
-      }
-      return () => ac.abort()
-    },
-    () => audioRef.current !== null && !audioRef.current.paused,
-    () => false,
-  )
 }
 
 export function PlayerBar({
@@ -70,16 +52,27 @@ export function PlayerBar({
     if (!audio) {
       return
     }
+    const ac = new AbortController()
     const sync = () => {
       setTime(audio.currentTime)
       if (Number.isFinite(audio.duration)) {
         setDuration(audio.duration)
       }
     }
-    const events = ['seeked', 'timeupdate', 'loadedmetadata', 'durationchange']
-    events.forEach((name) => audio.addEventListener(name, sync))
-    queueMicrotask(sync)
-    return () => events.forEach((name) => audio.removeEventListener(name, sync))
+    for (const name of [
+      'seeked',
+      'timeupdate',
+      'loadedmetadata',
+      'durationchange',
+    ]) {
+      audio.addEventListener(name, sync, { signal: ac.signal })
+    }
+    queueMicrotask(() => {
+      if (!ac.signal.aborted) {
+        sync()
+      }
+    })
+    return () => ac.abort()
   }, [audioRef])
 
   const position = Math.min(time, duration || 0)

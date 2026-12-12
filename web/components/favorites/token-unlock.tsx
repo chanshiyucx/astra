@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from 'react'
+import { cn } from '@/lib/cn'
 import {
   clearLockout,
   getLockout,
@@ -19,8 +20,7 @@ import {
   recordFailedToken,
   scheduleLockoutEnd,
   subscribeLockout,
-} from '@/components/favorites/token-lockout'
-import { cn } from '@/lib/utils/style'
+} from '@/lib/favorites/lockout'
 
 type Status = 'locked' | 'error' | 'idle'
 
@@ -110,8 +110,8 @@ export function TokenUnlock({ onSubmit, className }: Props) {
     let accepted: boolean
     try {
       accepted = await onSubmit(token)
-    } catch (e) {
-      console.error(e)
+    } catch (err) {
+      console.error(err)
       setError('unavailable')
       setPending(false)
       return
@@ -232,5 +232,66 @@ export function TokenUnlock({ onSubmit, className }: Props) {
         {message}
       </p>
     </form>
+  )
+}
+
+const DIALOG_LIGHT_DISMISS = { closedby: 'any' } as Record<string, string>
+
+export function TokenDialog({
+  onSubmit,
+  onClose,
+}: {
+  onSubmit: (token: string) => Promise<boolean>
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  // Ignore drags that start inside the dialog on browsers without closedby.
+  const pressedOutside = useRef(false)
+
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      {...DIALOG_LIGHT_DISMISS}
+      aria-label="输入收藏口令"
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        // Fallback for browsers without native closedby="any" support (e.g. Safari).
+        if (
+          'closedBy' in HTMLDialogElement.prototype ||
+          !pressedOutside.current ||
+          e.target !== e.currentTarget
+        ) {
+          return
+        }
+        const rect = e.currentTarget.getBoundingClientRect()
+        const inside =
+          rect.top <= e.clientY &&
+          e.clientY <= rect.bottom &&
+          rect.left <= e.clientX &&
+          e.clientX <= rect.right
+        if (!inside) {
+          e.currentTarget.close()
+        }
+      }}
+      // Ignore the close event from Strict Mode's effect replay.
+      onClose={(e) => {
+        if (!e.currentTarget.open) {
+          onClose()
+        }
+      }}
+      className="m-auto w-[min(calc(100%-3rem),24rem)] rounded-2xl border-0 bg-base p-0 text-text shadow-card backdrop:bg-text/20 backdrop:backdrop-blur-[2px]"
+    >
+      <div className="flex justify-center p-8">
+        <TokenUnlock onSubmit={onSubmit} />
+      </div>
+    </dialog>
   )
 }

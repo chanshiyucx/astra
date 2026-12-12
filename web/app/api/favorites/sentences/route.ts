@@ -1,13 +1,14 @@
-import { audioUrl, getCatalog, getLesson, lessonNumber } from '@/lib/content'
-import { placeFavorites, type FavoriteLesson } from '@/lib/favorites'
-import { jsonNoStore, openFavorites } from '@/lib/favorites-store'
+import { audioUrl, getCatalog, getLesson } from '@/lib/content'
+import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
+import { jsonNoStore, openFavorites } from '@/lib/favorites/store'
+import { lessonNumber } from '@/lib/schema'
 
 export async function GET(request: Request) {
   const { store, error } = await openFavorites(request)
   if (error) {
     return error
   }
-  const [{ favorites }, { lessons }] = await Promise.all([
+  const [favorites, { lessons }] = await Promise.all([
     store.read(),
     getCatalog(),
   ])

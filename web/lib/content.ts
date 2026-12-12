@@ -1,66 +1,13 @@
 import 'server-only'
 import { cacheLife } from 'next/cache'
-import { z } from 'zod'
 import { env } from '@/env'
-
-const SCHEMA_VERSION = 1
-
-const wordSchema = z.object({
-  text: z.string(),
-  charStart: z.int().nonnegative(),
-  charEnd: z.int().nonnegative(),
-  start: z.number().nullable(),
-  end: z.number().nullable(),
-  spell: z.boolean().optional(),
-})
-
-const sentenceSchema = z.object({
-  id: z.int(),
-  paragraphId: z.int(),
-  start: z.number().nullable(),
-  end: z.number().nullable(),
-  text: z.string(),
-  words: z.array(wordSchema),
-})
-
-const paragraphSchema = z.object({
-  id: z.int(),
-  marker: z.boolean(),
-  sentenceIds: z.array(z.int()),
-})
-
-const lessonSchema = z.object({
-  schema: z.literal(SCHEMA_VERSION),
-  id: z.string(),
-  audio: z.string(),
-  duration: z.number(),
-  paragraphs: z.array(paragraphSchema),
-  sentences: z.array(sentenceSchema),
-})
-
-const catalogEntrySchema = z.object({
-  id: z.string(),
-  dir: z.string(),
-  title: z.string(),
-  duration: z.number(),
-  sentences: z.int(),
-})
-
-const catalogSchema = z.object({
-  schema: z.literal(SCHEMA_VERSION),
-  lessons: z.array(catalogEntrySchema),
-})
-
-export type Word = z.infer<typeof wordSchema>
-export type Sentence = z.infer<typeof sentenceSchema>
-export type Paragraph = z.infer<typeof paragraphSchema>
-export type Lesson = z.infer<typeof lessonSchema>
-export type CatalogEntry = z.infer<typeof catalogEntrySchema>
-export type Catalog = z.infer<typeof catalogSchema>
-
-export function lessonNumber(dir: string): string | null {
-  return /^\d+/.exec(dir)?.[0] ?? null
-}
+import {
+  catalogSchema,
+  lessonSchema,
+  type Catalog,
+  type CatalogEntry,
+  type Lesson,
+} from '@/lib/schema'
 
 function lessonPath(dir: string, file: string): string {
   return `lessons/${encodeURIComponent(dir)}/${encodeURIComponent(file)}`

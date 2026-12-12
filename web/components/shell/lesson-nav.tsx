@@ -4,11 +4,11 @@ import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, type ReactNode } from 'react'
-import { useFavoritesContext } from '@/components/favorites-provider'
-import { useNav } from '@/components/nav'
+import { useFavoritesContext } from '@/components/favorites/favorites-provider'
+import { useNav } from '@/components/shell/nav'
+import { cn } from '@/lib/cn'
 import { useProgress } from '@/lib/progress'
 import { formatTime } from '@/lib/timeline'
-import { cn } from '@/lib/utils/style'
 
 export type LessonItem = {
   id: string
@@ -17,7 +17,19 @@ export type LessonItem = {
   duration: number
 }
 
-const FAVORITES = '/favorites'
+const FAVORITES_PATH = '/favorites'
+
+function parseOpenedLesson(pathname: string): string | null {
+  const match = /^\/lessons\/([^/]+)$/.exec(pathname)
+  if (!match) {
+    return null
+  }
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
+  }
+}
 
 export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const pathname = usePathname()
@@ -27,9 +39,8 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const setLesson = useProgress((s) => s.setLesson)
   const jumpFavorites = useProgress((s) => s.jumpFavorites)
   const { favorites, status } = useFavoritesContext()
-  const onFavorites = pathname === FAVORITES
-  const path = /^\/lessons\/([^/]+)$/.exec(pathname)
-  const opened = path ? decodeURIComponent(path[1]) : null
+  const onFavorites = pathname === FAVORITES_PATH
+  const opened = parseOpenedLesson(pathname)
 
   useEffect(() => {
     if (opened) {
@@ -37,8 +48,8 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
     }
   }, [opened, setLesson])
 
-  const counts = status === 'ready'
-  const total = Object.values(favorites.lessons).reduce(
+  const countsReady = status === 'ready'
+  const totalFavorites = Object.values(favorites.lessons).reduce(
     (n, list) => n + list.length,
     0,
   )
@@ -51,9 +62,9 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           全部课程
         </Tab>
         <Tab
-          href={FAVORITES}
+          href={FAVORITES_PATH}
           active={onFavorites}
-          count={counts ? total : null}
+          count={countsReady ? totalFavorites : null}
           onClick={() => !onFavorites && focus && jumpFavorites(focus, 'keep')}
         >
           我的收藏
@@ -68,54 +79,54 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           <p className="px-2 py-1 text-[13px] text-subtle">还没有课程</p>
         ) : (
           <ul className="space-y-0.5">
-            {lessons.map((lesson) => {
-              if (onFavorites) {
-                const count = favorites.lessons[lesson.id]?.length ?? 0
-                const active = counts && lesson.id === favoritesAt
-                return (
-                  <li key={lesson.id}>
-                    <button
-                      type="button"
-                      disabled={!counts || count === 0}
-                      aria-current={active ? 'location' : undefined}
-                      onClick={() => {
-                        setLesson(lesson.id)
-                        jumpFavorites(lesson.id, 'first')
-                        setOpen(false)
-                      }}
-                      className={cn(
-                        rowClass(active),
-                        'disabled:pointer-events-none disabled:opacity-45',
-                      )}
-                    >
-                      <LessonRow
-                        lesson={lesson}
-                        active={active}
-                        side={counts ? count || '–' : ''}
-                      />
-                    </button>
-                  </li>
-                )
-              }
-
-              const active = opened === lesson.id
-              return (
-                <li key={lesson.id}>
-                  <Link
-                    href={`/lessons/${lesson.id}` as Route}
-                    onClick={() => setOpen(false)}
-                    aria-current={active ? 'page' : undefined}
-                    className={rowClass(active)}
-                  >
-                    <LessonRow
-                      lesson={lesson}
-                      active={active}
-                      side={formatTime(lesson.duration / 1000)}
-                    />
-                  </Link>
-                </li>
-              )
-            })}
+            {onFavorites
+              ? lessons.map((lesson) => {
+                  const count = favorites.lessons[lesson.id]?.length ?? 0
+                  const active = countsReady && lesson.id === favoritesAt
+                  return (
+                    <li key={lesson.id}>
+                      <button
+                        type="button"
+                        disabled={!countsReady || count === 0}
+                        aria-current={active ? 'location' : undefined}
+                        onClick={() => {
+                          setLesson(lesson.id)
+                          jumpFavorites(lesson.id, 'first')
+                          setOpen(false)
+                        }}
+                        className={cn(
+                          rowClass(active),
+                          'disabled:pointer-events-none disabled:opacity-45',
+                        )}
+                      >
+                        <LessonRow
+                          lesson={lesson}
+                          active={active}
+                          side={countsReady ? count || '–' : ''}
+                        />
+                      </button>
+                    </li>
+                  )
+                })
+              : lessons.map((lesson) => {
+                  const active = opened === lesson.id
+                  return (
+                    <li key={lesson.id}>
+                      <Link
+                        href={`/lessons/${lesson.id}` as Route}
+                        onClick={() => setOpen(false)}
+                        aria-current={active ? 'page' : undefined}
+                        className={rowClass(active)}
+                      >
+                        <LessonRow
+                          lesson={lesson}
+                          active={active}
+                          side={formatTime(lesson.duration / 1000)}
+                        />
+                      </Link>
+                    </li>
+                  )
+                })}
           </ul>
         )}
       </nav>

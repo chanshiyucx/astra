@@ -5,19 +5,25 @@ import { dirname, join } from 'node:path'
 import { AwsClient } from 'aws4fetch'
 import { NextResponse } from 'next/server'
 import { env } from '@/env'
-import { favoritesSchema, NO_FAVORITES, type Favorites } from '@/lib/favorites'
+import {
+  commitFavoriteChange,
+  favoritesSchema,
+  NO_FAVORITES,
+  type Favorites,
+  type FavoritesChange,
+  type VersionedFavoritesStore,
+} from '@/lib/favorites/model'
 
 const KEY = 'user/favorites.json' // Preserved by sync_r2.sh.
+const WRONG_TOKEN_DELAY_MS = 1000
 
-type Snapshot = { favorites: Favorites; version: string | null }
-
-type Store = {
-  read(): Promise<Snapshot>
-  /** Returns false without writing if `version` is stale. */
-  write(favorites: Favorites, version: string | null): Promise<boolean>
+export type FavoritesRepository = {
+  read(): Promise<Favorites>
+  /** Returns updated favorites, or null if concurrent writes exhausted retries. */
+  update(change: FavoritesChange): Promise<Favorites | null>
 }
 
-function favoritesStore(): Store | null {
+function createVersionedStore(): VersionedFavoritesStore | null {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env
   const production = process.env.NODE_ENV === 'production'
   if (production && !env.FAVORITES_TOKEN) {
@@ -36,9 +42,14 @@ export function jsonNoStore(body: unknown, status = 200) {
   })
 }
 
-export async function openFavorites(request: Request) {
-  const store = favoritesStore()
-  if (!store) {
+export async function openFavorites(
+  request: Request,
+): Promise<
+  | { store: FavoritesRepository; error?: undefined }
+  | { store?: undefined; error: NextResponse }
+> {
+  const rawStore = createVersionedStore()
+  if (!rawStore) {
     return {
       error: jsonNoStore({ error: 'favorites are not configured' }, 503),
     }
@@ -46,10 +57,13 @@ export async function openFavorites(request: Request) {
   if (!(await checkToken(request))) {
     return { error: jsonNoStore({ error: 'wrong or missing token' }, 401) }
   }
-  return { store }
+  return {
+    store: {
+      read: async () => (await rawStore.read()).favorites,
+      update: (change) => commitFavoriteChange(rawStore, change),
+    },
+  }
 }
-
-const WRONG_TOKEN_DELAY_MS = 1000
 
 async function checkToken(request: Request): Promise<boolean> {
   if (authorized(request)) {
@@ -89,7 +103,7 @@ function r2Store(
   account: string,
   accessKeyId: string,
   secretAccessKey: string,
-): Store {
+): VersionedFavoritesStore {
   const client = new AwsClient({
     accessKeyId,
     secretAccessKey,
@@ -149,7 +163,7 @@ function r2Store(
   }
 }
 
-function fileStore(): Store {
+function fileStore(): VersionedFavoritesStore {
   const file = join(process.cwd(), '..', 'pipeline', 'library', KEY)
   const load = async () => {
     const text = await readFile(file, 'utf8').catch(

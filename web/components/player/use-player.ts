@@ -5,6 +5,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject,
 } from 'react'
 import {
@@ -19,6 +20,72 @@ import {
   type Loop,
   type LoopState,
 } from '@/lib/playback'
+
+/** Starts playback and ignores expected browser interruptions (rapid seeks, autoplay blocks). */
+export function playAudio(audio: HTMLAudioElement): void {
+  audio.play().catch((error: unknown) => {
+    if (
+      error instanceof DOMException &&
+      (error.name === 'AbortError' || error.name === 'NotAllowedError')
+    ) {
+      return
+    }
+    console.error(error)
+  })
+}
+
+export function usePlaying(audioRef: RefObject<HTMLAudioElement | null>) {
+  return useSyncExternalStore(
+    (onChange) => {
+      const audio = audioRef.current
+      if (!audio) {
+        return () => {}
+      }
+      const ac = new AbortController()
+      for (const ev of ['play', 'pause', 'ended', 'emptied']) {
+        audio.addEventListener(ev, onChange, { signal: ac.signal })
+      }
+      return () => ac.abort()
+    },
+    () => audioRef.current !== null && !audioRef.current.paused,
+    () => false,
+  )
+}
+
+/** Tracks a single pending loadedmetadata seek and aborts it on replacement or unmount. */
+export function useMetadataSeek() {
+  const controllerRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.abort()
+      controllerRef.current = null
+    }
+  }, [])
+
+  const cancel = () => {
+    controllerRef.current?.abort()
+    controllerRef.current = null
+  }
+
+  const schedule = (audio: HTMLAudioElement, onReady: () => void) => {
+    cancel()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    audio.addEventListener(
+      'loadedmetadata',
+      () => {
+        if (controllerRef.current === controller) {
+          controllerRef.current = null
+        }
+        onReady()
+      },
+      { once: true, signal: controller.signal },
+    )
+  }
+
+  return { cancel, schedule }
+}
 
 export function useAudioClock(
   audioRef: RefObject<HTMLAudioElement | null>,
@@ -106,11 +173,16 @@ export function useAutoScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
   trigger: unknown,
   find: (container: HTMLDivElement) => HTMLElement | null,
+  skipInitial = false,
 ) {
   const manualScrollAt = useRef(0)
+  const initialTrigger = useRef(trigger)
   const findTarget = useEffectEvent(find)
 
   useEffect(() => {
+    if (skipInitial && trigger === initialTrigger.current) {
+      return
+    }
     const container = scrollRef.current
     if (
       trigger == null ||
@@ -131,7 +203,7 @@ export function useAutoScroll(
     ) {
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }
-  }, [scrollRef, trigger])
+  }, [scrollRef, trigger, skipInitial])
 
   return {
     onManualScroll: () => {

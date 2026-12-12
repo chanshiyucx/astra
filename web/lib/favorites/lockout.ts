@@ -1,9 +1,9 @@
 const STORAGE_KEY = 'astra.favorites-lockout'
-const LOCKOUT_THRESHOLD = 3
-const BASE_LOCKOUT_MS = 30_000
-const MAX_LOCKOUT_MS = 5 * 60_000
+export const LOCKOUT_THRESHOLD = 3
+export const BASE_LOCKOUT_MS = 30_000
+export const MAX_LOCKOUT_MS = 5 * 60_000
 
-type LockoutRecord = {
+export type LockoutRecord = {
   failedAttempts: number
   lockoutCount: number
   lockedUntil: number
@@ -12,11 +12,40 @@ type LockoutRecord = {
 
 export type TokenLockout = { lockedUntil: number; durationMs: number }
 
-const EMPTY: LockoutRecord = {
+export const EMPTY_LOCKOUT: LockoutRecord = {
   failedAttempts: 0,
   lockoutCount: 0,
   lockedUntil: 0,
   durationMs: 0,
+}
+
+export function advanceLockoutRecord(
+  record: LockoutRecord,
+  now: number,
+): LockoutRecord {
+  const failedAttempts = record.failedAttempts + 1
+  if (failedAttempts < LOCKOUT_THRESHOLD) {
+    return { ...record, failedAttempts }
+  }
+  const durationMs = Math.min(
+    BASE_LOCKOUT_MS * 2 ** record.lockoutCount,
+    MAX_LOCKOUT_MS,
+  )
+  return {
+    failedAttempts: 0,
+    lockoutCount: record.lockoutCount + 1,
+    lockedUntil: now + durationMs,
+    durationMs,
+  }
+}
+
+export function activeLockout(
+  record: LockoutRecord,
+  now: number,
+): TokenLockout | null {
+  return record.lockedUntil > now
+    ? { lockedUntil: record.lockedUntil, durationMs: record.durationMs }
+    : null
 }
 
 const listeners = new Set<() => void>()
@@ -33,12 +62,12 @@ function readRaw(): string | null {
 
 function readRecord(raw = readRaw()): LockoutRecord {
   if (!raw) {
-    return EMPTY
+    return EMPTY_LOCKOUT
   }
   try {
-    return { ...EMPTY, ...(JSON.parse(raw) as Partial<LockoutRecord>) }
+    return { ...EMPTY_LOCKOUT, ...(JSON.parse(raw) as Partial<LockoutRecord>) }
   } catch {
-    return EMPTY
+    return EMPTY_LOCKOUT
   }
 }
 
@@ -57,22 +86,26 @@ function writeRecord(record: LockoutRecord | null) {
 
 export function subscribeLockout(listener: () => void) {
   listeners.add(listener)
-  window.addEventListener('storage', listener)
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === STORAGE_KEY) {
+      listener()
+    }
+  }
+  window.addEventListener('storage', onStorage)
   return () => {
     listeners.delete(listener)
-    window.removeEventListener('storage', listener)
+    window.removeEventListener('storage', onStorage)
   }
 }
 
 export function getLockout(): TokenLockout | null {
   const raw = readRaw()
+  const now = Date.now()
   // useSyncExternalStore requires a stable snapshot.
   if (raw !== cachedRaw) {
-    const { lockedUntil, durationMs } = readRecord(raw)
     cachedRaw = raw
-    cachedLockout =
-      lockedUntil > Date.now() ? { lockedUntil, durationMs } : null
-  } else if (cachedLockout && cachedLockout.lockedUntil <= Date.now()) {
+    cachedLockout = activeLockout(readRecord(raw), now)
+  } else if (cachedLockout && cachedLockout.lockedUntil <= now) {
     cachedLockout = null
   }
   return cachedLockout
@@ -83,22 +116,7 @@ export function getLockoutOnServer(): TokenLockout | null {
 }
 
 export function recordFailedToken() {
-  const record = readRecord()
-  const failedAttempts = record.failedAttempts + 1
-  if (failedAttempts < LOCKOUT_THRESHOLD) {
-    writeRecord({ ...record, failedAttempts })
-    return
-  }
-  const durationMs = Math.min(
-    BASE_LOCKOUT_MS * 2 ** record.lockoutCount,
-    MAX_LOCKOUT_MS,
-  )
-  writeRecord({
-    failedAttempts: 0,
-    lockoutCount: record.lockoutCount + 1,
-    lockedUntil: Date.now() + durationMs,
-    durationMs,
-  })
+  writeRecord(advanceLockoutRecord(readRecord(), Date.now()))
 }
 
 export function scheduleLockoutEnd(lockedUntil: number, onExpire: () => void) {

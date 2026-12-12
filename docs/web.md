@@ -46,35 +46,45 @@ web/
     favorites/page.tsx       我的收藏：所有收藏的句子一起列出和播放
     api/favorites/route.ts   收藏接口：GET 读全部，POST 改一处，都要口令
     api/favorites/sentences/route.ts  收藏页的数据：每句的原文、单词时间和音频地址
-    lessons/[id]/page.tsx    单课：按 slug 查 catalog，读取数据，渲染 Reader
+    lessons/[id]/page.tsx    按 slug 查 catalog，读取数据并渲染 LessonReader
   components/
-    lesson-list.tsx          读取 catalog（服务端组件），交给 lesson-nav
-    lesson-nav.tsx           侧栏的两个 tab（全部课程 / 我的收藏）和共用的课程列表
-    nav.tsx                  侧栏 / 手机抽屉、手机顶栏，以及抽屉开关和当前课程的 context
-    favorites-provider.tsx   全站共用的收藏：读取、口令、立即生效的修改和按顺序发送
-    progress-hydration.tsx   首次渲染后读入本地保存的进度
-    resume-lesson.tsx        首页跳到上次读的课程
+    shell/
+      lesson-list.tsx        读取 catalog（服务端组件），交给 lesson-nav
+      lesson-nav.tsx         侧栏的两个 tab（全部课程 / 我的收藏）和共用的课程列表
+      nav.tsx                侧栏、手机顶栏和抽屉开关
+      progress-hydration.tsx 首次渲染后读入本地保存的进度
+      resume-lesson.tsx      首页跳到上次读的课程
+      logo.tsx               标志（改图形时同步 app/icon.svg）
+      theme-toggle.tsx       浅色 / 深色切换按钮
     favorites/
-      favorites-reader.tsx   收藏页：列表、跨课连续播放、单句与 AB 循环、分段进度条
+      favorites-provider.tsx 全站共用的收藏、口令状态和写入队列
+      favorites-reader.tsx  收藏页加载、解锁、重试和播放列表
+      favorites-list.tsx    收藏句子、星标按钮和选中文字后的菜单
+      favorites-player.tsx  跨课连续播放、循环、分段进度条和位置恢复
       token-unlock.tsx       口令输入框（收藏页和弹窗共用）
-      token-lockout.ts       连续输错后的锁定计时，存在 localStorage
-    logo.tsx                 标志（改图形时同步 app/icon.svg）
-    theme.tsx                浅色 / 深色切换按钮
-    reader/
-      reader.tsx             播放状态、逐帧查找当前词、自动滚动、循环
+    lesson/
+      lesson-reader.tsx      单课播放、循环和位置恢复
       favorite-marks.tsx     正文右侧的收藏刻度
-      transcript.tsx         文本渲染，句子和单词高亮，循环范围标记，选中文字后的菜单
-      player-bar.tsx         进度条（含 AB 色带）；按钮一行（PlayerControls）与收藏页共用
-      player-keys.ts         快捷键，课文页和收藏页共用
-      use-favorites.ts       一课的收藏：哪些句子已收藏，收藏 / 取消收藏
+      transcript.tsx         正文段落、句子和选中文字后的菜单
+    player/
+      player-bar.tsx        共用的播放控制栏、课文进度条和收藏分段进度条
+      reader-skeleton.tsx   阅读区加载占位
+      selection-actions.tsx 文字选区和操作菜单
+      sentence-text.tsx     逐词高亮、收藏底纹和 AB 标记
+      use-player.ts         共用的音频时钟、循环、自动滚动和快捷键
   lib/
-    content.ts               数据读取与 zod 校验，类型由 schema 推导（server-only）
-    lesson-id.ts             取目录名开头的编号
-    favorites.ts             收藏的格式、修改规则、按原文重新定位（服务端和浏览器共用）
-    favorites-store.ts       收藏存在哪：R2，或开发时的本地文件；口令校验（server-only）
+    content.ts               课程资源地址、读取和缓存（server-only）
+    schema.ts                课程目录和对齐数据的格式、类型与校验
+    favorites/
+      client.ts              浏览器端收藏 API 和口令存取
+      lockout.ts             连续输错后的锁定计时，存在 localStorage
+      model.ts               收藏格式、修改规则和按原文重新定位
+      playlist.ts            收藏播放列表、句子时间和位置恢复
+      store.ts               R2 与开发本地存储、请求口令校验（server-only）
+    playback.ts              循环、预卷和切句规则
     progress.ts              播放进度（zustand + persist，只存本地）：当前课程、每课位置、收藏页位置
     timeline.ts              时间轴与二分查找
-    utils/style.ts           cn()：clsx + tailwind-merge 合并 class
+    cn.ts                    用 clsx 和 tailwind-merge 合并 class
   styles/                    全局样式，由 layout.tsx 引入 tailwindcss.css
     tailwindcss.css          入口：依次引入 tailwindcss、theme.css、base.css、utilities.css，加载 typography 插件
     theme.css                Tailwind 主题：Rosé Pine 颜色、字体、dark 变体
@@ -110,9 +120,9 @@ web/
 
 播放只用一个 `<audio>`：换课时换文件，地址带 `#t=`（媒体片段）直接从这句开始加载，到句末由逐帧检查接到下一句。浏览器按 HTTP Range 只取播放到的部分，不会下载整课音频；播完最后一句会清掉地址，停止下载。收藏页的数据由 `/api/favorites/sentences` 一次给出，只含收藏的句子，不含整课的对齐结果。
 
-Next.js 离开一个页面时会把它隐藏保留（后退时直接恢复），所以两个页面在离开时都会暂停自己的音频。收藏页重新显示时会重新取一次列表：句子有变化就重置播放位置，没变化则保留。
+Next.js 可以隐藏并保留离开的页面。离开时两个播放器都会暂停音频，收藏播放器也会取消句间停顿期间计划的续播。收藏页重新显示时会重新获取列表，列表中的句子变更时会重新建立播放器。加载失败时可在页内重试，口令失效时会回到解锁界面。
 
-**格式**（`lib/favorites.ts`）：
+**格式**（`lib/favorites/model.ts`）：
 
 ```json
 { "schema": 1, "lessons": { "0001-introducing-yourself": [
@@ -126,9 +136,9 @@ Next.js 离开一个页面时会把它隐藏保留（后退时直接恢复），
 
 **口令**：网站是公开的，读写收藏都要带 `FAVORITES_TOKEN`。每台设备输入一次，存在 `localStorage`：在收藏页，页面中间是口令输入框；在课文页第一次收藏时，弹出同样的输入框；输错时输入框变红并抖动（Esc 或点空白处取消）。口令失效时会清掉，下次再要。没有口令的访客看不到收藏，阅读不受影响。
 
-防猜口令有两层：服务端对带了错误口令的请求等 1 秒再回 401；浏览器连续输错 3 次锁住输入框 30 秒，之后每次锁定时间翻倍，最长 5 分钟，提交按钮上的圆环显示剩余时间（`components/favorites/token-lockout.ts`，与 lumine 的私密相册相同）。浏览器这层只挡手动猜，挡脚本靠服务端的等待和 Vercel Firewall。
+服务端对带了错误口令的请求等 1 秒再回 401。浏览器连续输错 3 次会锁住输入框 30 秒，之后每次锁定时间翻倍，最长 5 分钟，提交按钮上的圆环显示剩余时间（`lib/favorites/lockout.ts`）。服务端的等待与 Vercel Firewall 也适用于自动化请求。
 
-**存在哪**（`lib/favorites-store.ts`）：
+**存在哪**（`lib/favorites/store.ts`）：
 
 | 环境 | R2 密钥 | 存储 | 口令 |
 |---|---|---|---|

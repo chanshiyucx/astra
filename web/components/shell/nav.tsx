@@ -2,8 +2,8 @@
 
 import { MenuRegular } from '@mingcute/react/core-regular/menu'
 import { createContext, use, useEffect, useState, type ReactNode } from 'react'
-import { ThemeToggle } from '@/components/theme'
-import { cn } from '@/lib/utils/style'
+import { ThemeToggle } from '@/components/shell/theme-toggle'
+import { cn } from '@/lib/cn'
 
 type Nav = { open: boolean; setOpen: (open: boolean) => void }
 
@@ -44,6 +44,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
       <button
         type="button"
         tabIndex={-1}
+        aria-hidden={!open}
         aria-label="关闭侧栏"
         onClick={() => setOpen(false)}
         className={cn(

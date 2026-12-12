@@ -1,4 +1,4 @@
-import type { Sentence } from '@/lib/content'
+import type { Sentence } from './schema.ts'
 
 export type TimedWord = {
   start: number

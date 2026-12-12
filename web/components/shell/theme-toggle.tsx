@@ -3,7 +3,7 @@
 import { MoonStarsRegular } from '@mingcute/react/core-regular/moon-stars'
 import { SunRegular } from '@mingcute/react/core-regular/sun'
 import { useTheme } from 'next-themes'
-import { cn } from '@/lib/utils/style'
+import { cn } from '@/lib/cn'
 
 export function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme()

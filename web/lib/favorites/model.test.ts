@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   applyChange,
+  commitFavoriteChange,
   NO_FAVORITES,
   placeFavorites,
   toggleChange,
-} from './favorites.ts'
+  type Favorites,
+  type VersionedFavoritesStore,
+} from './model.ts'
 
 const AT = '2026-01-01T00:00:00Z'
 
@@ -79,5 +82,76 @@ describe('toggleChange', () => {
       on: false,
       sentences: [{ sentence: 1, text: 'a' }],
     })
+  })
+})
+
+describe('commitFavoriteChange', () => {
+  it('retries stale version conflicts and preserves concurrent edits', async () => {
+    let version = 1
+    let data: Favorites = NO_FAVORITES
+    let conflictsLeft = 2
+    const waits: number[] = []
+
+    const store: VersionedFavoritesStore = {
+      async read() {
+        return { favorites: data, version: String(version) }
+      },
+      async write(next, expected) {
+        if (conflictsLeft > 0) {
+          conflictsLeft -= 1
+          version += 1
+          data = applyChange(
+            data,
+            {
+              lesson: 'other',
+              on: true,
+              sentences: [{ sentence: version, text: `v${version}` }],
+            },
+            AT,
+          )
+          return false
+        }
+        if (expected !== String(version)) {
+          return false
+        }
+        version += 1
+        data = next
+        return true
+      },
+    }
+
+    const saved = await commitFavoriteChange(
+      store,
+      { lesson: 'l1', on: true, sentences: [{ sentence: 3, text: 'hello' }] },
+      {
+        now: () => AT,
+        wait: async (attempt) => {
+          waits.push(attempt)
+        },
+      },
+    )
+
+    assert.deepEqual(waits, [1, 2])
+    assert.ok(saved)
+    assert.deepEqual(saved.lessons.l1, [{ sentence: 3, text: 'hello', at: AT }])
+    assert.equal(saved.lessons.other.length, 2)
+  })
+
+  it('returns null once retry attempts are exhausted', async () => {
+    const store: VersionedFavoritesStore = {
+      async read() {
+        return { favorites: NO_FAVORITES, version: 'v1' }
+      },
+      async write() {
+        return false
+      },
+    }
+
+    const saved = await commitFavoriteChange(
+      store,
+      { lesson: 'l1', on: true, sentences: [{ sentence: 1, text: 'a' }] },
+      { attempts: 3, now: () => AT, wait: async () => {} },
+    )
+    assert.equal(saved, null)
   })
 })

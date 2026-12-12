@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils/style'
+import { cn } from '@/lib/cn'
 
 export function Logo({ className }: { className?: string }) {
   return (

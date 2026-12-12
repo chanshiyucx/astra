@@ -1,5 +1,5 @@
-import { MobileHeader } from '@/components/nav'
-import { ResumeLesson } from '@/components/resume-lesson'
+import { MobileHeader } from '@/components/shell/nav'
+import { ResumeLesson } from '@/components/shell/resume-lesson'
 import { getCatalog } from '@/lib/content'
 
 export default async function Home() {
