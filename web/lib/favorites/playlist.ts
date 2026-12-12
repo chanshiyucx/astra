@@ -16,6 +16,10 @@ export type FavoriteSection = {
   start: number
 }
 
+export function favoriteGroupId(lesson: string): string {
+  return `favorites-${lesson}`
+}
+
 export function spotOf(item: FavoriteItem): FavoriteSpot {
   return {
     lesson: item.lesson.id,

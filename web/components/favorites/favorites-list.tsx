@@ -10,11 +10,13 @@ import {
 import { SentenceText } from '@/components/player/sentence-text'
 import { cn } from '@/lib/cn'
 import type { FavoriteLesson } from '@/lib/favorites/model'
-import type { FavoriteItem, FavoriteSection } from '@/lib/favorites/playlist'
+import {
+  favoriteGroupId,
+  type FavoriteItem,
+  type FavoriteSection,
+} from '@/lib/favorites/playlist'
 import { loopMarks, type LoopState } from '@/lib/playback'
 import type { Sentence } from '@/lib/schema'
-
-export const favoriteGroupId = (lesson: string) => `favorites-${lesson}`
 
 type Props = {
   listRef: RefObject<HTMLDivElement | null>

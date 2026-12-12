@@ -6,11 +6,13 @@ import { EyeCloseRegular } from '@mingcute/react/core-regular/eye-close'
 import { LockRegular } from '@mingcute/react/core-regular/lock'
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type RefObject,
 } from 'react'
 import { cn } from '@/lib/cn'
 import {
@@ -51,28 +53,16 @@ const SHAKE: Keyframe[] = [
   { transform: 'translateX(0)' },
 ]
 
-type Props = {
-  onSubmit: (token: string) => Promise<boolean>
-  className?: string
-}
-
-export function TokenUnlock({ onSubmit, className }: Props) {
-  const inputId = useId()
-  const messageId = useId()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const fieldRef = useRef<HTMLDivElement>(null)
-  const ringRef = useRef<SVGCircleElement>(null)
-  const [value, setValue] = useState('')
-  const [visible, setVisible] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<'wrong-token' | 'unavailable' | null>(null)
+function useLockoutCountdown(
+  ringRef: RefObject<SVGCircleElement | null>,
+  onExpire: () => void,
+) {
   const lockout = useSyncExternalStore(
     subscribeLockout,
     getLockout,
     getLockoutOnServer,
   )
-  const locked = lockout !== null
-  const status: Status = locked ? 'locked' : error ? 'error' : 'idle'
+  const handleExpire = useEffectEvent(onExpire)
 
   useEffect(() => {
     if (!lockout) {
@@ -90,17 +80,94 @@ export function TokenUnlock({ onSubmit, className }: Props) {
         fill: 'forwards',
       },
     )
-    const cancelTimer = scheduleLockoutEnd(lockedUntil, () => {
-      inputRef.current?.focus()
-    })
+    const cancelTimer = scheduleLockoutEnd(lockedUntil, handleExpire)
     return () => {
       animation?.cancel()
       cancelTimer()
     }
-  }, [lockout])
+  }, [lockout, ringRef])
 
+  return lockout !== null
+}
+
+function SubmitButton({
+  locked,
+  pending,
+  blocked,
+  ringRef,
+}: {
+  locked: boolean
+  pending: boolean
+  blocked: boolean
+  ringRef: RefObject<SVGCircleElement | null>
+}) {
+  const label = locked ? '稍后再试' : pending ? '正在验证' : '确定'
+  return (
+    <button
+      type="submit"
+      disabled={pending || blocked}
+      aria-label={label}
+      className={cn(
+        'relative grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,transform,opacity] duration-150 motion-reduce:transition-none',
+        blocked
+          ? 'cursor-not-allowed bg-overlay text-muted'
+          : 'bg-accent text-surface hover:opacity-90 active:scale-95 disabled:cursor-wait disabled:opacity-70 motion-reduce:active:scale-100 dark:text-base',
+      )}
+    >
+      {locked && (
+        <svg
+          className="absolute inset-0 size-full -rotate-90 text-accent"
+          viewBox="0 0 36 36"
+          aria-hidden
+        >
+          <circle
+            ref={ringRef}
+            cx="18"
+            cy="18"
+            r="17"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray={1}
+          />
+        </svg>
+      )}
+      {pending ? (
+        <span
+          className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent"
+          aria-hidden
+        />
+      ) : (
+        <ArrowRightRegular size={16} aria-hidden />
+      )}
+    </button>
+  )
+}
+
+type Props = {
+  onSubmit: (token: string) => Promise<boolean>
+  className?: string
+}
+
+export function TokenUnlock({ onSubmit, className }: Props) {
+  const inputId = useId()
+  const messageId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
+  const ringRef = useRef<SVGCircleElement>(null)
+  const [value, setValue] = useState('')
+  const [visible, setVisible] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<'wrong-token' | 'unavailable' | null>(null)
+  const locked = useLockoutCountdown(ringRef, () => inputRef.current?.focus())
+
+  const status: Status = locked ? 'locked' : error ? 'error' : 'idle'
   const token = value.trim()
   const blocked = locked || !token
+  const message = locked ? MESSAGES.locked : error && MESSAGES[error]
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (pending || blocked) {
@@ -119,18 +186,16 @@ export function TokenUnlock({ onSubmit, className }: Props) {
     setPending(false)
     if (accepted) {
       clearLockout()
-    } else {
-      recordFailedToken()
-      setError('wrong-token')
-      setValue('')
-      inputRef.current?.focus()
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        fieldRef.current?.animate(SHAKE, { duration: 320, easing: 'ease-out' })
-      }
+      return
+    }
+    recordFailedToken()
+    setError('wrong-token')
+    setValue('')
+    inputRef.current?.focus()
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fieldRef.current?.animate(SHAKE, { duration: 320, easing: 'ease-out' })
     }
   }
-
-  const message = locked ? MESSAGES.locked : error && MESSAGES[error]
 
   return (
     <form
@@ -181,46 +246,12 @@ export function TokenUnlock({ onSubmit, className }: Props) {
             <EyeRegular size={16} aria-hidden />
           )}
         </button>
-        <button
-          type="submit"
-          disabled={pending || blocked}
-          aria-label={locked ? '稍后再试' : pending ? '正在验证' : '确定'}
-          className={cn(
-            'relative grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,transform,opacity] duration-150 motion-reduce:transition-none',
-            blocked
-              ? 'cursor-not-allowed bg-overlay text-muted'
-              : 'bg-accent text-surface hover:opacity-90 active:scale-95 disabled:cursor-wait disabled:opacity-70 motion-reduce:active:scale-100 dark:text-base',
-          )}
-        >
-          {locked && (
-            <svg
-              className="absolute inset-0 size-full -rotate-90 text-accent"
-              viewBox="0 0 36 36"
-              aria-hidden
-            >
-              <circle
-                ref={ringRef}
-                cx="18"
-                cy="18"
-                r="17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                pathLength={1}
-                strokeDasharray={1}
-              />
-            </svg>
-          )}
-          {pending ? (
-            <span
-              className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent"
-              aria-hidden
-            />
-          ) : (
-            <ArrowRightRegular size={16} aria-hidden />
-          )}
-        </button>
+        <SubmitButton
+          locked={locked}
+          pending={pending}
+          blocked={blocked}
+          ringRef={ringRef}
+        />
       </div>
       <p
         id={messageId}

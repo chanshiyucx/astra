@@ -1,10 +1,13 @@
 'use client'
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
-  favoriteGroupId,
-  FavoritesList,
-} from '@/components/favorites/favorites-list'
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
+import { FavoritesList } from '@/components/favorites/favorites-list'
 import { SegmentedPlayerBar } from '@/components/player/player-bar'
 import {
   playAudio,
@@ -17,6 +20,7 @@ import {
 } from '@/components/player/use-player'
 import type { FavoriteLesson } from '@/lib/favorites/model'
 import {
+  favoriteGroupId,
   spotOf,
   startingPlace,
   type FavoriteItem,
@@ -40,25 +44,132 @@ type Props = {
   onToggle: (lesson: FavoriteLesson, ids: number[]) => Promise<void>
 }
 
+function useGapTimer() {
+  const timerRef = useRef<number | null>(null)
+  const [resting, setResting] = useState(false)
+
+  const cancel = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+      setResting(false)
+    }
+  }
+
+  // Next.js preserves playback state when hiding the route.
+  const onHide = useEffectEvent(cancel)
+  useEffect(() => () => onHide(), [])
+
+  const schedule = (callback: () => void) => {
+    cancel()
+    setResting(true)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      setResting(false)
+      callback()
+    }, GAP_MS)
+  }
+
+  return {
+    resting,
+    isActive: () => timerRef.current !== null,
+    schedule,
+    cancel,
+  }
+}
+
+function useFavoritesReveal({
+  items,
+  listRef,
+  startAt,
+  jumpN,
+  curRef,
+  onJumpToFirst,
+}: {
+  items: FavoriteItem[]
+  listRef: RefObject<HTMLDivElement | null>
+  startAt: number | null
+  jumpN: number
+  curRef: RefObject<number | null>
+  onJumpToFirst: (first: number, mode: FavoritesJump['mode']) => void
+}) {
+  const reveal = (i: number, smooth: boolean) => {
+    const behavior = smooth ? 'smooth' : 'instant'
+    if (i === 0 || items[i - 1].lesson !== items[i].lesson) {
+      document
+        .getElementById(favoriteGroupId(items[i].lesson.id))
+        ?.scrollIntoView({ block: 'start', behavior })
+    } else {
+      listRef.current
+        ?.querySelector(`[data-row="${i}"]`)
+        ?.scrollIntoView({ block: 'center', behavior })
+    }
+  }
+
+  // Next.js reruns effects when revealing a route.
+  const opened = useRef(false)
+  const open = useEffectEvent(() => {
+    if (startAt !== null) {
+      reveal(startAt, false)
+      progressStore
+        .getState()
+        .saveFavorite(spotOf(items[startAt]), { preserveLessonFocus: true })
+    }
+  })
+  useEffect(() => {
+    if (!opened.current) {
+      opened.current = true
+      open()
+    }
+  }, [])
+
+  const handledJump = useRef(jumpN)
+  const handleJump = useEffectEvent((jump: FavoritesJump | null) => {
+    if (!jump || jump.n === handledJump.current) {
+      return
+    }
+    handledJump.current = jump.n
+    const first = items.findIndex((it) => it.lesson.id === jump.lesson)
+    if (first < 0) {
+      return
+    }
+    const i = curRef.current
+    if (
+      jump.mode === 'keep' &&
+      i !== null &&
+      items[i].lesson.id === jump.lesson
+    ) {
+      reveal(i, false)
+      return
+    }
+    onJumpToFirst(first, jump.mode)
+    reveal(first, jump.mode === 'first')
+  })
+
+  useEffect(() => {
+    let active = true
+    queueMicrotask(() => {
+      if (active) {
+        handleJump(progressStore.getState().jump)
+      }
+    })
+    const unsubscribe = progressStore.subscribe((state) =>
+      handleJump(state.jump),
+    )
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
+}
+
 export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const gapRef = useRef<number | null>(null)
-  const [resting, setResting] = useState(false)
-  const playing = usePlaying(audioRef) || resting
+  const gap = useGapTimer()
+  const playing = usePlaying(audioRef) || gap.resting
   const metadataSeek = useMetadataSeek()
-
-  const cancelGap = () => {
-    if (gapRef.current !== null) {
-      window.clearTimeout(gapRef.current)
-      gapRef.current = null
-      setResting(false)
-    }
-  }
-  // Next.js preserves playback state when hiding the route.
-  const onHide = useEffectEvent(cancelGap)
-  useEffect(() => () => onHide(), [])
 
   const [{ startAt, jumpN }] = useState(() => {
     const state = progressStore.getState()
@@ -100,7 +211,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     if (!audio || !item) {
       return
     }
-    cancelGap()
+    gap.cancel()
     metadataSeek.cancel()
     const target = targetMs ?? item.start
     const at = prerollStart(target) / 1000
@@ -143,10 +254,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       return
     }
 
-    setResting(true)
-    gapRef.current = window.setTimeout(() => {
-      gapRef.current = null
-      setResting(false)
+    gap.schedule(() => {
       // Loop controls remain active during the pause between sentences.
       const next = nextAfter(i, loop.getLoop())
       if (next < items.length) {
@@ -154,7 +262,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       } else {
         stop()
       }
-    }, GAP_MS)
+    })
   }
 
   useAudioClock(audioRef, (audio, ended) => {
@@ -170,7 +278,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       targetRef.current = null
     }
     if (
-      gapRef.current === null &&
+      !gap.isActive() &&
       (ended ||
         (!audio.paused && !audio.seeking && !inPreroll && ms >= item.end))
     ) {
@@ -181,78 +289,20 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     }
   })
 
-  const reveal = (i: number, smooth: boolean) => {
-    const behavior = smooth ? 'smooth' : 'instant'
-    if (i === 0 || items[i - 1].lesson !== items[i].lesson) {
-      document
-        .getElementById(favoriteGroupId(items[i].lesson.id))
-        ?.scrollIntoView({ block: 'start', behavior })
-    } else {
-      listRef.current
-        ?.querySelector(`[data-row="${i}"]`)
-        ?.scrollIntoView({ block: 'center', behavior })
-    }
-  }
-
-  // Next.js reruns effects when revealing a route.
-  const opened = useRef(false)
-  const open = useEffectEvent(() => {
-    if (startAt !== null) {
-      reveal(startAt, false)
-      progressStore
-        .getState()
-        .saveFavorite(spotOf(items[startAt]), { preserveLessonFocus: true })
-    }
+  useFavoritesReveal({
+    items,
+    listRef,
+    startAt,
+    jumpN,
+    curRef,
+    onJumpToFirst: (first, mode) => {
+      const audio = audioRef.current
+      const playingNow = (audio !== null && !audio.paused) || gap.isActive()
+      go(first, { play: playingNow, preserveLessonFocus: mode === 'keep' })
+      // Hold auto-scroll briefly so it doesn't yank the section heading off-screen.
+      onManualScroll()
+    },
   })
-  useEffect(() => {
-    if (!opened.current) {
-      opened.current = true
-      open()
-    }
-  }, [])
-
-  const handledJump = useRef(jumpN)
-  const handleJump = useEffectEvent((jump: FavoritesJump | null) => {
-    if (!jump || jump.n === handledJump.current) {
-      return
-    }
-    handledJump.current = jump.n
-    const first = items.findIndex((it) => it.lesson.id === jump.lesson)
-    const i = curRef.current
-    if (first < 0) {
-      return
-    }
-    if (
-      jump.mode === 'keep' &&
-      i !== null &&
-      items[i].lesson.id === jump.lesson
-    ) {
-      reveal(i, false)
-      return
-    }
-    const audio = audioRef.current
-    const playingNow =
-      (audio !== null && !audio.paused) || gapRef.current !== null
-    go(first, { play: playingNow, preserveLessonFocus: jump.mode === 'keep' })
-    // Hold auto-scroll briefly so it doesn't yank the section heading off-screen.
-    onManualScroll()
-    reveal(first, jump.mode === 'first')
-  })
-  useEffect(() => {
-    let active = true
-    queueMicrotask(() => {
-      if (active) {
-        handleJump(progressStore.getState().jump)
-      }
-    })
-    const unsubscribe = progressStore.subscribe((state) =>
-      handleJump(state.jump),
-    )
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [])
 
   const togglePlay = () => {
     const audio = audioRef.current
@@ -260,8 +310,8 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       return
     }
     const i = curRef.current
-    if (gapRef.current !== null) {
-      cancelGap()
+    if (gap.isActive()) {
+      gap.cancel()
     } else if (i === null || srcRef.current !== items[i].lesson.audio) {
       go(i ?? 0)
     } else if (audio.paused) {
@@ -290,7 +340,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       items.length,
       loop.getLoop(),
     )
-    go(target, { play: !audio.paused || gapRef.current !== null })
+    go(target, { play: !audio.paused || gap.isActive() })
   }
 
   usePlayerKeys({
