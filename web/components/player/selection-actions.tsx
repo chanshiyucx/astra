@@ -121,22 +121,23 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         timer = window.setTimeout(update, 200)
       }
     }
-    // The browser can open its menu before the debounced selection update.
     const box = boxRef.current
     const onContextMenu = (event: MouseEvent) => {
-      const sentence =
-        event.target instanceof Element &&
-        event.target.closest('[data-sentence]')
-      const sel = document.getSelection()
-      if (!sentence || !sel || sel.isCollapsed || !sel.rangeCount) {
+      const target = event.target
+      if (!(target instanceof Element) || !target.closest('[data-sentence]')) {
         return
       }
-      const range = sel.getRangeAt(0)
-      if (
-        box?.contains(range.commonAncestorContainer) &&
-        hasSelectedText(range, sentence)
-      ) {
-        event.preventDefault()
+      event.preventDefault()
+
+      // Chrome on macOS selects the word as part of the default menu action.
+      // Restore that selection only when there isn't already a selected range.
+      const sel = document.getSelection()
+      const word = target.closest('[data-start]')
+      if (sel?.isCollapsed && word) {
+        const range = document.createRange()
+        range.selectNodeContents(word)
+        sel.removeAllRanges()
+        sel.addRange(range)
       }
     }
     box?.addEventListener('contextmenu', onContextMenu)
