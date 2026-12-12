@@ -222,12 +222,14 @@ function LessonRow({
         lang="en"
         className={cn(
           'min-w-0 flex-1 truncate text-[13px] decoration-accent underline-offset-4 group-focus-visible/lesson:underline',
-          active && 'font-bold',
+          active && 'text-accent',
         )}
       >
         {lesson.title}
       </span>
-      <span className="font-mono text-[11px] text-subtle">{side}</span>
+      <span className="w-[5ch] shrink-0 text-right font-mono text-[11px] text-subtle">
+        {side}
+      </span>
       {hasProgress && (
         <span
           aria-hidden

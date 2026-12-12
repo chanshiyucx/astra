@@ -146,7 +146,7 @@ export function LessonTable({
                 return (
                   <tr
                     key={row.id}
-                    className="group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-3 transition-[background-color] focus-within:bg-overlay/60 hover:bg-overlay/60 @min-[590px]:table-row"
+                    className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-3 transition-[background-color] focus-within:bg-overlay/60 hover:bg-overlay/60 @min-[590px]:table-row"
                   >
                     <th
                       scope="row"
@@ -157,7 +157,7 @@ export function LessonTable({
                           row.share !== null ? `heard-${row.id}` : undefined
                         }
                         href={`/lessons/${row.id}` as Route}
-                        className="flex items-baseline gap-2 group-hover/row:text-accent after:absolute after:inset-0"
+                        className="flex items-baseline gap-2 after:absolute after:inset-0"
                       >
                         <span className="font-mono text-[11px] text-subtle">
                           {row.number}

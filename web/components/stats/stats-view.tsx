@@ -284,7 +284,7 @@ function SyncButton() {
       ) : synced ? (
         <svg
           aria-hidden
-          className="text-pine"
+          className="text-accent"
           width="15"
           height="15"
           viewBox="0 0 16 16"

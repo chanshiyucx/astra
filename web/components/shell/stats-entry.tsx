@@ -46,7 +46,7 @@ export function StatsEntry() {
       aria-current={active ? 'page' : undefined}
       onClick={() => setOpen(false)}
       className={cn(
-        'mt-auto flex shrink-0 flex-col gap-3 rounded-[14px] p-3.5 transition-colors',
+        'mt-auto flex shrink-0 flex-col gap-3 rounded-[14px] p-3.5 transition-[background-color,box-shadow] duration-200 ease-out',
         active ? 'bg-surface shadow-card' : 'hover:bg-overlay',
       )}
     >
