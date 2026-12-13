@@ -6,10 +6,7 @@ const REJECTED_KEY = 'astra.stats.rejected'
 const MAX_BATCHES = 3
 const MAX_JSON_LENGTH = 128 * 1024
 
-/**
- * The live queue only. Rejected batches may break the shared schema, so they
- * stay under their own key and never decide whether this snapshot restores.
- */
+// Live queue only; rejected batches stay separate so malformed diagnostics never block restore.
 export const statsStorage = localSnapshot(
   1,
   z.object({

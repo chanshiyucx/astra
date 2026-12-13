@@ -1,6 +1,5 @@
 import { z } from 'zod'
 
-/** A stretch of a lesson's audio in milliseconds, start before end. */
 export type Interval = [number, number]
 
 export const intervalSchema = z
@@ -9,7 +8,7 @@ export const intervalSchema = z
 
 const daySchema = z.object({
   ms: z.number().nonnegative(),
-  /** Local hour of day ("0"–"23") → ms listened in that hour. */
+  /** Listening time in milliseconds by local hour (0–23). */
   hours: z.record(
     z.string().regex(/^(1?\d|2[0-3])$/),
     z.number().nonnegative(),
@@ -18,16 +17,13 @@ const daySchema = z.object({
 
 const lessonSchema = z.object({
   ms: z.number().nonnegative(),
-  /** Parts of the audio heard at least once, merged. Times survive re-alignment, sentence ids may not. */
+  /** Merged heard ranges (ms) so coverage survives sentence re-alignment. */
   heard: z.array(intervalSchema),
-  /** Times the whole lesson was heard through on one device. */
   passes: z.int().nonnegative(),
 })
 
 const dataShape = {
-  /** Keyed by the listener's local date, YYYY-MM-DD. */
   days: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), daySchema),
-  /** Keyed by lesson slug. */
   lessons: z.record(z.string().min(1).max(200), lessonSchema),
 }
 
@@ -155,7 +151,7 @@ export function mergeData(a: StatsData, b: StatsData): StatsData {
   }
   const lessons = { ...a.lessons }
   for (const [id, lesson] of Object.entries(b.lessons)) {
-    const base = lessons[id] ?? NO_LESSON
+    const base = Object.hasOwn(lessons, id) ? lessons[id] : NO_LESSON
     lessons[id] = {
       ms: base.ms + lesson.ms,
       heard: mergeIntervals([...base.heard, ...lesson.heard]),
@@ -165,7 +161,6 @@ export function mergeData(a: StatsData, b: StatsData): StatsData {
   return { days, lessons }
 }
 
-/** Adds an upload to the stored stats once, however often it is sent. */
 export function applyDelta(stats: Stats, { id, ...data }: StatsDelta): Stats {
   const match = sequencedId.exec(id)
   const applied = [...stats.applied]
@@ -195,7 +190,6 @@ export function localDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-/** Credits a played stretch of a lesson to the day and hour it was heard. */
 export function recordListening(
   data: StatsData,
   lesson: string,

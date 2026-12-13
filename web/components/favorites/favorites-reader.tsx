@@ -5,6 +5,7 @@ import { FavoritesPlayer } from '@/components/favorites/favorites-player'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
 import { Notice } from '@/components/shell/notice'
+import { isUnauthorized } from '@/lib/api-client'
 import { buildPlaylist, playlistSignature } from '@/lib/favorites/playlist'
 import { useProgressLoaded } from '@/lib/progress/local'
 
@@ -29,16 +30,18 @@ function FavoritesPlaylist() {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const load = useEffectEvent(loadLessons)
+  const onLoadError = useEffectEvent((error: unknown) => {
+    if (isUnauthorized(error)) return
+    console.error(error)
+    if (!groups?.length) setFailed(true)
+  })
 
   // Refetch when the route becomes visible again.
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     load(signal).catch((error: unknown) => {
-      if (!signal.aborted) {
-        console.error(error)
-        setFailed(true)
-      }
+      if (!signal.aborted) onLoadError(error)
     })
     return () => controller.abort()
   }, [attempt])

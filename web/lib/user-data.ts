@@ -15,6 +15,7 @@ export type UserFile<T> = {
 }
 
 const WRONG_TOKEN_DELAY_MS = 1000
+const R2_TIMEOUT_MS = 10_000
 
 export function jsonNoStore(body: unknown, status = 200) {
   return NextResponse.json(body, {
@@ -108,6 +109,7 @@ function r2Store<T>(
       method: signed.method,
       headers: signed.headers,
       body,
+      signal: AbortSignal.timeout(R2_TIMEOUT_MS),
       cache: 'no-store',
     })
   }

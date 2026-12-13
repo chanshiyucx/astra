@@ -1,3 +1,5 @@
+'use client'
+
 import { useState } from 'react'
 import { cn } from '@/lib/cn'
 import { formatDuration, monthName } from '@/lib/stats/summary'
@@ -20,7 +22,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
   const [focus, setFocus] = useState<number | null>(null)
   const active = hover ?? focus
   const [cursor, setCursor] = useState(0)
-  const max = Math.max(...values)
+  const max = Math.max(0, ...values)
   const step = unit === 'hours' ? 3600000 : 60000
   const ceiling =
     Math.max(unit === 'minutes' ? 15 : unit ? 1 : 5, Math.ceil(max / step)) *

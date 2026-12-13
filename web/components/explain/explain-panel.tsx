@@ -26,9 +26,7 @@ type Props = {
   request: ExplainRequestState | undefined
   canExplain: boolean
   favorite: boolean
-  /** Null when favorites are unavailable; the star is then hidden. */
   onFavorite: (() => void) | null
-  /** This sentence's place among the lesson's explained sentences. */
   position: { index: number; total: number } | null
   onPrev: () => void
   onNext: () => void
@@ -41,7 +39,6 @@ type Props = {
   className?: string
 }
 
-/** Beside the reader on wide screens, docked above the player bar otherwise. */
 export function ExplainPanel({
   sentence,
   entry,
@@ -61,7 +58,6 @@ export function ExplainPanel({
   className,
 }: Props) {
   const loading = request?.status === 'loading'
-  // While a new one loads, the stored explanation is hidden with its actions.
   const shown = loading ? undefined : entry
   return (
     <aside
@@ -108,8 +104,7 @@ export function ExplainPanel({
         )}
       </div>
 
-      {/* Keyed by sentence: switching resets the scroll and any armed confirm,
-          while the panel itself stays put. */}
+      {/* Keyed by sentence to reset scroll and armed confirm while keeping the panel mounted. */}
       <div
         key={sentence.id}
         className="explain-content min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain px-5 pt-1 pb-6 xl:px-6"
@@ -189,15 +184,15 @@ export function ExplainPanel({
   )
 }
 
+const SAVED_DATE = new Intl.DateTimeFormat('en', {
+  month: 'short',
+  day: 'numeric',
+})
+
 export function savedLabel(entry: ExplanationEntry) {
-  const date = new Date(entry.at).toLocaleDateString('en', {
-    month: 'short',
-    day: 'numeric',
-  })
-  return `Explained ${date}`
+  return `Explained ${SAVED_DATE.format(new Date(entry.at))}`
 }
 
-/** Translation, phrases with examples, and a grammar note when there is one. */
 export function ExplainBody({ result }: { result: Explanation }) {
   return (
     <div className="flex flex-col gap-6 font-sans">
@@ -310,7 +305,6 @@ export function ExplainLoading() {
   )
 }
 
-/** Regenerate (when explanations are on) and Delete, each asking once more. */
 export function ExplanationActions({
   deleting,
   canExplain,
@@ -353,20 +347,19 @@ export function ExplanationActions({
   )
 }
 
+const TOOL_BUTTON_CLASS =
+  'grid size-9 place-items-center rounded-lg text-subtle transition [--tip-gap:1.75rem] hover:bg-overlay hover:text-text motion-safe:active:scale-90 xl:size-8'
+
 function ToolButton({
   label,
   tip = false,
-  align,
   pressed,
   onClick,
   className,
   children,
 }: {
   label: string
-  /** Shows the label as a tooltip on hover. */
   tip?: boolean
-  /** Pins the tip's edge to the button's, for buttons near the panel edge. */
-  align?: 'end'
   pressed?: boolean
   onClick: () => void
   className?: string
@@ -378,12 +371,8 @@ function ToolButton({
       aria-label={label}
       aria-pressed={pressed}
       data-tip={tip ? label : undefined}
-      data-tip-align={align}
       onClick={onClick}
-      className={cn(
-        'grid size-9 place-items-center rounded-lg text-subtle transition [--tip-gap:1.75rem] hover:bg-overlay hover:text-text motion-safe:active:scale-90 xl:size-8',
-        className,
-      )}
+      className={cn(TOOL_BUTTON_CLASS, className)}
     >
       {children}
     </button>
@@ -395,7 +384,6 @@ const CONFIRM_TONE = {
   love: 'bg-love/12 text-love hover:bg-love/20',
 }
 
-/** Asks once more: the first click arms it, the second acts. Sits at a right edge. */
 function ConfirmButton({
   label,
   confirm,
@@ -404,7 +392,6 @@ function ConfirmButton({
   children,
 }: {
   label: string
-  /** The armed button's text, e.g. "Delete?". */
   confirm: string
   tone: keyof typeof CONFIRM_TONE
   onConfirm: () => void
@@ -418,38 +405,43 @@ function ConfirmButton({
     return () => clearTimeout(timer)
   }, [armed])
 
-  if (!armed) {
-    return (
-      <ToolButton label={label} tip align="end" onClick={() => setArmed(true)}>
-        {children}
-      </ToolButton>
-    )
-  }
   return (
     <button
       type="button"
-      aria-label={`Confirm: ${label}`}
-      // Focus moves here so leaving it, or pressing Escape, cancels.
-      autoFocus
-      onBlur={() => setArmed(false)}
+      aria-label={armed ? `Confirm: ${label}` : label}
+      data-tip={armed ? undefined : label}
+      data-tip-align={armed ? undefined : 'end'}
+      onBlur={() => {
+        if (armed) setArmed(false)
+      }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        if (armed && e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
           setArmed(false)
         }
       }}
-      onClick={() => {
+      onClick={(e) => {
+        if (!armed) {
+          // Ensure Safari/Firefox focus the button so clicking elsewhere disarms it.
+          e.currentTarget.focus({ preventScroll: true })
+          setArmed(true)
+          return
+        }
         setArmed(false)
         onConfirm()
       }}
-      className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition motion-safe:active:scale-95 xl:h-8 [&_svg]:size-3.5',
-        CONFIRM_TONE[tone],
-      )}
+      className={
+        armed
+          ? cn(
+              'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition motion-safe:active:scale-95 xl:h-8 [&_svg]:size-3.5',
+              CONFIRM_TONE[tone],
+            )
+          : TOOL_BUTTON_CLASS
+      }
     >
       {children}
-      {confirm}
+      {armed && confirm}
     </button>
   )
 }
@@ -472,7 +464,6 @@ function PillButton({
   )
 }
 
-/** The ✦ after an explained sentence in the text. */
 export function ExplainMark({
   active,
   onClick,

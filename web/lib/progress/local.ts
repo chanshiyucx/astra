@@ -16,7 +16,6 @@ import {
 } from './model.ts'
 
 type Progress = ProgressData & {
-  /** Changed here since the server last took it. */
   dirty: boolean
   /** Local edits only. An upload can acknowledge this revision, never a later one. */
   revision: number
@@ -36,10 +35,6 @@ function nextTime(...entries: ({ at: number } | null | undefined)[]) {
   return Math.max(Date.now(), ...entries.map((entry) => (entry?.at ?? 0) + 1))
 }
 
-/**
- * This device's progress. The page reads and writes it here, so it works at once and
- * offline; `lib/progress/sync.ts` merges it with the server's in the background.
- */
 export const progressStore = createStore<Progress>()(
   persist(
     (set, get) => ({
@@ -115,7 +110,6 @@ export const progressStore = createStore<Progress>()(
   ),
 )
 
-/** Takes in progress from the server; what changed here later is kept. */
 export function mergeRemoteProgress(
   remote: ProgressData,
   acknowledged?: number,

@@ -68,10 +68,7 @@ const nullableString = (description: string) => ({
   description,
 })
 
-/**
- * Gemini's structured-output schema. It enforces minItems and maxItems but
- * drops length limits, so those are only hints; cleanExplanation enforces them.
- */
+// Gemini enforces minItems/maxItems only; cleanExplanation enforces length limits.
 const RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
@@ -142,7 +139,6 @@ export type ExplainTarget = {
   id: number
 }
 
-/** The user turn: the lesson's title, a little context and the target sentence. */
 export function explainInput({ title, sentences, id }: ExplainTarget): string {
   const index = sentences.findIndex((s) => s.id === id)
   const speech = (list: { text: string }[]) =>
@@ -164,7 +160,6 @@ export function explainInput({ title, sentences, id }: ExplainTarget): string {
     .join('\n')
 }
 
-/** The generateContent body: instructions, one worked example, then the target. */
 export function explainRequestBody(target: ExplainTarget) {
   return {
     systemInstruction: { parts: [{ text: SYSTEM }] },

@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn'
 import { noun } from '@/lib/plural'
 import { localDay, type StatsData } from '@/lib/stats/model'
 import { useStats, useStatsData } from '@/lib/stats/recorder'
-import { currentStreak, formatDuration } from '@/lib/stats/summary'
+import { currentStreak, formatDay, formatDuration } from '@/lib/stats/summary'
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const EMPTY_WEEK = WEEK.map((label, i) => ({
@@ -21,7 +21,6 @@ const EMPTY_WEEK = WEEK.map((label, i) => ({
   future: false,
 }))
 
-/** Sidebar link to the stats page with today's minutes, the streak and this week at a glance. */
 export function StatsEntry() {
   const pathname = usePathname()
   const { setOpen, markStatsEntry, exitStats } = useNav()
@@ -148,11 +147,7 @@ function glanceOf(data: StatsData) {
       return {
         key: i,
         label,
-        date: date.toLocaleDateString('en-US', {
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-        }),
+        date: formatDay(key),
         ms: data.days[key]?.ms ?? 0,
         isToday: key === todayKey,
         future: key > todayKey,

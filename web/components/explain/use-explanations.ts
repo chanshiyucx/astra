@@ -24,10 +24,7 @@ export type ExplainRequestState =
 const requestKey = (lesson: string, id: number) => `${lesson}\n${id}`
 const EMPTY_EXPLANATIONS: ReadonlyMap<number, ExplanationEntry> = new Map()
 
-/**
- * The stored explanations of these lessons and the requests in flight.
- * While a changed list loads, the previous explanations stay on screen.
- */
+// Keeps previous explanations visible while a changed lesson list loads.
 export function useExplanations(lessonIds: string[]) {
   const { favorites, status, toggle } = useFavoritesContext()
   const key = lessonIds.join('\n')
@@ -174,7 +171,6 @@ export function useExplanations(lessonIds: string[]) {
   }
 
   return {
-    /** Whether new explanations can be requested; stored ones show either way. */
     canExplain: Boolean(loaded?.enabled && status === 'ready'),
     lessons: loaded?.lessons ?? {},
     explain,
@@ -184,10 +180,6 @@ export function useExplanations(lessonIds: string[]) {
   }
 }
 
-/**
- * One lesson's explanations, placed on its sentences, and the panel: which
- * sentence it shows and its place among the explained ones.
- */
 export function useLessonExplain<S extends { id: number; text: string }>(
   lessonId: string,
   sentences: S[],
@@ -207,13 +199,10 @@ export function useLessonExplain<S extends { id: number; text: string }>(
   return {
     canExplain: all.canExplain,
     explained,
-    /** Whether Explain is offered for a sentence: new or already explained. */
     canOpen: (id: number) => all.canExplain || explained.has(id),
     openSentence:
       openId === null ? undefined : sentences.find((s) => s.id === openId),
-    /** The open sentence's place among the explained ones, if it is one. */
     position: index === -1 ? null : { index, total: order.length },
-    /** Opens the next or previous explained sentence, wrapping around. */
     step: (direction: -1 | 1) => {
       const n = order.length
       if (n === 0) return

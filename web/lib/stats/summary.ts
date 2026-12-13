@@ -6,13 +6,10 @@ export type YearSummary = {
   year: number
   totalMs: number
   activeDays: number
-  /** Average over the days with any listening. */
   avgMs: number
-  /** Longest run of consecutive listening days inside the year. */
   longest: number
   months: number[]
   hours: number[]
-  /** Every day of the year, January 1 first. */
   days: DayCell[]
 }
 
@@ -76,7 +73,6 @@ export function currentStreak(data: StatsData, today: Date): number {
   return streak
 }
 
-/** Years from the first recorded day to this one. */
 export function statsYears(data: StatsData, today: Date): number[] {
   const now = today.getFullYear()
   const first = Object.keys(data.days)
@@ -85,7 +81,7 @@ export function statsYears(data: StatsData, today: Date): number[] {
   return Array.from({ length: now - first + 1 }, (_, i) => first + i)
 }
 
-/** Monday-first week grid: the empty cells before January 1, then the days. */
+/** Monday-first empty leading cells before Jan 1. */
 export function weekOffset(year: number): number {
   return (new Date(year, 0, 1).getDay() + 6) % 7
 }
@@ -102,20 +98,26 @@ export function formatDuration(ms: number): string {
   return m ? `${h} hr ${m} min` : `${h} hr`
 }
 
-/** The English name of a month, counted from 0: "Jan", "January" or "J". */
+const MONTH_FORMATS = {
+  short: new Intl.DateTimeFormat('en-US', { month: 'short' }),
+  long: new Intl.DateTimeFormat('en-US', { month: 'long' }),
+  narrow: new Intl.DateTimeFormat('en-US', { month: 'narrow' }),
+}
+
+const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+})
+
 export function monthName(
   month: number,
   width: 'short' | 'long' | 'narrow' = 'short',
 ): string {
-  return new Date(2000, month, 1).toLocaleString('en-US', { month: width })
+  return MONTH_FORMATS[width].format(new Date(2000, month, 1))
 }
 
-/** A calendar day as "Mon, Dec 7", from a "YYYY-MM-DD" key. */
 export function formatDay(date: string): string {
   const [y, m, d] = date.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  })
+  return DAY_FORMAT.format(new Date(y, m - 1, d))
 }

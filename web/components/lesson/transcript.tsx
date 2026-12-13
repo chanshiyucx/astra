@@ -23,9 +23,7 @@ type Props = {
   onLoopSelection: (firstId: number, lastId: number) => void
   onFavoriteSelection: ((ids: number[]) => void) | null
   explained: ReadonlyMap<number, ExplanationEntry>
-  /** The sentence the explanation panel shows. */
   explaining: number | null
-  /** Whether Explain is offered for a sentence: new or already explained. */
   canExplain: (id: number) => boolean
   onExplain: (id: number) => void
 }

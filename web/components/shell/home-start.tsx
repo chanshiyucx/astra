@@ -13,11 +13,7 @@ export type HomeLesson = { id: string; title: string; duration: number }
 // Stop waiting on a slow network and fall back to this device's progress.
 const SYNC_WAIT_MS = 2500
 
-/**
- * Resumes the last lesson, or offers the first one to a new reader. Until the
- * choice is known it shows a quiet status in the button's place, so a returning
- * reader never sees, or taps, "start the first lesson" on the way back in.
- */
+/** Resumes the last lesson after sync, or offers the first lesson to a new reader. */
 export function HomeStart({ lessons }: { lessons: HomeLesson[] }) {
   const router = useRouter()
   const loaded = useProgressLoaded()

@@ -1,4 +1,3 @@
-/** A document read with its version, so a write can fail if someone else wrote in between. */
 export type Versioned<T> = { value: T; version: string | null }
 
 export type VersionedStore<T> = {
@@ -20,7 +19,7 @@ const defaultWait = (attempt: number) =>
     setTimeout(resolve, Math.random() * DEFAULT_RETRY_DELAY_MS * attempt),
   )
 
-/** Read, change and conditionally write back; returns null if writes kept conflicting. */
+/** Read-modify-write with retries; returns null if concurrent writes keep conflicting. */
 export async function commitWithRetry<T>(
   store: VersionedStore<T>,
   change: (current: T) => T,

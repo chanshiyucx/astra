@@ -5,13 +5,7 @@ import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
 import { scrollBehavior } from '@/components/player/use-player'
 import { cn } from '@/lib/cn'
 
-/**
- * Floating pill shown while the playing spot is scrolled out of view; it
- * points toward that spot and scrolls back to it.
- *
- * `position` changes whenever the spot moves (null when nothing is playing),
- * and `find` locates it, as for useAutoScroll.
- */
+/** Floating pill shown while the current spot is scrolled out of view. */
 export function ReturnToCurrent({
   scrollRef,
   position,

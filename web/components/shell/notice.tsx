@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-/** A short centered message that fills the reading area: empty, off or failed states. */
 export function Notice({
   children,
   action,

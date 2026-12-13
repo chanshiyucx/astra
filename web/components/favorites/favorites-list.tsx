@@ -241,7 +241,6 @@ export function FavoritesList({
   )
 }
 
-/** A favorite's explanation, opened under it, with its date and actions. */
 function ExplanationCard({
   entry,
   request,
@@ -253,7 +252,6 @@ function ExplanationCard({
   entry: ExplanationEntry | undefined
   request: ExplainRequestState | undefined
   canExplain: boolean
-  /** Asks for a new explanation, replacing the stored one if any. */
   onExplain: () => void
   onDelete: () => void
   onDismiss: () => void

@@ -43,7 +43,6 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const jumpFavorites = useProgress((s) => s.jumpFavorites)
   const { favorites, groups, playable, status } = useFavoritesContext()
   const onFavorites = pathname === FAVORITES_PATH
-  // The stats page sits outside both tabs.
   const onStats = pathname === STATS_PATH
   const opened = parseOpenedLesson(pathname)
 

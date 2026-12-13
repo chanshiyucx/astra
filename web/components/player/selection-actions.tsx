@@ -35,7 +35,6 @@ export function SelectionActions({
   allFavorited: boolean
   onLoop: () => void
   onFavorite: (() => void) | null
-  /** Offered for a single sentence only. */
   onExplain?: (() => void) | null
 }) {
   const pillRef = useRef<HTMLDivElement>(null)
@@ -210,8 +209,7 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
       }
       event.preventDefault()
 
-      // Keep an existing multi-sentence selection that includes this sentence;
-      // otherwise select the whole sentence, since every menu action is per-sentence.
+      // Keep an existing multi-sentence selection covering this sentence; otherwise select it whole.
       const sel = document.getSelection()
       if (!sel) {
         return
@@ -254,6 +252,7 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
     document.addEventListener('keydown', onKeyDown)
     return () => {
       window.clearTimeout(timer)
+      setMenu(null)
       scope.removeEventListener('pointerdown', onPointerDown)
       box.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('pointerup', onPointerEnd)
@@ -266,7 +265,7 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
   return menu
 }
 
-/** Range covering the selectable text from `firstEl` through `lastEl` (excluding aria-hidden flags). */
+/** Selectable text range from `firstEl` through `lastEl`, skipping aria-hidden flags. */
 function sentenceRange(firstEl: Element, lastEl: Element): Range {
   const range = document.createRange()
   const start = edgeTexts(firstEl)
@@ -314,8 +313,7 @@ function hasSelectedText(range: Range, el: Element): boolean {
   if (!range.intersectsNode(el)) {
     return false
   }
-  const part = document.createRange()
-  part.selectNodeContents(el)
+  const part = sentenceRange(el, el)
   if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) {
     part.setStart(range.startContainer, range.startOffset)
   }

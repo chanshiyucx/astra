@@ -21,7 +21,6 @@ const MAX_LESSONS = 100
 /** Leaves headroom for two Gemini attempts plus R2 commit without hitting 504. */
 export const maxDuration = 60
 
-/** GET ?lesson=a&lesson=b: the stored explanations of each known lesson. */
 export async function GET(request: Request) {
   const { open, error } = await authorize(request)
   if (error) return error
@@ -55,7 +54,6 @@ export async function GET(request: Request) {
   return jsonNoStore(body)
 }
 
-/** POST {lesson, sentence, regenerate?}: the stored explanation, or a new one. */
 export async function POST(request: Request) {
   const { open, error } = await authorize(request)
   if (error) return error
@@ -75,7 +73,6 @@ export async function POST(request: Request) {
     getLesson(entry.dir),
     store.read(),
   ])
-  // The server reads the sentence itself; the client only names it.
   const sentence = lesson?.sentences.find(
     (s) => s.id === sentenceId && s.start !== null,
   )
@@ -126,10 +123,7 @@ export async function POST(request: Request) {
   return jsonNoStore({ entry: next, created: !stored && !regenerate })
 }
 
-/**
- * DELETE {lesson, sentence, text}: removes the explanation saved with this
- * id and text. The text is the stored one, so it still matches after re-alignment.
- */
+// Match by stored (sentence, text) so delete still works after re-alignment.
 export async function DELETE(request: Request) {
   const { open, error } = await authorize(request)
   if (error) return error

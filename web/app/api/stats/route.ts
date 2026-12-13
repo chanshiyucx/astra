@@ -10,10 +10,8 @@ import { openStats } from '@/lib/stats/store'
 import { jsonNoStore } from '@/lib/user-data'
 import { commitWithRetry } from '@/lib/versioned'
 
-/** The stats, plus how many sentences of each lesson listened to were heard. */
 async function respond(request: Request, { days, lessons }: Stats) {
-  // Background sync needs only the committed snapshot. Older clients still
-  // request the full response, including sentence counts.
+  // Background sync uses ?compact to skip sentence counts; older clients omit it.
   if (new URL(request.url).searchParams.has('compact'))
     return jsonNoStore({ stats: { days, lessons }, lessons: [] })
   const catalog = await getCatalog()
@@ -44,7 +42,7 @@ export async function GET(request: Request) {
   return respond(request, (await store.read()).value)
 }
 
-/** Adds one upload of listening; uploads carry an id, so a retry is not counted twice. */
+/** Idempotent per upload id so retries are never counted twice. */
 export async function POST(request: Request) {
   const { store, error } = await openStats(request)
   if (error) {

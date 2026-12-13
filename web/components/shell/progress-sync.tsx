@@ -6,7 +6,6 @@ import { fetchProgress, uploadProgress } from '@/lib/progress/client'
 import { progressStore, useProgressLoaded } from '@/lib/progress/local'
 import { createProgressSync } from '@/lib/progress/sync'
 
-/** Sync only after local hydration inside the unlocked session. */
 export function ProgressSync() {
   const loaded = useProgressLoaded()
 

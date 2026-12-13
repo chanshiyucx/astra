@@ -29,7 +29,6 @@ export const explanationSchema = z.object({
   grammar: z.string().max(400).nullable(),
 })
 
-/** One explained sentence. Text lets it survive re-alignment, as favorites do. */
 export const explanationEntrySchema = z.object({
   sentence: z.int().nonnegative(),
   text: z.string().max(2000),
@@ -39,7 +38,6 @@ export const explanationEntrySchema = z.object({
   result: explanationSchema,
 })
 
-/** user/explanations/<lesson>.json */
 export const explanationsFileSchema = z.object({
   schema: z.literal(1),
   items: z.array(explanationEntrySchema),
@@ -51,7 +49,6 @@ export const explainRequestSchema = z.object({
   regenerate: z.boolean().optional(),
 })
 
-/** Names a stored explanation by the sentence id and text it was saved with. */
 export const explainDeleteSchema = z.object({
   lesson: z.string().min(1).max(200),
   sentence: z.int().nonnegative(),
@@ -59,7 +56,6 @@ export const explainDeleteSchema = z.object({
 })
 
 export const explanationsResponseSchema = z.object({
-  /** Whether new explanations can be requested; stored ones are returned either way. */
   enabled: z.boolean(),
   // The key is the current sentence id. The entry retains its original delete key.
   lessons: z.record(
@@ -79,7 +75,6 @@ export type ExplanationsResponse = z.infer<typeof explanationsResponseSchema>
 
 export const NO_EXPLANATIONS: ExplanationsFile = { schema: 1, items: [] }
 
-/** The model's reply as structured output, before cleanup. */
 export const rawExplanationSchema = z.object({
   translation: z.string(),
   chunks: z.array(
@@ -136,7 +131,6 @@ function phraseIndex(
   return -1
 }
 
-/** The words of `surface` as they appear in `sentence`, or null if they don't. */
 export function findSurface(
   sentence: string,
   surface: string | null | undefined,
@@ -148,7 +142,6 @@ export function findSurface(
   return at === -1 ? null : sentence.slice(at, at + wanted.length)
 }
 
-/** Trims, caps the counts the model can't be held to, and checks every surface against the sentence. */
 export function cleanExplanation(
   raw: RawExplanation,
   sentence: string,
@@ -175,7 +168,6 @@ export function cleanExplanation(
 
 type RecordId = Pick<ExplanationEntry, 'sentence' | 'text'>
 
-/** The explanation shown at a sentence, placed the way favorites are (by id, then by text). */
 export function explanationAt(
   file: ExplanationsFile,
   sentences: { id: number; text: string }[],
@@ -184,10 +176,7 @@ export function explanationAt(
   return placeFavorites(file.items, sentences).get(id)
 }
 
-/**
- * Saves an explanation, replacing any saved with the same id and text and the
- * one it `replaces` (which re-alignment may have filed under another id).
- */
+/** Replaces any matching entry as well as `replaces` (which re-alignment may have moved). */
 export function saveExplanation(
   file: ExplanationsFile,
   entry: ExplanationEntry,
@@ -201,7 +190,6 @@ export function saveExplanation(
   return { ...file, items: items.sort((a, b) => a.sentence - b.sentence) }
 }
 
-/** Drops the explanation saved with this sentence id and text, if any. */
 export function removeExplanation(
   file: ExplanationsFile,
   target: RecordId,
@@ -226,10 +214,7 @@ export function surfaceRanges(
   return ranges.sort((a, b) => a[0] - b[0])
 }
 
-/**
- * Cuts [from, to) of a text at the edges of `ranges` (sorted, not overlapping):
- * pieces as [start, end, inside a range].
- */
+/** Splits [from, to) along sorted non-overlapping `ranges` into [start, end, inside] tuples. */
 export function splitRanges(
   from: number,
   to: number,

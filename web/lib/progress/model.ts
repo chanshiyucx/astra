@@ -1,11 +1,6 @@
 import { z } from 'zod'
 
-/**
- * Reading progress, kept on each device and merged through the server. Every
- * part carries when it was last changed (`at`, epoch ms), and merging keeps the
- * newer one, so merges can repeat or arrive in any order and still agree.
- */
-
+// Last-write-wins per field (`at` epoch ms) so merges are commutative and idempotent.
 const at = z.number().nonnegative()
 
 const favoriteSpotSchema = z.object({
@@ -18,11 +13,9 @@ const favoriteSpotSchema = z.object({
 const lessonSpotSchema = z.object({ ms: z.number().nonnegative(), at })
 
 const dataShape = {
-  /** The lesson last opened, which the home page resumes. */
   lesson: z.object({ id: z.string().min(1), at }).nullable(),
-  /** Where each lesson was left. */
   lessons: z.record(z.string().min(1).max(200), lessonSpotSchema),
-  /** The sentence the favorites player was on; `spot` is null once it played to the end. */
+  /** `spot` is null once the favorites player reaches the end. */
   favorites: z.object({ spot: favoriteSpotSchema.nullable(), at }).nullable(),
 }
 
@@ -94,7 +87,6 @@ function newer<T extends { at: number }>(
   return b.at > a.at ? b : a
 }
 
-/** Keeps the most recently read lessons. */
 export function trimLessons(
   lessons: Record<string, LessonSpot>,
 ): Record<string, LessonSpot> {
@@ -110,7 +102,6 @@ export function trimLessons(
   return Object.fromEntries(kept.map((id) => [id, lessons[id]]))
 }
 
-/** Each part from whichever side changed it last. */
 export function mergeProgress(a: ProgressData, b: ProgressData): ProgressData {
   let lessons: Record<string, LessonSpot> | null = null
   for (const [id, spot] of Object.entries(b.lessons)) {

@@ -116,7 +116,7 @@ export function Heatmap({
       update()
     })
     observer.observe(el)
-    el.addEventListener('scroll', update)
+    el.addEventListener('scroll', update, { passive: true })
     return () => {
       observer.disconnect()
       el.removeEventListener('scroll', update)

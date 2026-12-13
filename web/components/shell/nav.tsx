@@ -6,9 +6,7 @@ import { useRouter } from 'next/navigation'
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -31,28 +29,30 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const router = useRouter()
   const enteredStats = useRef(false)
-  const markStatsEntry = useCallback(() => {
+  const markStatsEntry = () => {
     enteredStats.current = true
-  }, [])
-  const exitStats = useCallback(() => {
+  }
+  const exitStats = () => {
     setOpen(false)
     // Only go back for an in-app entry. Direct visits resume through Home.
     if (enteredStats.current) router.back()
     else router.replace('/')
-  }, [router])
+  }
   const [playingLesson, setPlayingLesson] = useState<string | null>(null)
-  const value = useMemo(
-    () => ({
-      open,
-      setOpen,
-      playingLesson,
-      setPlayingLesson,
-      markStatsEntry,
-      exitStats,
-    }),
-    [open, playingLesson, markStatsEntry, exitStats],
+  return (
+    <NavContext
+      value={{
+        open,
+        setOpen,
+        playingLesson,
+        setPlayingLesson,
+        markStatsEntry,
+        exitStats,
+      }}
+    >
+      {children}
+    </NavContext>
   )
-  return <NavContext value={value}>{children}</NavContext>
 }
 
 export function useNav(): Nav {
@@ -84,8 +84,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
     const desktop = window.matchMedia('(min-width: 48rem)')
     const close = () => setOpen(false)
     const previous = document.activeElement
-    const main = document.querySelector('main')!
-    main.inert = true
+    const main = document.querySelector('main')
+    if (main) main.inert = true
     const frame = requestAnimationFrame(() =>
       panel.current
         ?.querySelector<HTMLElement>('[aria-current="page"], button, a')
@@ -101,7 +101,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey, true)
     return () => {
       cancelAnimationFrame(frame)
-      main.inert = false
+      if (main) main.inert = false
       desktop.removeEventListener('change', close)
       window.removeEventListener('keydown', onKey, true)
       if (previous instanceof HTMLElement && previous.isConnected)
@@ -165,11 +165,7 @@ export function CloseSidebar() {
   )
 }
 
-/**
- * The page's heading on phones. Pages repeat it as a desktop-only `h1`, so
- * exactly one heading is rendered at any width. Without a title it holds a
- * placeholder while the page loads.
- */
+/** Mobile heading (desktop renders its own `h1`); shows a placeholder when `title` is omitted. */
 export function MobileHeader({ title }: { title?: string }) {
   const { open, setOpen } = useNav()
   return (

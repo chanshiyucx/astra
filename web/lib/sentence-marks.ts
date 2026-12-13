@@ -1,4 +1,3 @@
-/** A favorited or explained sentence, marked beside the reader's scrollbar. */
 export type SentenceMark = {
   id: number
   start: number
@@ -6,19 +5,14 @@ export type SentenceMark = {
   explained: boolean
 }
 
-/** Marks drawn as one: at the first mark's place, with the explain icon if any is explained. */
 export type MarkGroup = {
   marks: SentenceMark[]
-  /** Distance from the top, 0–1 of the track. */
+  /** Normalized 0–1 vertical position on the track. */
   at: number
   explained: boolean
 }
 
-/**
- * Groups marks that would sit closer than `minGap` pixels on a track `height`
- * pixels tall. Each group starts at its first mark, so groups never overlap.
- * Without a measured height every mark stands alone.
- */
+/** Merges marks closer than `minGap` px from each group's first mark; ungrouped until `height > 0`. */
 export function groupMarks(
   marks: SentenceMark[],
   duration: number,
@@ -46,7 +40,6 @@ export function groupMarks(
   return groups
 }
 
-/** Where a click on the group goes: the mark after the current sentence, else the first. */
 export function nextInGroup(
   group: MarkGroup,
   currentSentence: number,

@@ -65,8 +65,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
 
   const explain = useLessonExplain(lessonId, lesson.sentences)
   const targetRef = useRef<number | null>(null)
-  // Set by the explain panel's Play: pause when this time (ms) is reached.
-  // Any seek or loop replaces it.
+  // End time (ms) for single-sentence Play; cleared by any seek or loop.
   const stopAtRef = useRef<number | null>(null)
   const [active, setActive] = useState<TimedWord>()
   const current = active?.span ?? 0
@@ -117,7 +116,13 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   ) => {
     metadataSeek.cancel()
     targetRef.current = exact ? null : ms
-    audio.currentTime = (exact ? ms : prerollStart(ms)) / 1000
+    const at = (exact ? ms : prerollStart(ms)) / 1000
+    audio.currentTime = at
+    if (audio.readyState < 1) {
+      metadataSeek.schedule(audio, () => {
+        if (source !== 'passive' || audio.paused) audio.currentTime = at
+      })
+    }
     const word = wordAt(ms)
     highlight(word, source)
     return word
@@ -145,16 +150,15 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       return
     }
     const activeLoop = loop.getLoop()
-    const stopAt = activeLoop ? null : stopAtRef.current
-    stopAtRef.current = stopAt
+    if (activeLoop) stopAtRef.current = null
+    const stopAt = stopAtRef.current
+    // Keep the last highlight through both timeupdate and pause at the boundary.
     if (
       stopAt !== null &&
-      !audio.paused &&
       !audio.seeking &&
       audio.currentTime * 1000 >= stopAt
     ) {
-      stopAtRef.current = null
-      audio.pause()
+      if (!audio.paused) audio.pause()
       return
     }
     if (
@@ -191,11 +195,6 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       return
     }
     seek(ms, { restore: true })
-    if (audio.readyState < 1) {
-      metadataSeek.schedule(audio, () => {
-        if (audio.paused) seek(ms, { restore: true })
-      })
-    }
   })
   useEffect(() => {
     if (loaded && spot) follow(spot.ms)
@@ -230,7 +229,6 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     seek(spans[target].start)
   }
 
-  /** Plays one sentence and pauses at its end. */
   const playSentence = (id: number) => {
     const index = spanIndex.get(id)
     if (index === undefined) {
@@ -263,7 +261,13 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
         toggleFavorites([spans[current].id])
       }
     },
-    exitRange: loop.exitRange,
+    exitRange: () => {
+      if (loop.state.loop?.kind === 'range' || loop.state.pendingA !== null) {
+        loop.exitRange()
+      } else if (explain.openSentence) {
+        explain.close()
+      }
+    },
     explain: () => {
       const id = spans[current]?.id
       if (id !== undefined && explain.canOpen(id)) {
@@ -272,10 +276,9 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     },
   })
 
-  // Keep the explained sentence in view beside, or above, the panel.
   const { openSentence } = explain
   const openId = openSentence?.id
-  // Runs after the panel is laid out, so the measured box is the one left over.
+  // Keep the explained sentence in view after the panel resizes the reader.
   useEffect(() => {
     if (openId === undefined) return
     const root = scrollRef.current

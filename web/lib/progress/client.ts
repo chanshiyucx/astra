@@ -9,7 +9,7 @@ export async function fetchProgress(
   return progressDataSchema.parse(await callApi(API, { signal }))
 }
 
-/** Sends this device's progress; the answer is the merged result. `keepalive` lets it finish while the page closes. */
+// keepalive lets the upload finish while the page closes.
 export async function uploadProgress(
   data: ProgressData,
   keepalive = false,

@@ -70,7 +70,6 @@ export function applyChange(
   return { ...favorites, lessons }
 }
 
-/** Identifies a stored sentence record: the id and text it was saved with. */
 export function recordKey(r: { sentence: number; text: string }): string {
   return `${r.sentence}\n${r.text}`
 }
@@ -125,7 +124,6 @@ export function toggleChange(
   }
 }
 
-/** Applies a change with optimistic concurrency retries; returns null on persistent conflict. */
 export function commitFavoriteChange(
   store: VersionedStore<Favorites>,
   change: FavoritesChange,

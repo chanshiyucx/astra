@@ -25,7 +25,6 @@ export function isNotConfigured(error: unknown): boolean {
   )
 }
 
-/** Calls one of the site's own APIs with the stored token; throws HttpError on failure. */
 export async function callApi(
   url: string,
   init?: RequestInit & { token?: string },

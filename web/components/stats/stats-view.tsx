@@ -15,6 +15,7 @@ import {
 } from '@/components/stats/lesson-table'
 import { cn } from '@/lib/cn'
 import { count, noun } from '@/lib/plural'
+import { localDay } from '@/lib/stats/model'
 import {
   flushStats,
   loadStats,
@@ -120,7 +121,35 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
   }, [staleFor])
 
   const data = useStatsData()
-  const [today] = useState(() => new Date())
+  const [today, setToday] = useState(() => new Date())
+  useEffect(() => {
+    let timer: number
+    const syncDay = () => {
+      const now = new Date()
+      setToday((prev) => (localDay(prev) === localDay(now) ? prev : now))
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      )
+      timer = window.setTimeout(
+        syncDay,
+        nextMidnight.getTime() - now.getTime() + 1000,
+      )
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        window.clearTimeout(timer)
+        syncDay()
+      }
+    }
+    timer = window.setTimeout(syncDay, 0)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
   const years = statsYears(data, today)
   const [year, setYear] = useState(today.getFullYear())
   const summary = summarizeYear(data, year, today)

@@ -43,15 +43,12 @@ export const SentenceText = memo(function SentenceText({
   currentWord: number
   dimmed?: boolean
   favorite: boolean
-  /** The sentence the explanation panel shows. */
   focused?: boolean
-  /** Explained phrases as [start, end) offsets in the text, underlaid in iris. */
   phrases?: readonly (readonly [number, number])[]
   flagA: 'set' | 'pending' | null
   flagB: boolean
 }) {
   const { text, words } = sentence
-  // Text between `from` and `to`, with explained phrases underlaid.
   const slice = (from: number, to: number): ReactNode =>
     phrases?.length
       ? splitRanges(from, to, phrases).map(([a, b, inside]) =>

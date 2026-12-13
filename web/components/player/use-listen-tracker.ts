@@ -3,15 +3,10 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 import { recordStretch, trackOpenStretch } from '@/lib/stats/recorder'
 
-/** A stretch is committed at least this often, so long sessions show up while still playing. */
 const COMMIT_EVERY_MS = 15_000
-/** Allowance for timer jitter when telling playback from a jump. */
 const JUMP_SLACK_MS = 1000
 
-/**
- * Records the audio actually played, in lesson time. Seeks, loops and jumps
- * between sentences end a stretch, so only continuous playback counts.
- */
+/** Records continuous audio playback in lesson time; seeks, loops, and jumps split stretches. */
 export function useListenTracker(
   audioRef: RefObject<HTMLAudioElement | null>,
   currentLesson: () => string | null,
@@ -27,12 +22,20 @@ export function useListenTracker(
       lesson: string
       from: number
       to: number
+      duration: number
       seenAt: number
     } | null = null
 
+    const currentDuration = () =>
+      Number.isFinite(audio.duration) ? audio.duration * 1000 : 0
+
     const commit = () => {
       if (open && open.to > open.from) {
-        recordStretch(open.lesson, [open.from, open.to], audio.duration * 1000)
+        recordStretch(
+          open.lesson,
+          [open.from, open.to],
+          currentDuration() || open.duration,
+        )
         open.from = open.to
       }
     }
@@ -40,7 +43,6 @@ export function useListenTracker(
       commit()
       open = null
     }
-    /** Moves the stretch to the playhead if it got there by playing, not by a jump. */
     const extend = (lesson: string | null) => {
       const ms = audio.currentTime * 1000
       const now = performance.now()
@@ -53,6 +55,7 @@ export function useListenTracker(
         return false
       }
       open.to = ms
+      open.duration = currentDuration() || open.duration
       open.seenAt = now
       return true
     }
@@ -68,6 +71,7 @@ export function useListenTracker(
           lesson,
           from: audio.currentTime * 1000,
           to: audio.currentTime * 1000,
+          duration: currentDuration(),
           seenAt: performance.now(),
         }
       } else if (open && open.to - open.from >= COMMIT_EVERY_MS) {

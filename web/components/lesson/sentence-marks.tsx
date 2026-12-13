@@ -9,16 +9,10 @@ import {
   type SentenceMark,
 } from '@/lib/sentence-marks'
 
-/** Marks closer than one hit target are drawn as one. */
 const MIN_GAP = 16
-/** Within this share of either end, a tip grows away from the edge. */
+/** Share of either track end where tooltips grow inward away from the edge. */
 const EDGE = 0.15
 
-/**
- * Favorited and explained sentences beside the scrollbar. Close marks merge into
- * one; a group with an explained sentence shows the explain icon, and clicking
- * a group steps through its sentences.
- */
 export function SentenceMarks({
   marks,
   duration,
@@ -91,9 +85,7 @@ export function SentenceMarks({
             <span
               aria-hidden
               className={cn(
-                // The whole sentence, wrapped to a readable width.
                 'tip absolute right-full mr-2 w-max max-w-72 py-1.5 text-left text-pretty whitespace-normal opacity-0 transition-opacity duration-150 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100',
-                // Near the ends of the track, grow away from the edge.
                 group.at < EDGE
                   ? 'top-0'
                   : group.at > 1 - EDGE

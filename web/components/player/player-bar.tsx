@@ -448,7 +448,6 @@ function IconButton({
 }: {
   label: string
   shortcut: string
-  /** The way the icon leans on hover, toward where the button moves. */
   nudge: 'left' | 'right'
   icon: ComponentType<IconProps>
   onClick: () => void

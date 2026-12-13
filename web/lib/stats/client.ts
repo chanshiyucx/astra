@@ -6,9 +6,8 @@ const API = '/api/stats'
 
 const lessonSummarySchema = z.object({
   id: z.string(),
-  /** Timed sentences in the lesson as aligned now. */
   sentences: z.int().nonnegative(),
-  /** Of those, the ones heard at least halfway. */
+  /** Number of sentences with at least half their duration heard. */
   heard: z.int().nonnegative(),
 })
 
@@ -30,7 +29,6 @@ export async function fetchStats(
   )
 }
 
-/** `keepalive` lets the upload finish while the page is closing. */
 export async function uploadStats(
   delta: StatsDelta,
   keepalive = false,

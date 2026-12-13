@@ -20,21 +20,19 @@ export type StatsStatus = 'loading' | 'ready' | 'off' | 'error'
 
 type Recorder = {
   status: StatsStatus
-  /** The stats as the server last returned them. */
   server: StatsData | null
-  /** Sentence counts per lesson; kept while a newer `server` makes them stale. */
+  /** Kept while a newer `server` makes sentence counts stale. */
   lessons: LessonSummary[] | null
-  /** When `server` was last brought up to date (performance.now()). */
+  /** Monotonic `performance.now()` timestamp of last sync. */
   syncedAt: number | null
   summariesStale: boolean
   /** Explicitly rejected batches stay local, outside the retry queue. */
   rejected: unknown[]
   uploading: boolean
-  /** An upload sent but not yet confirmed; resent with the same id. */
+  /** Unconfirmed upload resent with the same id. */
   outbox: StatsDelta | null
-  /** Listening not uploaded yet. */
   pending: StatsData
-  /** This device's way through each lesson since its last full pass. */
+  /** Per-lesson heard ranges since the last completed pass on this device. */
   passes: Record<string, Interval[]>
 }
 
@@ -72,7 +70,6 @@ export const statsStore = createStore<Recorder>()(
   ),
 )
 
-/** Adds a stretch of audio that was played through. */
 export function recordStretch(
   lesson: string,
   stretch: Interval,
@@ -234,7 +231,6 @@ export async function loadStats(
 /** Older numbers than this are fetched again when the stats page opens. */
 const FRESH_MS = 30_000
 
-/** Brings the stats page up to date: uploads what is pending, then refetches stale counts. */
 export async function refreshStats(signal: AbortSignal): Promise<void> {
   await flushStats()
   const { outbox, summariesStale, syncedAt, status } = statsStore.getState()
@@ -253,13 +249,12 @@ export function useStats<T>(selector: (state: Recorder) => T): T {
   return useStore(statsStore, selector)
 }
 
-/** Server stats with this device's unsent listening added, so numbers move while playing. */
 export function useStatsData(): StatsData {
   const server = useStats((s) => s.server)
   const outbox = useStats((s) => s.outbox)
   const pending = useStats((s) => s.pending)
   return [outbox, pending].reduce<StatsData>(
-    (data, extra) => (extra ? mergeData(data, extra) : data),
+    (data, extra) => (extra && !isEmpty(extra) ? mergeData(data, extra) : data),
     server ?? NO_DATA,
   )
 }
