@@ -81,7 +81,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
               )}
             >
               {unit && ms > 0 && (
-                <span className="mb-1 font-mono text-[10px] leading-3 text-subtle">
+                <span className="mb-1 font-mono text-3xs/3 text-subtle">
                   {label < (unit === 'hours' ? 0.1 : 1)
                     ? unit === 'minutes'
                       ? '<1'
@@ -91,7 +91,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
               )}
               <span
                 className={cn(
-                  'stats-bar w-full max-w-5 rounded-t-[4px] rounded-b-xs transition-[background-color,opacity,height] duration-200',
+                  'stats-bar w-full max-w-5 rounded-t-sm rounded-b-xs transition-[background-color,opacity,height] duration-200',
                   !ms
                     ? selected === i
                       ? 'bg-accent'
@@ -110,7 +110,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
       <div
         aria-hidden
         className={cn(
-          'mt-2 flex font-mono text-[11px] text-subtle',
+          'mt-2 flex font-mono text-2xs text-subtle',
           !unit && 'justify-between',
         )}
       >

@@ -290,7 +290,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
           <article className="mx-auto max-w-180 px-6 pt-6 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
             <h1
               lang="en"
-              className="mb-6 text-[clamp(1.625rem,3.4vw,1.875rem)] leading-tight font-extrabold text-balance max-md:hidden lg:mb-8"
+              className="mb-6 text-2xl/tight font-extrabold text-balance max-md:hidden lg:mb-8 lg:text-3xl/tight"
             >
               {title}
             </h1>

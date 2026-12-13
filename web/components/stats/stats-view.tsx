@@ -60,9 +60,7 @@ function StatsShell({
         <div className="flex flex-wrap items-center justify-between gap-3.5">
           <div className="flex items-center gap-1">
             <StatsBack />
-            <h1 className="text-[26px] leading-tight font-bold max-md:hidden">
-              学习统计
-            </h1>
+            <h1 className="text-2xl/tight font-bold max-md:hidden">学习统计</h1>
           </div>
           {header}
         </div>
@@ -139,7 +137,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
             <div
               role="group"
               aria-label="选择年份"
-              className="flex items-center gap-0.5 rounded-[11px] bg-overlay p-0.75"
+              className="flex items-center gap-0.5 rounded-xl bg-overlay p-1"
             >
               <YearButton
                 label="上一年"
@@ -147,7 +145,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
                 onPick={chooseYear}
                 icon={<LeftRegular size={16} aria-hidden />}
               />
-              <span className="min-w-14 text-center font-mono text-[13px] font-bold">
+              <span className="min-w-14 text-center font-mono text-sm font-bold">
                 {year}
               </span>
               <YearButton
@@ -162,7 +160,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
       }
     >
       <RejectedBatches />
-      <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 @lg:gap-3 @xl:grid-cols-4">
         <Tile label="累计听力">
           <Duration ms={summary.totalMs} />
         </Tile>
@@ -176,7 +174,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
             year === today.getFullYear() && summary.longest > 0 ? (
               <span
                 title={`${year} 年最长连续 ${summary.longest} 天`}
-                className="rounded-full bg-accent/8 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-subtle"
+                className="rounded-full bg-accent/8 px-1.5 py-0.5 text-3xs whitespace-nowrap text-subtle"
               >
                 最长 {summary.longest} 天
               </span>
@@ -205,7 +203,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
 
       <div
         key={year}
-        className="grid min-w-0 grid-cols-1 gap-5 @min-[650px]:grid-cols-2"
+        className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2"
       >
         <Card title="每月时长" meta={hours ? '单位 · 小时' : '单位 · 分钟'}>
           <Bars
@@ -375,7 +373,7 @@ function YearButton({
       aria-label={label}
       disabled={year === null}
       onClick={() => year !== null && onPick(year)}
-      className="grid h-8.5 w-9 place-items-center rounded-lg text-text transition hover:enabled:bg-surface disabled:opacity-35"
+      className="grid h-8 w-9 place-items-center rounded-lg text-text transition hover:enabled:bg-surface disabled:opacity-35"
     >
       {icon}
     </button>
@@ -392,9 +390,9 @@ function Tile({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-base px-3 py-4 @min-[370px]:px-4 @min-[740px]:px-5">
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-2xl bg-base px-3 py-4 @sm:px-4 @3xl:px-5">
       <span className="flex min-h-5 flex-wrap items-center justify-between gap-1">
-        <span className="text-[12.5px] text-subtle">{label}</span>
+        <span className="text-xs text-subtle">{label}</span>
         {badge}
       </span>
       <span className="flex flex-wrap items-baseline gap-1">{children}</span>
@@ -413,7 +411,7 @@ function Big({
     <span
       key={String(children)}
       className={cn(
-        'stats-number font-mono text-[22px] leading-none font-bold tracking-tight @min-[360px]:text-2xl @min-[740px]:text-[30px]',
+        'stats-number font-mono text-xl/none font-bold tracking-tight @sm:text-2xl/none @3xl:text-3xl/none',
         className,
       )}
     >
@@ -430,9 +428,7 @@ function Unit({
   className?: string
 }) {
   return (
-    <span
-      className={cn('text-xs text-subtle @min-[480px]:text-[13px]', className)}
-    >
+    <span className={cn('text-xs text-subtle @lg:text-sm', className)}>
       {children}
     </span>
   )
@@ -442,20 +438,20 @@ function StatsSkeleton() {
   return (
     <div role="status" className="flex flex-col gap-5">
       <span className="sr-only">正在加载学习统计</span>
-      <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 @lg:gap-3 @xl:grid-cols-4">
         {['累计听力', '听力天数', '连续天数', '日均听力'].map((label) => (
           <Tile key={label} label={label}>
-            <span className="stats-placeholder my-0.5 h-[18px] w-14 rounded-md bg-overlay @min-[360px]:h-5 @min-[480px]:h-[21px] @min-[740px]:h-[26px]" />
+            <span className="stats-placeholder my-0.5 h-4.5 w-14 rounded-md bg-overlay @sm:h-5 @3xl:h-6.5" />
           </Tile>
         ))}
       </div>
       <Card title="每日听力">
-        <div className="mt-4 mb-10 h-[131px] rounded-lg bg-overlay/40 @min-[726px]:@max-[867px]:h-[117px]" />
+        <div className="mt-4 mb-10 h-33 rounded-lg bg-overlay/40" />
       </Card>
-      <div className="grid min-w-0 grid-cols-1 gap-5 @min-[650px]:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2">
         {['每月时长', '听力时段'].map((title) => (
           <Card key={title} title={title}>
-            <div className="mt-5 h-[140.5px]" />
+            <div className="mt-5 h-35" />
           </Card>
         ))}
       </div>

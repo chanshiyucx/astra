@@ -46,12 +46,12 @@ export function StatsEntry() {
       aria-current={active ? 'page' : undefined}
       onClick={() => setOpen(false)}
       className={cn(
-        'mt-auto flex shrink-0 flex-col gap-3 rounded-[14px] p-3.5 transition-[background-color,box-shadow] duration-200 ease-out',
+        'mt-auto flex shrink-0 flex-col gap-3 rounded-2xl p-3.5 transition duration-200 ease-out',
         active ? 'bg-surface shadow-card' : 'hover:bg-overlay',
       )}
     >
       <span className="flex items-center gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-accent/12 text-accent">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent">
           <ChartVerticalRegular size={18} aria-hidden />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.75">
@@ -63,11 +63,11 @@ export function StatsEntry() {
         <span className="flex flex-col items-end gap-0.5">
           <span
             key={glance?.streak}
-            className="stats-number font-mono text-[15px] font-bold"
+            className="stats-number font-mono text-md font-bold"
           >
             {glance ? glance.streak : '–'} 天
           </span>
-          <span className="text-[11px] text-subtle">连续天数</span>
+          <span className="text-2xs text-subtle">连续天数</span>
         </span>
       </span>
       <span aria-hidden className="grid grid-cols-7 gap-1">
@@ -91,12 +91,12 @@ export function StatsEntry() {
                     : 'bg-highlight-med',
                 d.future && 'opacity-50',
                 d.isToday &&
-                  'ring-[1.5px] ring-accent ring-offset-1 ring-offset-surface',
+                  'ring-1 ring-accent ring-offset-1 ring-offset-surface',
               )}
             />
             <span
               className={cn(
-                'text-[10px]',
+                'text-3xs',
                 d.isToday ? 'font-bold text-accent' : 'text-subtle',
               )}
             >

@@ -47,7 +47,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       type="button"
       onClick={(e) => toggle(e.currentTarget)}
       className={cn(
-        'grid size-9 shrink-0 place-items-center rounded-[10px] text-subtle transition-colors hover:bg-overlay hover:text-text',
+        'grid size-9 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-overlay hover:text-text',
         className,
       )}
       aria-label="切换明暗主题"

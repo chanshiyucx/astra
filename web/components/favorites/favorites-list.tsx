@@ -86,8 +86,8 @@ export function FavoritesList({
           id={favoriteGroupId(group.id)}
           className="scroll-mt-2"
         >
-          <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-[13px] font-normal text-subtle">
-            <span className="font-mono text-[11px]">{group.number}</span>
+          <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-sm font-normal text-subtle">
+            <span className="font-mono text-2xs">{group.number}</span>
             <span className="italic">{group.title}</span>
             <span className="h-px flex-1 bg-highlight-med" />
           </h2>
@@ -99,7 +99,7 @@ export function FavoritesList({
                 key={sentence.id}
                 data-row={index}
                 className={cn(
-                  'group relative -mx-3 flex cursor-pointer items-start gap-1.5 rounded-[10px] px-3 py-1.5',
+                  'group relative -mx-3 flex cursor-pointer items-start gap-1.5 rounded-xl px-3 py-1.5',
                   !isKept && 'opacity-45',
                 )}
               >
@@ -109,7 +109,7 @@ export function FavoritesList({
                   aria-label={isKept ? '取消收藏' : '重新收藏'}
                   title={isKept ? '取消收藏' : '重新收藏'}
                   className={cn(
-                    '-ml-1.5 grid h-[1.85em] w-7 shrink-0 place-items-center rounded-lg text-gold hover:bg-overlay',
+                    '-ml-1.5 grid h-7.5 w-7 shrink-0 place-items-center rounded-lg text-gold hover:bg-overlay',
                     'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:transition-opacity md:duration-200 md:ease-out md:motion-reduce:transition-none',
                     isKept &&
                       'md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100',
@@ -127,7 +127,7 @@ export function FavoritesList({
                 </button>
                 <div
                   lang="en"
-                  className="prose max-w-none flex-1 prose-rosepine prose-p:my-0 prose-p:leading-[1.85]"
+                  className="prose max-w-none flex-1 prose-rosepine prose-p:my-0 prose-p:leading-reading"
                 >
                   <p>
                     <SentenceText

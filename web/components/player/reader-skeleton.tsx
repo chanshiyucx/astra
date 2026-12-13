@@ -16,14 +16,14 @@ export function ReaderSkeleton({ withTitle = false }: { withTitle?: boolean }) {
       aria-hidden
     >
       {withTitle && (
-        <div className="mb-8 h-9 w-2/3 rounded bg-overlay max-md:hidden" />
+        <div className="mb-8 h-9 w-2/3 rounded-sm bg-overlay max-md:hidden" />
       )}
       {Array.from({ length: 18 }, (_, i) => (
         <div key={i} className="space-y-3">
           {paragraphs[i % paragraphs.length].map((width, line) => (
             <div
               key={line}
-              className="h-4 rounded bg-overlay"
+              className="h-4 rounded-sm bg-overlay"
               style={{ width: `${width}%` }}
             />
           ))}

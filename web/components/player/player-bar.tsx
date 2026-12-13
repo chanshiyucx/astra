@@ -100,8 +100,8 @@ export function PlayerBar({
           onClick={() => setRemaining(!remaining)}
         >
           <span className="text-text">{formatTime(position)}</span>
-          <span className="max-[370px]:hidden"> / </span>
-          <span className="max-[370px]:block">
+          <span className="max-xs:hidden"> / </span>
+          <span className="max-xs:block">
             {remaining
               ? '−' + formatTime(Math.ceil(duration - position))
               : formatTime(duration)}
@@ -252,7 +252,7 @@ export function SegmentedPlayerBar({
         }
         onClick={onBarClick}
         onKeyDown={onBarKeyDown}
-        className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px outline-none pointer-coarse:h-5"
+        className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px outline-hidden pointer-coarse:h-5"
       >
         {Array.from({ length: total }, (_, i) => (
           <span
@@ -262,7 +262,7 @@ export function SegmentedPlayerBar({
           >
             <span
               className={cn(
-                'h-0.75 w-full rounded-[1px] transition-[height,background-color] group-hover/bar:h-1.25 group-focus-visible/bar:h-1.25',
+                'h-0.75 w-full rounded-xs transition-[height,background-color] group-hover/bar:h-1.25 group-focus-visible/bar:h-1.25',
                 current !== null && i <= current
                   ? i < current
                     ? 'bg-accent/60'
@@ -304,7 +304,7 @@ function PlayerShell({
       ? '设置终点 B'
       : '设置起点 A'
   return (
-    <div className="relative shrink-0 bg-base px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] transition-colors max-[370px]:px-2 md:bg-transparent md:px-10 md:py-3">
+    <div className="relative shrink-0 bg-base px-4 pt-3.5 pb-[max(--spacing(3.5),env(safe-area-inset-bottom))] transition-colors max-xs:px-2 md:bg-transparent md:px-10 md:py-3">
       {awaitingEnd && (
         <span
           role="status"
@@ -322,7 +322,7 @@ function PlayerShell({
         />
       )}
       <div className="mx-auto grid max-w-160 grid-cols-[1fr_auto_1fr] items-center">
-        <div className="-ml-2 flex items-center gap-0.5 max-[370px]:gap-0">
+        <div className="-ml-2 flex items-center gap-0.5 max-xs:gap-0">
           <button
             type="button"
             onClick={
@@ -363,7 +363,7 @@ function PlayerShell({
           </button>
         </div>
 
-        <div className="flex items-center gap-1 max-[370px]:gap-0 md:gap-3.5">
+        <div className="flex items-center gap-1 max-xs:gap-0 md:gap-3.5">
           <IconButton
             label="上一句"
             shortcut="←"
@@ -402,7 +402,7 @@ function PlayerShell({
           />
         </div>
 
-        <span className="text-right font-mono text-[11px] text-subtle md:text-xs">
+        <span className="text-right font-mono text-2xs text-subtle md:text-xs">
           {status}
         </span>
       </div>

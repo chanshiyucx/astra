@@ -73,12 +73,12 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
   return (
     <>
-      <div className="relative grid shrink-0 grid-cols-2 gap-0.5 rounded-[11px] bg-overlay p-0.75">
+      <div className="relative grid shrink-0 grid-cols-2 gap-0.5 rounded-xl bg-overlay p-1">
         <span
           aria-hidden="true"
           className={cn(
-            'pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.06)] motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]',
-            onFavorites && 'translate-x-[calc(100%+var(--spacing)*0.5)]',
+            'pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-surface shadow-xs motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-snappy',
+            onFavorites && 'translate-x-[calc(100%+(--spacing(0.5)))]',
             onStats && 'opacity-0',
           )}
         />
@@ -101,10 +101,10 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
       <nav
         ref={list}
         aria-label="课程列表"
-        className="scroll-fade -mx-3 -mt-2 flex min-h-0 flex-1 [scroll-padding-block:16px] flex-col overflow-y-auto overscroll-contain px-3 pb-1"
+        className="scroll-fade -mx-3 -mt-2 flex min-h-0 flex-1 scroll-py-4 flex-col overflow-y-auto overscroll-contain px-3 pb-1"
       >
         {lessons.length === 0 ? (
-          <p className="px-2 py-1 text-[13px] text-subtle">还没有课程</p>
+          <p className="px-2 py-1 text-sm text-subtle">还没有课程</p>
         ) : (
           <ul className="space-y-0.5">
             {onFavorites
@@ -170,7 +170,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
 function rowClass(active: boolean) {
   return cn(
-    'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left transition-colors focus-visible:bg-accent/10 focus-visible:outline-hidden',
+    'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors focus-visible:bg-accent/10 focus-visible:outline-hidden',
     active
       ? 'bg-surface before:absolute before:left-0 before:h-4 before:w-0.75 before:rounded-full before:bg-accent'
       : 'hover:bg-overlay',
@@ -197,7 +197,7 @@ function LessonRow({
     <>
       <span
         className={cn(
-          'w-[4ch] shrink-0 font-mono text-[11px]',
+          'w-[4ch] shrink-0 font-mono text-2xs',
           active ? 'text-accent' : 'text-subtle',
         )}
       >
@@ -224,13 +224,13 @@ function LessonRow({
         }
         lang="en"
         className={cn(
-          'min-w-0 flex-1 truncate text-[13px] decoration-accent underline-offset-4 group-focus-visible/lesson:underline',
+          'min-w-0 flex-1 truncate text-sm decoration-accent underline-offset-4 group-focus-visible/lesson:underline',
           active && 'text-accent',
         )}
       >
         {lesson.title}
       </span>
-      <span className="w-[5ch] shrink-0 text-right font-mono text-[11px] text-subtle">
+      <span className="w-[5ch] shrink-0 text-right font-mono text-2xs text-subtle">
         {side}
       </span>
       {active && hasProgress && (
@@ -239,7 +239,7 @@ function LessonRow({
           className="absolute inset-x-2.5 bottom-0 h-0.5 overflow-hidden rounded-full bg-accent/8"
         >
           <span
-            className="block h-full origin-left rounded-full bg-accent/45 transition-[scale,background-color] duration-300 group-hover/lesson:bg-accent"
+            className="block h-full origin-left rounded-full bg-accent/45 transition duration-300 group-hover/lesson:bg-accent"
             style={{ scale: `${Math.min(1, ms / lesson.duration)} 1` }}
           />
         </span>
@@ -264,13 +264,13 @@ function Tab({
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex h-8 items-center justify-center gap-1.5 rounded-lg text-[12.5px] transition-colors',
+        'relative flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs transition-colors',
         active ? 'font-bold' : 'text-subtle hover:text-text',
       )}
     >
       {children}
       {count !== null && (
-        <span className="font-mono text-[11px] font-normal text-subtle">
+        <span className="font-mono text-2xs font-normal text-subtle">
           {count}
         </span>
       )}

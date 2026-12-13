@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Logo } from '@/components/shell/logo'
 import { MobileHeader } from '@/components/shell/nav'
 import { ResumeLesson } from '@/components/shell/resume-lesson'
+import { cn } from '@/lib/cn'
 import { getCatalog } from '@/lib/content'
 import { formatTime } from '@/lib/timeline'
 
@@ -17,7 +18,7 @@ export default async function Home() {
         <div className="my-auto flex flex-col items-center pb-[6dvh]">
           <div className="mb-3 flex items-center gap-4" aria-hidden>
             <SoundWave />
-            <Logo className="size-13 rounded-[15px] shadow-card" />
+            <Logo className="size-13 rounded-2xl shadow-card" />
             <SoundWave mirrored />
           </div>
           {first ? (
@@ -42,7 +43,7 @@ export default async function Home() {
                   <path d="M2 8h12m-5-5 5 5-5 5" />
                 </svg>
               </Link>
-              <p className="mt-4 text-[13px] text-subtle">
+              <p className="mt-4 text-xs text-subtle">
                 <span lang="en">{first.title}</span> ·{' '}
                 <span className="font-mono">
                   {formatTime(first.duration / 1000)}
@@ -62,7 +63,10 @@ function SoundWave({ mirrored = false }: { mirrored?: boolean }) {
   return (
     <svg
       viewBox="0 0 96 48"
-      className={`w-[min(23vw,96px)] text-accent ${mirrored ? '-scale-x-100' : ''}`}
+      className={cn(
+        'w-[23vw] max-w-24 text-accent',
+        mirrored && '-scale-x-100',
+      )}
       fill="currentColor"
     >
       {[2, 3, 5, 3, 7, 11, 6, 14, 22, 12, 6, 17, 30, 42, 24, 11, 20, 9, 5].map(

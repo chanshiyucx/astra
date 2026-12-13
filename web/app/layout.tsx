@@ -66,7 +66,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                 <Sidebar>
                   <div className="flex items-center gap-2.5 px-1">
                     <Logo />
-                    <span className="flex-1 text-[17px] font-bold tracking-wide">
+                    <span className="flex-1 text-lg font-bold tracking-wide">
                       Astra
                     </span>
                     <ThemeToggle className="max-md:hidden" />

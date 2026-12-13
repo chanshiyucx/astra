@@ -108,7 +108,7 @@ function SubmitButton({
       disabled={pending || blocked}
       aria-label={label}
       className={cn(
-        'relative grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,transform,opacity] duration-150 motion-reduce:transition-none',
+        'relative grid size-9 shrink-0 place-items-center rounded-full transition duration-150 motion-reduce:transition-none',
         blocked
           ? 'cursor-not-allowed bg-overlay text-muted'
           : 'bg-accent text-surface hover:opacity-90 active:scale-95 disabled:cursor-wait disabled:opacity-70 motion-reduce:active:scale-100 dark:text-base',
@@ -208,7 +208,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
       <div
         ref={fieldRef}
         className={cn(
-          'mt-5 flex h-11 w-full items-center gap-1 rounded-full border bg-overlay/40 py-1 pr-1 pl-4 transition-[border-color,box-shadow] duration-150',
+          'mt-5 flex h-11 w-full items-center gap-1 rounded-full border bg-overlay/40 py-1 pr-1 pl-4 transition duration-150',
           FIELD[status],
         )}
       >
@@ -230,7 +230,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
             setValue(e.target.value)
             setError(null)
           }}
-          className="h-full min-w-0 flex-1 bg-transparent text-sm text-text outline-none placeholder:text-muted"
+          className="h-full min-w-0 flex-1 bg-transparent text-sm text-text outline-hidden placeholder:text-muted"
         />
         <button
           type="button"
@@ -238,7 +238,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
           onClick={() => setVisible((v) => !v)}
           aria-controls={inputId}
           aria-label={visible ? '隐藏口令' : '显示口令'}
-          className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-[color,background-color,opacity] enabled:hover:bg-overlay enabled:hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+          className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition enabled:hover:bg-overlay enabled:hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
         >
           {visible ? (
             <EyeCloseRegular size={16} aria-hidden />

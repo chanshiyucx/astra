@@ -184,11 +184,11 @@ export function MobileHeader({ title }: { title: string }) {
         aria-label="打开侧栏"
         aria-expanded={open}
         aria-controls="lesson-sidebar"
-        className="grid size-11 place-items-center rounded-[10px] text-text"
+        className="grid size-11 place-items-center rounded-lg text-text"
       >
         <MenuRegular size={20} aria-hidden />
       </button>
-      <span className="min-w-0 flex-1 py-2 text-center text-[15px] leading-5 font-bold text-balance">
+      <span className="min-w-0 flex-1 py-2 text-center text-md/5 font-bold text-balance">
         {title}
       </span>
       <ThemeToggle className="size-11" />

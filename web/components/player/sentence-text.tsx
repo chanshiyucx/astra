@@ -9,7 +9,7 @@ function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
     <span
       aria-hidden
       className={cn(
-        'inline-block rounded-sm px-1 align-[0.15em] font-mono text-[10px] leading-4 font-bold not-italic select-none',
+        'inline-block rounded-sm px-1 align-[0.15em] font-mono text-3xs/4 font-bold not-italic select-none',
         label === 'A' ? 'mr-1' : 'ml-1',
         pending
           ? 'text-accent ring-1 ring-accent ring-inset'
@@ -57,10 +57,10 @@ export const SentenceText = memo(function SentenceText({
           data-start={w.start}
           data-current={current || undefined}
           className={cn(
-            'cursor-pointer rounded-[3px] transition-[background-color,box-shadow,color] duration-100',
+            'cursor-pointer rounded-sm transition duration-100',
             current
-              ? 'bg-accent/20 shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent)_20%,transparent),inset_0_-2px_var(--color-accent)] duration-75'
-              : 'hover:bg-accent/12 hover:shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]',
+              ? 'bg-accent/20 shadow-underline ring-2 ring-accent/20 duration-75'
+              : 'hover:bg-accent/12 hover:ring-2 hover:ring-accent/12',
           )}
         >
           {label}
@@ -79,7 +79,7 @@ export const SentenceText = memo(function SentenceText({
         sentence.start === null ? undefined : (mark ?? sentence.id)
       }
       className={cn(
-        '-mx-1 rounded-[5px] box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
+        '-mx-1 rounded-md box-decoration-clone px-1 py-0.75 transition duration-200',
         currentWord >= 0 && 'bg-accent/7 dark:bg-accent/10',
         dimmed && 'opacity-40',
         favorite &&

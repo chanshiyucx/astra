@@ -137,7 +137,9 @@ export function Heatmap({
   }
   const offset = weekOffset(summary.year)
   const columns = Math.ceil((offset + summary.days.length) / 7)
-  const template = { gridTemplateColumns: `repeat(${columns}, var(--cell))` }
+  const template = {
+    gridTemplateColumns: `repeat(${columns}, minmax(var(--cell), 1fr))`,
+  }
   const months = Array.from({ length: 12 }, (_, m) => {
     const first = summary.days.findIndex(
       (d) => Number(d.date.slice(5, 7)) === m + 1,
@@ -183,11 +185,11 @@ export function Heatmap({
     >
       <div
         ref={card}
-        className="relative mt-4 flex scroll-mt-20 gap-2 pt-1 [--cell:12px] @min-[726px]:@max-[867px]:[--cell:10px]"
+        className="relative mt-4 flex scroll-mt-20 gap-2 pt-1 [--cell:--spacing(3)] @3xl:[--cell:--spacing(2.5)]"
       >
         <div
           aria-hidden
-          className="grid grid-rows-[16px_repeat(7,var(--cell))] gap-y-0.75 text-[10px] leading-3 text-subtle"
+          className="grid grid-rows-[1rem_repeat(7,1fr)] items-center gap-y-0.75 pb-1.5 text-3xs/none text-subtle"
         >
           <span />
           {['一', '', '三', '', '五', '', '日'].map((label, i) => (
@@ -198,17 +200,17 @@ export function Heatmap({
           ref={scroller}
           onScroll={() => setHover(null)}
           className={cn(
-            'relative min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overscroll-x-contain px-1 pb-1.5',
-            edges.left && 'mask-l-from-[calc(100%-16px)]',
-            edges.right && 'mask-r-from-[calc(100%-16px)]',
+            'relative min-w-0 flex-1 scrollbar-none overflow-x-auto overscroll-x-contain px-1 pb-1.5',
+            edges.left && 'mask-l-from-[calc(100%-1rem)]',
+            edges.right && 'mask-r-from-[calc(100%-1rem)]',
           )}
         >
-          <div className="flex w-max flex-col gap-0.75">
+          <div className="flex w-full min-w-max flex-col gap-0.75">
             <div aria-hidden className="grid h-4 gap-x-0.75" style={template}>
               {months.map(({ label, column }) => (
                 <span
                   key={label}
-                  className="row-start-1 text-[10.5px] whitespace-nowrap text-subtle"
+                  className="row-start-1 text-3xs whitespace-nowrap text-subtle"
                   style={{ gridColumn: `${column} / span 3` }}
                 >
                   {label}
@@ -220,7 +222,7 @@ export function Heatmap({
               aria-label="每天的听力时长，方向键切换日期"
               onKeyDown={move}
               onMouseLeave={() => setHover(null)}
-              className="grid grid-flow-col grid-rows-[repeat(7,var(--cell))] gap-0.75"
+              className="grid grid-flow-col grid-rows-7 gap-0.75"
               style={template}
             >
               {Array.from({ length: offset }, (_, i) => (
@@ -251,7 +253,7 @@ export function Heatmap({
                     })
                   }}
                   className={cn(
-                    'size-[var(--cell)] rounded-[3px] transition-colors duration-100 hover:brightness-90 focus-visible:-outline-offset-2 focus-visible:outline-text dark:hover:brightness-125',
+                    'aspect-square w-full rounded-xs transition-colors duration-100 hover:brightness-90 focus-visible:-outline-offset-2 focus-visible:outline-text dark:hover:brightness-125',
                     d.future
                       ? 'inset-ring-1 inset-ring-highlight-med/60'
                       : shade(d.ms),
@@ -304,7 +306,7 @@ export function Heatmap({
           )}
         </div>
         <div
-          className="relative flex items-center text-[11px] text-subtle"
+          className="relative flex items-center text-2xs text-subtle"
           onMouseLeave={() => setLegend(null)}
         >
           <span className="mr-1">少</span>
@@ -313,7 +315,7 @@ export function Heatmap({
               type="button"
               key={level.label}
               aria-label={level.label}
-              className="grid h-7 w-5 place-items-center rounded pointer-coarse:w-7"
+              className="grid h-7 w-5 place-items-center rounded-sm pointer-coarse:w-7"
               onMouseEnter={() => setLegend(level.label)}
               onFocus={() => setLegend(level.label)}
               onBlur={() => setLegend(null)}
@@ -322,7 +324,7 @@ export function Heatmap({
                 if (e.key === 'Escape') setLegend(null)
               }}
             >
-              <span className={cn('size-3 rounded-[3px]', level.className)} />
+              <span className={cn('size-3 rounded-xs', level.className)} />
             </button>
           ))}
           <span className="ml-1">多</span>

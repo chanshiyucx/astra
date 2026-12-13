@@ -75,7 +75,7 @@ export function LessonTable({
         </p>
       ) : (
         <>
-          <div className="mt-3 flex items-center justify-between text-xs text-subtle @min-[590px]:hidden">
+          <div className="mt-3 flex items-center justify-between text-xs text-subtle @xl:hidden">
             <label>
               排序
               <select
@@ -98,10 +98,10 @@ export function LessonTable({
               {ascending ? '升序 ↑' : '降序 ↓'}
             </button>
           </div>
-          <table className="mt-2 block w-full text-left @min-[590px]:table @min-[590px]:table-fixed">
-            <thead className="hidden @min-[590px]:table-header-group">
+          <table className="mt-2 block w-full text-left @xl:table @xl:table-fixed">
+            <thead className="hidden @xl:table-header-group">
               <tr className="border-b border-highlight-med text-xs text-subtle">
-                <th scope="col" className="w-[41%] font-normal">
+                <th scope="col" className="w-5/12 font-normal">
                   课程
                 </th>
                 {(['share', 'passes', 'ms'] as const).map((key) => (
@@ -117,7 +117,7 @@ export function LessonTable({
                     }
                     className={cn(
                       'text-right font-normal',
-                      key === 'share' ? 'w-[24%] text-left' : 'w-[17.5%]',
+                      key === 'share' ? 'w-1/4 text-left' : 'w-1/6',
                     )}
                   >
                     <button
@@ -137,7 +137,7 @@ export function LessonTable({
                 ))}
               </tr>
             </thead>
-            <tbody className="block divide-y divide-highlight-med/70 @min-[590px]:table-row-group">
+            <tbody className="block divide-y divide-highlight-med/70 @xl:table-row-group">
               {shown.map((row) => {
                 const detail = row.summary
                   ? `听过 ${row.summary.heard} / ${row.summary.sentences} 句`
@@ -146,11 +146,11 @@ export function LessonTable({
                 return (
                   <tr
                     key={row.id}
-                    className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-3 transition-[background-color] focus-within:bg-overlay/60 hover:bg-overlay/60 @min-[590px]:table-row"
+                    className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-3 transition-colors focus-within:bg-overlay/60 hover:bg-overlay/60 @xl:table-row"
                   >
                     <th
                       scope="row"
-                      className="pr-1 font-normal @min-[590px]:py-2.5 @min-[590px]:pr-4"
+                      className="pr-1 font-normal @xl:py-2.5 @xl:pr-4"
                     >
                       <Link
                         aria-describedby={
@@ -159,7 +159,7 @@ export function LessonTable({
                         href={`/lessons/${row.id}` as Route}
                         className="flex items-baseline gap-2 after:absolute after:inset-0"
                       >
-                        <span className="font-mono text-[11px] text-subtle">
+                        <span className="font-mono text-2xs text-subtle">
                           {row.number}
                         </span>
                         <span lang="en" className="text-sm text-pretty">
@@ -177,7 +177,7 @@ export function LessonTable({
                               href={`/lessons/${row.id}` as Route}
                               tabIndex={-1}
                               aria-label={`${row.title} · ${detail}`}
-                              className="group/progress pointer-events-auto relative h-1.5 flex-1 rounded-full bg-highlight-med @min-[590px]:before:absolute @min-[590px]:before:inset-x-0 @min-[590px]:before:-inset-y-2.5"
+                              className="group/progress pointer-events-auto relative h-1.5 flex-1 rounded-full bg-highlight-med @xl:before:absolute @xl:before:inset-x-0 @xl:before:-inset-y-2.5"
                             >
                               <span
                                 className={cn(
@@ -189,7 +189,7 @@ export function LessonTable({
                               <span
                                 id={`heard-${row.id}`}
                                 role="tooltip"
-                                className="stats-tip bottom-full left-1/2 mb-2 hidden @min-[590px]:group-hover/progress:block"
+                                className="stats-tip bottom-full left-1/2 mb-2 hidden @xl:group-hover/progress:block"
                               >
                                 {detail}
                               </span>
@@ -201,7 +201,7 @@ export function LessonTable({
                               %
                             </span>
                           </div>
-                          <span className="mt-1 block text-[11px] text-subtle @min-[590px]:hidden">
+                          <span className="mt-1 block text-2xs text-subtle @xl:hidden">
                             {detail}
                           </span>
                         </div>
@@ -217,14 +217,12 @@ export function LessonTable({
                         `✓ ${row.passes} 遍`
                       ) : (
                         <>
-                          <span className="text-[11px] @min-[590px]:hidden">
-                            完整听完{' '}
-                          </span>
+                          <span className="text-2xs @xl:hidden">完整听完 </span>
                           0 遍
                         </>
                       )}
                     </td>
-                    <td className="col-start-2 row-start-1 text-right font-mono text-xs whitespace-nowrap @min-[590px]:text-[13px]">
+                    <td className="col-start-2 row-start-1 text-right font-mono text-xs whitespace-nowrap @xl:text-sm">
                       {formatDuration(row.ms)}
                     </td>
                   </tr>
@@ -239,7 +237,7 @@ export function LessonTable({
           <button
             type="button"
             onClick={() => setExpanded(!expanded)}
-            className="h-10 rounded-full px-4 text-[13px] text-subtle hover:bg-overlay hover:text-text"
+            className="h-10 rounded-full px-4 text-sm text-subtle hover:bg-overlay hover:text-text"
           >
             {expanded ? '收起' : `查看全部 ${rows.length} 课`}
           </button>

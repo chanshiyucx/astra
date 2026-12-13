@@ -22,6 +22,8 @@
   /* Dawn uses love, Moon uses rose. */
   --color-accent: light-dark(hsl(343deg 35% 55%), hsl(2deg 66% 75%));
 
+  --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+
   --shadow-card:
     0 1px 2px light-dark(hsl(248deg 19% 40% / 0.06), hsl(0deg 0% 0% / 0.2)),
     0 6px 20px -10px
@@ -29,6 +31,20 @@
 }
 
 @theme inline {
+  --breakpoint-xs: 23rem;
+
+  /* --color-base claims `text-base`, so `text-md` provides the 1rem font size. */
+  --text-md: 1rem;
+  --text-md--line-height: 1.5;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
+  --text-3xs: 0.625rem;
+  --text-3xs--line-height: calc(0.875 / 0.625);
+
+  --leading-reading: 1.85;
+
+  --shadow-underline: inset 0 -2px var(--color-accent);
+
   --font-sans: var(--font-merriweather), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
