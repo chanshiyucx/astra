@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
+import { percent } from '@/lib/dom'
 import { count } from '@/lib/plural'
 import { lessonHref } from '@/lib/routes'
 import type { LessonSummary } from '@/lib/stats/client'
@@ -29,27 +30,25 @@ export function LessonTable({
   const [expanded, setExpanded] = useState(false)
   const [sort, setSort] = useState<Sort>('ms')
   const [ascending, setAscending] = useState(false)
-  const rows = useMemo(() => {
-    const byId = new Map(summaries.map((s) => [s.id, s]))
-    return catalog
-      .filter((lesson) => data.lessons[lesson.id]?.ms)
-      .map((lesson) => {
-        const summary = byId.get(lesson.id)
-        const share = summary?.sentences
-          ? summary.heard / summary.sentences
-          : null
-        return { ...lesson, ...data.lessons[lesson.id], summary, share }
-      })
-      .sort((a, b) => {
-        const x = a[sort]
-        const y = b[sort]
-        // Rows still counting their sentences go last either way.
-        if (x === null || y === null) {
-          return Number(x === null) - Number(y === null)
-        }
-        return (ascending ? x - y : y - x) || b.ms - a.ms
-      })
-  }, [catalog, data.lessons, summaries, sort, ascending])
+  const byId = new Map(summaries.map((s) => [s.id, s]))
+  const rows = catalog
+    .filter((lesson) => data.lessons[lesson.id]?.ms)
+    .map((lesson) => {
+      const summary = byId.get(lesson.id)
+      const share = summary?.sentences
+        ? summary.heard / summary.sentences
+        : null
+      return { ...lesson, ...data.lessons[lesson.id], summary, share }
+    })
+    .sort((a, b) => {
+      const x = a[sort]
+      const y = b[sort]
+      // Rows still counting their sentences go last either way.
+      if (x === null || y === null) {
+        return Number(x === null) - Number(y === null)
+      }
+      return (ascending ? x - y : y - x) || b.ms - a.ms
+    })
   const shown = expanded ? rows : rows.slice(0, COLLAPSED_ROWS)
   const changeSort = (key: Sort) => {
     setAscending(key === sort && !ascending)
@@ -188,7 +187,9 @@ export function LessonTable({
                                   'block h-full rounded-full transition-[width] duration-300',
                                   complete ? 'bg-pine' : 'bg-accent',
                                 )}
-                                style={{ width: `${row.share * 100}%` }}
+                                style={{
+                                  width: percent(Math.min(1, row.share)),
+                                }}
                               />
                               <span
                                 id={`heard-${row.id}`}

@@ -24,7 +24,6 @@ import {
 } from '@/components/player/use-player'
 import { MobileHeader, usePlayingLesson } from '@/components/shell/nav'
 import { scrollBehavior } from '@/lib/dom'
-import { placeFavorites } from '@/lib/favorites/model'
 import { prerollStart, resolvePreroll, stepSentence } from '@/lib/playback'
 import {
   progressStore,
@@ -33,6 +32,7 @@ import {
 } from '@/lib/progress/local'
 import type { ReaderLesson } from '@/lib/schema'
 import type { SentenceMark } from '@/lib/sentence-marks'
+import { placeRecords } from '@/lib/sentence-records'
 import { buildTimeline, type TimedWord } from '@/lib/timeline'
 
 type PositionSource = 'playback' | 'seek' | 'passive'
@@ -61,7 +61,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
 
   const { favorites, status, toggle } = useFavoritesContext()
   const favoriteIds = new Set(
-    placeFavorites(favorites.lessons[lessonId] ?? [], lesson.sentences).keys(),
+    placeRecords(favorites.lessons[lessonId] ?? [], lesson.sentences).keys(),
   )
   const favoritesEnabled = status === 'ready'
   const toggleFavorites = (ids: number[]) =>
@@ -284,14 +284,14 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     escape: () => {
       if (loop.state.loop?.kind === 'range' || loop.state.pendingA !== null) {
         loop.exitRange()
-      } else if (explain.openSentence) {
+      } else if (explain.panel) {
         explain.close()
       }
     },
   })
 
-  const { openSentence } = explain
-  const openId = openSentence?.id
+  const { panel } = explain
+  const openId = panel?.sentence.id
   // Keep the explained sentence in view after the panel resizes the reader.
   useEffect(() => {
     if (openId === undefined) return
@@ -360,26 +360,18 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             onPick={pickMark}
           />
         </div>
-        {openSentence && (
+        {panel && (
           <ExplainPanel
             className="row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1"
-            sentence={openSentence}
-            entry={explain.explained.get(openSentence.id)}
-            request={explain.requestFor(openSentence.id)}
-            canExplain={explain.canExplain}
-            favorite={favoriteIds.has(openSentence.id)}
+            explain={panel}
+            favorite={favoriteIds.has(panel.sentence.id)}
             onFavorite={
-              favoritesEnabled ? () => toggleFavorites([openSentence.id]) : null
+              favoritesEnabled
+                ? () => toggleFavorites([panel.sentence.id])
+                : null
             }
-            position={explain.position}
-            onPrev={() => explain.step(-1)}
-            onNext={() => explain.step(1)}
-            onClose={explain.close}
-            onExplain={() => explain.explain(openSentence.id)}
-            onRegenerate={() => explain.regenerate(openSentence.id)}
-            onDelete={() => explain.remove(openSentence.id)}
-            onPlay={() => playSentence(openSentence.id)}
-            onLoop={() => loopSentences(openSentence.id, openSentence.id)}
+            onPlay={() => playSentence(panel.sentence.id)}
+            onLoop={() => loopSentences(panel.sentence.id, panel.sentence.id)}
           />
         )}
         <div className="row-start-3 xl:col-start-1 xl:row-start-2">

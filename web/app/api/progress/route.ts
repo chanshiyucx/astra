@@ -19,10 +19,17 @@ export async function POST(request: Request) {
   if (error) return error
   const upload = await readJson(request, progressDataSchema)
   if (upload.error) return upload.error
-  const next = await commitWithRetry(store, (stored) => ({
-    schema: 1 as const,
-    ...mergeProgress(progressData(stored), upload.data),
-  }))
+  const next = await commitWithRetry(store, (stored) => {
+    const merged = mergeProgress(stored, upload.data)
+    if (
+      merged.lesson === stored.lesson &&
+      merged.lessons === stored.lessons &&
+      merged.favorites === stored.favorites
+    ) {
+      return stored
+    }
+    return { schema: 1 as const, ...merged }
+  })
   if (!next) return conflict('progress')
   return jsonNoStore(progressData(next))
 }

@@ -3,10 +3,14 @@
 import { Delete2Regular } from '@mingcute/react/core-regular/delete-2'
 import { Refresh2Regular } from '@mingcute/react/core-regular/refresh-2'
 import { useEffect, useState, type ReactNode } from 'react'
+import {
+  ICON_BUTTON_BASE,
+  ICON_BUTTON_GHOST,
+  IconButton,
+} from '@/components/ui/icon-button'
 import { cn } from '@/lib/cn'
 
-const TOOL_BUTTON_CLASS =
-  'grid size-9 place-items-center rounded-lg text-subtle transition [--tip-gap:1.75rem] hover:bg-overlay hover:text-text motion-safe:active:scale-90 xl:size-8'
+const TOOL_SIZE = 'size-9 [--tip-gap:1.75rem] xl:size-8'
 
 export function ToolButton({
   label,
@@ -24,16 +28,15 @@ export function ToolButton({
   children: ReactNode
 }) {
   return (
-    <button
-      type="button"
+    <IconButton
       aria-label={label}
       aria-pressed={pressed}
       data-tip={tip ? label : undefined}
       onClick={onClick}
-      className={cn(TOOL_BUTTON_CLASS, className)}
+      className={cn(TOOL_SIZE, className)}
     >
       {children}
-    </button>
+    </IconButton>
   )
 }
 
@@ -104,8 +107,8 @@ function ConfirmButton({
 
   useEffect(() => {
     if (!armed) return
-    const timer = setTimeout(() => setArmed(false), DISARM_AFTER_MS)
-    return () => clearTimeout(timer)
+    const timer = window.setTimeout(() => setArmed(false), DISARM_AFTER_MS)
+    return () => window.clearTimeout(timer)
   }, [armed])
 
   return (
@@ -138,7 +141,7 @@ function ConfirmButton({
               'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition motion-safe:active:scale-95 xl:h-8 [&_svg]:size-3.5',
               CONFIRM_TONE[tone],
             )
-          : TOOL_BUTTON_CLASS
+          : cn(ICON_BUTTON_BASE, ICON_BUTTON_GHOST, TOOL_SIZE)
       }
     >
       {children}

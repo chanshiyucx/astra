@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type RefObject } from 'react'
-import { closestTarget } from '@/lib/dom'
+import { closestTarget, listen } from '@/lib/dom'
 
 export type SelectionMenu = {
   ids: number[]
@@ -132,13 +132,18 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
     }
 
     const ac = new AbortController()
-    const { signal } = ac
-    scope.addEventListener('pointerdown', onPointerDown, { signal })
-    box.addEventListener('contextmenu', onContextMenu, { signal })
-    window.addEventListener('pointerup', onPointerEnd, { signal })
-    window.addEventListener('pointercancel', onPointerEnd, { signal })
-    document.addEventListener('selectionchange', onChange, { signal })
-    document.addEventListener('keydown', onKeyDown, { signal })
+    listen(scope, { pointerdown: onPointerDown }, ac.signal)
+    listen(box, { contextmenu: onContextMenu }, ac.signal)
+    listen(
+      window,
+      { pointerup: onPointerEnd, pointercancel: onPointerEnd },
+      ac.signal,
+    )
+    listen(
+      document,
+      { selectionchange: onChange, keydown: onKeyDown },
+      ac.signal,
+    )
     return () => {
       ac.abort()
       window.clearTimeout(timer)

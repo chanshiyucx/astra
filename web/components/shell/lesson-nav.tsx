@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
-import { useNav } from '@/components/shell/nav'
+import { useNav, usePlayingLessonId } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
 import { FAVORITES_PATH, lessonHref, STATS_PATH } from '@/lib/routes'
@@ -32,7 +32,8 @@ function parseOpenedLesson(pathname: string): string | null {
 
 export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const pathname = usePathname()
-  const { open, setOpen, playingLesson } = useNav()
+  const { open, setOpen } = useNav()
+  const playingLesson = usePlayingLessonId()
   const list = useRef<HTMLElement>(null)
   const loaded = useProgressLoaded()
   const focus = useProgress((s) => s.lesson?.id ?? null)
@@ -149,11 +150,10 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                         aria-current={active ? 'page' : undefined}
                         className={rowClass(active)}
                       >
-                        <LessonRow
+                        <ProgressLessonRow
                           lesson={lesson}
                           active={active}
                           playing={active && playingLesson === lesson.id}
-                          showProgress
                           side={formatTime(lesson.duration / 1000)}
                         />
                       </Link>
@@ -176,21 +176,30 @@ function rowClass(active: boolean) {
   )
 }
 
+function ProgressLessonRow(props: {
+  lesson: LessonItem
+  active: boolean
+  side: ReactNode
+  playing: boolean
+}) {
+  const ms = useProgress((s) => s.lessons[props.lesson.id]?.ms ?? 0)
+  return <LessonRow {...props} ms={ms} />
+}
+
 function LessonRow({
   lesson,
   active,
   side,
   playing,
-  showProgress = false,
+  ms = 0,
 }: {
   lesson: LessonItem
   active: boolean
   side: ReactNode
   playing: boolean
-  showProgress?: boolean
+  ms?: number
 }) {
-  const ms = useProgress((s) => s.lessons[lesson.id]?.ms ?? 0)
-  const hasProgress = showProgress && ms > 0 && lesson.duration > 0
+  const hasProgress = ms > 0 && lesson.duration > 0
   const position = formatTime(ms / 1000)
   return (
     <>
@@ -238,7 +247,7 @@ const WAVE = [7, 13, 9, 5]
 function PlayingWave({ label }: { label: string | null }) {
   return (
     <span className="flex h-4 items-center justify-center gap-0.5">
-      <span className="sr-only">{label}, playing</span>
+      <span className="sr-only">{label ? `${label}, playing` : 'Playing'}</span>
       {WAVE.map((height, i) => (
         <span
           key={height}

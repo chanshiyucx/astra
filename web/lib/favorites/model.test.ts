@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { placeRecords } from '../sentence-records.ts'
 import type { VersionedStore } from '../versioned.ts'
 import {
   applyChange,
   commitFavoriteChange,
   NO_FAVORITES,
-  placeFavorites,
   toggleChange,
   type Favorites,
 } from './model.ts'
@@ -51,7 +51,7 @@ describe('applyChange', () => {
   })
 })
 
-describe('placeFavorites', () => {
+describe('placeRecords', () => {
   it('keeps moved and unmatched favorites when a new sentence reuses an id', () => {
     const original: Favorites = {
       schema: 1,
@@ -67,7 +67,7 @@ describe('placeFavorites', () => {
       AT,
     )
     assert.deepEqual(
-      [...placeFavorites(added.lessons.l1, sentences).keys()].sort(),
+      [...placeRecords(added.lessons.l1, sentences).keys()].sort(),
       [1, 2],
     )
     const removed = applyChange(
@@ -87,7 +87,7 @@ describe('placeFavorites', () => {
   })
 
   it('finds a favorite by its text when the sentence ids moved', () => {
-    const placed = placeFavorites(
+    const placed = placeRecords(
       [{ sentence: 1, text: 'b', at: AT }],
       [
         { id: 1, text: 'a' },

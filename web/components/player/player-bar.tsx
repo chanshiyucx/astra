@@ -8,13 +8,13 @@ import { RepeatOneRegular } from '@mingcute/react/core-regular/repeat-one'
 import {
   useEffect,
   useState,
-  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
 import type { PlayerControls } from '@/components/player/use-player'
+import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/cn'
 import { closestTarget, insetLeft, listen, percent } from '@/lib/dom'
 import type { LoopState } from '@/lib/playback'
@@ -337,26 +337,27 @@ function PlayerShell({
       )}
       <div className="mx-auto grid max-w-160 grid-cols-[1fr_auto_1fr] items-center">
         <div className="-ml-2 flex items-center gap-0.5 max-xs:gap-0">
-          <LoopButton
+          <IconButton
             active={ranged || awaitingEnd}
             aria-pressed={ranged}
             aria-label={ab.label}
             data-tip={ab.tip}
             data-tip-align="start"
             onClick={ab.onClick}
-            className="font-mono text-xs font-bold"
+            className="size-10 font-mono text-xs font-bold md:size-8"
           >
             {awaitingEnd ? 'B' : 'AB'}
-          </LoopButton>
-          <LoopButton
+          </IconButton>
+          <IconButton
             active={loop?.kind === 'sentence'}
             aria-pressed={loop?.kind === 'sentence'}
             aria-label="Loop sentence"
             data-tip="Loop sentence · R"
             onClick={controls.toggleSentenceLoop}
+            className="size-10 md:size-8"
           >
             <RepeatOneRegular size={18} aria-hidden />
-          </LoopButton>
+          </IconButton>
         </div>
 
         <div className="flex items-center gap-1 max-xs:gap-0 md:gap-3.5">
@@ -393,26 +394,6 @@ function PlayerShell({
         </span>
       </div>
     </div>
-  )
-}
-
-function LoopButton({
-  active,
-  className,
-  ...props
-}: ComponentProps<'button'> & { active: boolean }) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={cn(
-        'grid size-10 place-items-center rounded-lg transition motion-safe:active:scale-90 md:size-8',
-        active
-          ? 'bg-accent/15 text-accent'
-          : 'text-subtle hover:bg-overlay hover:text-text',
-        className,
-      )}
-    />
   )
 }
 

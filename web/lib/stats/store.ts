@@ -5,7 +5,7 @@ import { openUserFile } from '@/lib/user-data'
 export function openStats(request: Request) {
   return openUserFile(request, {
     key: 'user/stats.json',
-    parse: (json) => statsSchema.parse(json),
+    schema: statsSchema,
     empty: NO_STATS,
   })
 }

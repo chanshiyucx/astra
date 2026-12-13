@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { placeFavorites } from '../favorites/model.ts'
+import { placeRecords } from '../sentence-records.ts'
 import {
   deleteExplanation,
   fetchExplanations,
@@ -18,7 +18,7 @@ const entry = {
 
 it('does not attach an explanation to a different favorite with identical text', async (t) => {
   const sentences = [6, 120].map((id) => ({ id, text: entry.text }))
-  const placed = placeFavorites([entry], sentences)
+  const placed = placeRecords([entry], sentences)
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ enabled: true, lessons: { lesson: [...placed] } }),
   )

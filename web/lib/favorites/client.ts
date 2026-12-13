@@ -35,6 +35,6 @@ const snapshotSchema = z.object({
 })
 
 export async function fetchFavoriteLessons(signal?: AbortSignal) {
-  const body = await callApi(`${API}/sentences?snapshot`, { signal })
+  const body = await callApi(`${API}/sentences`, { signal })
   return snapshotSchema.parse(body)
 }

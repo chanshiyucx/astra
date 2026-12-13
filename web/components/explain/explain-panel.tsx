@@ -15,47 +15,27 @@ import {
   ToolButton,
 } from '@/components/explain/explanation-actions'
 import { highlightPhrases, phraseRanges } from '@/components/explain/phrase'
-import type { ExplainRequestState } from '@/components/explain/use-explanations'
+import type { ExplainPanelModel } from '@/components/explain/use-explanations'
 import { cn } from '@/lib/cn'
-import type { ExplanationEntry } from '@/lib/explain/model'
 
 type Props = {
-  sentence: { id: number; text: string }
-  entry: ExplanationEntry | undefined
-  request: ExplainRequestState | undefined
-  canExplain: boolean
+  explain: ExplainPanelModel
   favorite: boolean
   onFavorite: (() => void) | null
-  position: { index: number; total: number } | null
-  onPrev: () => void
-  onNext: () => void
-  onClose: () => void
-  onExplain: () => void
-  onRegenerate: () => void
-  onDelete: () => void
   onPlay: () => void
   onLoop: () => void
   className?: string
 }
 
 export function ExplainPanel({
-  sentence,
-  entry,
-  request,
-  canExplain,
+  explain,
   favorite,
   onFavorite,
-  position,
-  onPrev,
-  onNext,
-  onClose,
-  onExplain,
-  onRegenerate,
-  onDelete,
   onPlay,
   onLoop,
   className,
 }: Props) {
+  const { sentence, entry, request, canExplain, position } = explain
   const loading = request?.status === 'loading'
   const shown = loading ? undefined : entry
   return (
@@ -74,7 +54,7 @@ export function ExplainPanel({
       <div className="flex items-center gap-0.5 py-0.5 pr-1.5 pl-2 xl:pt-3 xl:pl-4">
         <ToolButton
           label="Close explanation"
-          onClick={onClose}
+          onClick={explain.close}
           className="size-11"
         >
           <CloseRegular size={18} aria-hidden />
@@ -84,7 +64,7 @@ export function ExplainPanel({
           <>
             <ToolButton
               label="Previous explained sentence"
-              onClick={onPrev}
+              onClick={() => explain.step(-1)}
               className="size-11"
             >
               <LeftRegular size={16} aria-hidden />
@@ -94,7 +74,7 @@ export function ExplainPanel({
             </span>
             <ToolButton
               label="Next explained sentence"
-              onClick={onNext}
+              onClick={() => explain.step(1)}
               className="size-11"
             >
               <RightRegular size={16} aria-hidden />
@@ -141,8 +121,8 @@ export function ExplainPanel({
                 <ExplanationActions
                   deleting={request?.status === 'deleting'}
                   canExplain={canExplain}
-                  onRegenerate={onRegenerate}
-                  onDelete={onDelete}
+                  onRegenerate={explain.regenerate}
+                  onDelete={explain.remove}
                 />
               )}
             </div>
@@ -154,7 +134,9 @@ export function ExplainPanel({
             <div role="alert" className="flex flex-col items-start gap-3">
               <p className="text-sm text-subtle">{request.message}</p>
               {!request.deleting && (
-                <PillButton onClick={entry ? onRegenerate : onExplain}>
+                <PillButton
+                  onClick={entry ? explain.regenerate : explain.explain}
+                >
                   Try again
                 </PillButton>
               )}
@@ -167,7 +149,7 @@ export function ExplainPanel({
           ) : (
             !request &&
             (canExplain ? (
-              <PillButton onClick={onExplain}>
+              <PillButton onClick={explain.explain}>
                 <AIFilled size={13} aria-hidden className="text-iris" />
                 Explain this sentence
               </PillButton>

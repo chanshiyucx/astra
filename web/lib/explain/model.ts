@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { placeFavorites, recordKey } from '../favorites/model.ts'
+import {
+  placeRecords,
+  recordKey,
+  type SentenceRecord,
+} from '../sentence-records.ts'
 
 /** Bumped whenever the prompt or the response schema changes meaning. */
 export const EXPLAIN_PROMPT_VERSION = 1
@@ -166,21 +170,19 @@ export function cleanExplanation(
   })
 }
 
-type RecordId = Pick<ExplanationEntry, 'sentence' | 'text'>
-
 export function explanationAt(
   file: ExplanationsFile,
   sentences: { id: number; text: string }[],
   id: number,
 ): ExplanationEntry | undefined {
-  return placeFavorites(file.items, sentences).get(id)
+  return placeRecords(file.items, sentences).get(id)
 }
 
 /** Replaces any matching entry as well as `replaces` (which re-alignment may have moved). */
 export function saveExplanation(
   file: ExplanationsFile,
   entry: ExplanationEntry,
-  replaces?: RecordId,
+  replaces?: SentenceRecord,
 ): ExplanationsFile {
   const gone = new Set([
     recordKey(entry),
@@ -192,10 +194,11 @@ export function saveExplanation(
 
 export function removeExplanation(
   file: ExplanationsFile,
-  target: RecordId,
+  target: SentenceRecord,
 ): ExplanationsFile {
   const key = recordKey(target)
-  return { ...file, items: file.items.filter((e) => recordKey(e) !== key) }
+  const items = file.items.filter((e) => recordKey(e) !== key)
+  return items.length === file.items.length ? file : { ...file, items }
 }
 
 /** Non-overlapping [start, end) ranges of the chunks' surfaces in the sentence, in order. */

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Fragment, useState, type MouseEvent, type RefObject } from 'react'
 import { ExplainMark } from '@/components/explain/explain-mark'
 import { ExplanationCard } from '@/components/explain/explanation-card'
+import { phraseRanges } from '@/components/explain/phrase'
 import { useExplanations } from '@/components/explain/use-explanations'
 import { SelectionActions } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
@@ -155,6 +156,7 @@ export function FavoritesList({
                             : -1
                         }
                         favorite={false}
+                        phrases={phraseRanges(entry)}
                         {...loopMarks(loopState, index)}
                       />
                       {entry && (

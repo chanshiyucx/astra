@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { listen } from '@/lib/dom'
 import { STATS_PATH } from '@/lib/routes'
 import {
   flushStats,
@@ -27,17 +28,20 @@ export function StatsSync() {
       // so ask for them in the first read instead of a second request.
       void loadStats(signal, window.location.pathname === STATS_PATH)
     })
-    const timer = setInterval(sync, UPLOAD_EVERY_MS)
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') void flushStats(true)
-    }
-    window.addEventListener('online', sync)
-    document.addEventListener('visibilitychange', onHide)
+    const timer = window.setInterval(sync, UPLOAD_EVERY_MS)
+    listen(window, { online: sync }, signal)
+    listen(
+      document,
+      {
+        visibilitychange: () => {
+          if (document.visibilityState === 'hidden') void flushStats(true)
+        },
+      },
+      signal,
+    )
     return () => {
       controller.abort()
-      clearInterval(timer)
-      window.removeEventListener('online', sync)
-      document.removeEventListener('visibilitychange', onHide)
+      window.clearInterval(timer)
       stopStats()
     }
   }, [])

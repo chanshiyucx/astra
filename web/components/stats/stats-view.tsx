@@ -1,9 +1,8 @@
 'use client'
 
-import { CheckRegular } from '@mingcute/react/core-regular/check'
 import { LeftRegular } from '@mingcute/react/core-regular/left'
 import { RightRegular } from '@mingcute/react/core-regular/right'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNav } from '@/components/shell/nav'
 import { Notice } from '@/components/shell/notice'
 import { Bars } from '@/components/stats/bars'
@@ -13,21 +12,20 @@ import {
   LessonTable,
   type CatalogLesson,
 } from '@/components/stats/lesson-table'
+import { RejectedBatches, SyncButton } from '@/components/stats/stats-status'
 import { useToday } from '@/components/stats/use-today'
-import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/cn'
 import { count, noun } from '@/lib/plural'
 import {
-  flushStats,
   loadStats,
   refreshStats,
   statsStore,
-  usePendingStats,
   useStats,
   useStatsData,
 } from '@/lib/stats/recorder'
 import {
   currentStreak,
+  durationParts,
   formatDuration,
   formatHourRange,
   statsYears,
@@ -86,14 +84,26 @@ function StatsShell({
 
 export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
   const status = useStats((s) => s.status)
+  const today = useToday()
+  const retryRef = useRef<AbortController | null>(null)
+  useEffect(() => () => retryRef.current?.abort(), [])
 
-  if (status === 'ready') return <StatsReady catalog={catalog} />
-  if (status === 'loading') {
+  if (status === 'ready' && today) {
+    return <StatsReady catalog={catalog} today={today} />
+  }
+  if (status === 'ready' || status === 'loading') {
     return (
       <StatsShell>
         <StatsSkeleton />
       </StatsShell>
     )
+  }
+  const retry = () => {
+    retryRef.current?.abort()
+    const controller = new AbortController()
+    retryRef.current = controller
+    statsStore.setState({ status: 'loading' })
+    void loadStats(controller.signal, true)
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -103,7 +113,7 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
       {status === 'off' ? (
         <Notice>Stats aren’t enabled on this site.</Notice>
       ) : (
-        <Notice action={{ label: 'Try again', onClick: retryStats }}>
+        <Notice action={{ label: 'Try again', onClick: retry }}>
           <p role="alert">Couldn’t load your stats.</p>
         </Notice>
       )}
@@ -111,12 +121,13 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
   )
 }
 
-function retryStats() {
-  statsStore.setState({ status: 'loading' })
-  void loadStats(new AbortController().signal, true)
-}
-
-function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
+function StatsReady({
+  catalog,
+  today,
+}: {
+  catalog: CatalogLesson[]
+  today: Date
+}) {
   const summaries = useStats((s) => s.lessons)
   // A new snapshot without counts (after an upload) asks for them again.
   const staleFor = useStats((s) => (s.summariesStale ? s.server : null))
@@ -128,7 +139,6 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
   }, [staleFor])
 
   const data = useStatsData()
-  const today = useToday()
   const years = statsYears(data, today)
   const [year, setYear] = useState(today.getFullYear())
   const [month, setMonth] = useState<number | null>(null)
@@ -252,105 +262,15 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
 }
 
 function Duration({ ms }: { ms: number }) {
-  const minutes = Math.round(ms / 60000)
-  const hours = Math.floor(minutes / 60)
-  if (ms > 0 && ms < 60000)
-    return (
-      <>
-        <Big>{Math.max(1, Math.floor(ms / 1000))}</Big>
-        <Unit>sec</Unit>
-      </>
-    )
   return (
     <>
-      {hours > 0 && (
-        <span className="inline-flex items-baseline gap-1">
-          <Big>{hours}</Big>
-          <Unit>hr</Unit>
+      {durationParts(ms).map(({ value, unit }) => (
+        <span key={unit} className="inline-flex items-baseline gap-1">
+          <Big>{value}</Big>
+          <Unit>{unit}</Unit>
         </span>
-      )}
-      {(!hours || minutes % 60 > 0) && (
-        <span className="inline-flex items-baseline gap-1">
-          <Big>{minutes % 60}</Big>
-          <Unit>min</Unit>
-        </span>
-      )}
+      ))}
     </>
-  )
-}
-
-function RejectedBatches() {
-  const batches = useStats((s) => s.rejected)
-  if (!batches.length) return null
-  const download = () => {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(batches, null, 2)], {
-        type: 'application/json',
-      }),
-    )
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'astra-stats-rejected.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-  return (
-    <p role="status" className="text-sm text-subtle">
-      The server turned down {count(batches.length, 'batch', 'batches')} of
-      listening, so they aren’t counted.
-      <button
-        type="button"
-        className="ml-2 text-accent hover:underline"
-        onClick={download}
-      >
-        Export
-      </button>
-    </p>
-  )
-}
-
-function SyncButton() {
-  const syncedAt = useStats((s) => s.syncedAt)
-  const retry = useStats((s) => !!s.outbox)
-  const time =
-    syncedAt === null
-      ? null
-      : new Date(performance.timeOrigin + syncedAt).toLocaleTimeString('en-GB')
-  const pending = usePendingStats()
-  const rejected = useStats((s) => s.rejected.length)
-  const uploading = useStats((s) => s.uploading)
-  if (!pending && !uploading && rejected > 0) return null
-  const synced = !pending
-  const label = uploading
-    ? 'Syncing'
-    : synced
-      ? 'Synced'
-      : retry
-        ? 'Retry sync'
-        : 'Not synced'
-  return (
-    <button
-      type="button"
-      onClick={() => void flushStats()}
-      disabled={synced || uploading}
-      title={
-        synced && time
-          ? `Last synced ${time}`
-          : uploading
-            ? undefined
-            : 'Sync now'
-      }
-      className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs text-subtle transition-colors enabled:hover:bg-overlay enabled:hover:text-text"
-    >
-      {uploading ? (
-        <Spinner className="text-accent" />
-      ) : synced ? (
-        <CheckRegular size={15} aria-hidden className="text-accent" />
-      ) : (
-        <span aria-hidden className="size-2 rounded-full bg-gold" />
-      )}
-      {label}
-    </button>
   )
 }
 
@@ -423,38 +343,29 @@ function Big({
   )
 }
 
-function Unit({
-  children,
-  className,
-}: {
-  children: ReactNode
-  className?: string
-}) {
-  return (
-    <span className={cn('text-xs text-subtle @lg:text-sm', className)}>
-      {children}
-    </span>
-  )
+function Unit({ children }: { children: ReactNode }) {
+  return <span className="text-xs text-subtle @lg:text-sm">{children}</span>
 }
+
+const SKELETON_TILES = ['Total time', 'Active days', 'Streak', 'Daily average']
+const SKELETON_CHARTS = ['By month', 'By hour']
 
 function StatsSkeleton() {
   return (
     <div role="status" className="flex flex-col gap-5">
       <span className="sr-only">Loading stats</span>
       <div className="grid grid-cols-2 gap-2.5 @lg:gap-3 @xl:grid-cols-4">
-        {['Total time', 'Active days', 'Streak', 'Daily average'].map(
-          (label) => (
-            <Tile key={label} label={label}>
-              <span className="stats-placeholder my-0.5 h-4.5 w-14 rounded-md bg-overlay @sm:h-5 @3xl:h-6.5" />
-            </Tile>
-          ),
-        )}
+        {SKELETON_TILES.map((label) => (
+          <Tile key={label} label={label}>
+            <span className="stats-placeholder my-0.5 h-4.5 w-14 rounded-md bg-overlay @sm:h-5 @3xl:h-6.5" />
+          </Tile>
+        ))}
       </div>
       <Card title="Daily listening">
         <div className="mt-4 mb-10 h-33 rounded-lg bg-overlay/40" />
       </Card>
       <div className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2">
-        {['By month', 'By hour'].map((title) => (
+        {SKELETON_CHARTS.map((title) => (
           <Card key={title} title={title}>
             <div className="mt-5 h-35" />
           </Card>

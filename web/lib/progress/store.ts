@@ -9,7 +9,7 @@ import { openUserFile } from '@/lib/user-data'
 export function openProgress(request: Request) {
   return openUserFile<StoredProgress>(request, {
     key: 'user/progress.json',
-    parse: (json) => progressSchema.parse(json),
+    schema: progressSchema,
     empty: { schema: 1, ...NO_PROGRESS },
   })
 }

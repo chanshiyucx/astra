@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { AwsClient } from 'aws4fetch'
+import type { z } from 'zod'
 import { env } from '@/env'
 import { ApiCode } from '@/lib/api-codes'
 import { apiError, type OrResponse } from '@/lib/http'
@@ -11,7 +12,7 @@ import type { VersionedStore } from '@/lib/versioned'
 /** A JSON document under user/ in the bucket, the only data the website writes (preserved by sync_r2.sh). */
 export type UserFile<T> = {
   key: `user/${string}.json`
-  parse: (json: unknown) => T
+  schema: z.ZodType<T>
   empty: T
 }
 
@@ -42,17 +43,23 @@ export async function authorize(
   if (!(await checkToken(request))) {
     return { error: apiError(401, 'wrong or missing token') }
   }
+  const client = configured
+    ? new AwsClient({
+        accessKeyId: R2_ACCESS_KEY_ID,
+        secretAccessKey: R2_SECRET_ACCESS_KEY,
+        service: 's3',
+        region: 'auto',
+      })
+    : null
   const open: OpenUserFile = (file) =>
-    configured
-      ? r2Store(file, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)
+    client && R2_ACCOUNT_ID
+      ? r2Store(file, client, R2_ACCOUNT_ID)
       : localStore(file)
   return { open }
 }
 
 async function checkToken(request: Request): Promise<boolean> {
-  if (authorized(request)) {
-    return true
-  }
+  if (authorized(request)) return true
   if (request.headers.has('authorization')) {
     await new Promise((resolve) => setTimeout(resolve, WRONG_TOKEN_DELAY_MS))
   }
@@ -61,9 +68,7 @@ async function checkToken(request: Request): Promise<boolean> {
 
 function authorized(request: Request): boolean {
   const expected = env.FAVORITES_TOKEN
-  if (!expected) {
-    return process.env.NODE_ENV !== 'production'
-  }
+  if (!expected) return process.env.NODE_ENV !== 'production'
   const given = /^Bearer (.+)$/i.exec(
     request.headers.get('authorization') ?? '',
   )?.[1]
@@ -80,17 +85,10 @@ function serialize(value: unknown): string {
 }
 
 function r2Store<T>(
-  { key, parse, empty }: UserFile<T>,
+  { key, schema, empty }: UserFile<T>,
+  client: AwsClient,
   account: string,
-  accessKeyId: string,
-  secretAccessKey: string,
 ): VersionedStore<T> {
-  const client = new AwsClient({
-    accessKeyId,
-    secretAccessKey,
-    service: 's3',
-    region: 'auto',
-  })
   const url = `https://${account}.r2.cloudflarestorage.com/${env.R2_BUCKET}/${key}`
   // R2 requires Content-Length, which a streamed body omits.
   const send = async ({ body, ...init }: { body?: string } & RequestInit) => {
@@ -111,14 +109,10 @@ function r2Store<T>(
         method: 'GET',
         headers: { 'Accept-Encoding': 'identity' },
       })
-      if (res.status === 404) {
-        return { value: empty, version: null }
-      }
-      if (!res.ok) {
-        throw new Error(`R2 GET ${key}: HTTP ${res.status}`)
-      }
+      if (res.status === 404) return { value: empty, version: null }
+      if (!res.ok) throw new Error(`R2 GET ${key}: HTTP ${res.status}`)
       return {
-        value: parse(JSON.parse(await res.text())),
+        value: schema.parse(JSON.parse(await res.text())),
         version: res.headers.get('etag'),
       }
     },
@@ -134,26 +128,23 @@ function r2Store<T>(
         },
       })
       // 412: stale ETag. 409: concurrent write.
-      if (res.status === 412 || res.status === 409) {
-        return false
-      }
-      if (!res.ok) {
-        throw new Error(`R2 PUT ${key}: HTTP ${res.status}`)
-      }
+      if (res.status === 412 || res.status === 409) return false
+      if (!res.ok) throw new Error(`R2 PUT ${key}: HTTP ${res.status}`)
       return true
     },
   }
 }
 
 /** Development without R2 keys: the same file under pipeline/library/. */
-function localStore<T>({ key, parse, empty }: UserFile<T>): VersionedStore<T> {
+function localStore<T>({ key, schema, empty }: UserFile<T>): VersionedStore<T> {
+  if (key.split('/').includes('..')) {
+    throw new Error(`Invalid user file key: ${key}`)
+  }
   const file = join(process.cwd(), '..', 'pipeline', 'library', key)
   const load = async () => {
     const text = await readFile(file, 'utf8').catch(
       (e: NodeJS.ErrnoException) => {
-        if (e.code === 'ENOENT') {
-          return null
-        }
+        if (e.code === 'ENOENT') return null
         throw e
       },
     )
@@ -167,7 +158,10 @@ function localStore<T>({ key, parse, empty }: UserFile<T>): VersionedStore<T> {
   return {
     async read() {
       const { text, version } = await load()
-      return { value: text === null ? empty : parse(JSON.parse(text)), version }
+      return {
+        value: text === null ? empty : schema.parse(JSON.parse(text)),
+        version,
+      }
     },
     async write(value, version) {
       await mkdir(dirname(file), { recursive: true })

@@ -9,9 +9,11 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { getSession } from '@/lib/access'
 import { isNotConfigured, isUnauthorized } from '@/lib/api-client'
+import { listen } from '@/lib/dom'
 import {
   fetchFavoriteLessons,
   fetchFavorites,
@@ -20,13 +22,13 @@ import {
 import {
   applyChange,
   NO_FAVORITES,
-  placeFavorites,
   toggleChange,
   type FavoriteLesson,
   type Favorites,
   type FavoritesChange,
 } from '@/lib/favorites/model'
 import type { Sentence } from '@/lib/schema'
+import { placeRecords } from '@/lib/sentence-records'
 
 export type FavoritesStatus = 'loading' | 'ready' | 'off' | 'error'
 
@@ -67,13 +69,13 @@ export function FavoritesProvider({
     initialFavorites ? 'ready' : 'loading',
   )
   const [groups, setGroups] = useState<FavoriteLesson[] | null>(null)
-  const saveError = useTimedMessage(SAVE_ERROR_MS)
+  const showSaveErrorRef = useRef<((message: string) => void) | null>(null)
 
   // Keep removed rows for undo, but never offer a sidebar jump to a missing track.
   const playable = new Map<string, number>()
   const kept = new Set<Sentence>()
   for (const group of groups ?? []) {
-    const placed = placeFavorites(
+    const placed = placeRecords(
       favorites.lessons[group.id] ?? [],
       group.sentences,
     )
@@ -118,34 +120,37 @@ export function FavoritesProvider({
     // The unlock request already returned this session's favorites.
     if (initialFavorites) return
     const controller = new AbortController()
+    const online = new AbortController()
     const { signal } = controller
     let loading = false
-    let timer: ReturnType<typeof setTimeout>
+    let timer = 0
     const load = async () => {
       if (loading) return
       loading = true
-      clearTimeout(timer)
+      window.clearTimeout(timer)
       try {
         const next = await fetchFavorites({ signal })
         if (signal.aborted) return
-        window.removeEventListener('online', load)
+        online.abort()
         onLoaded(next)
       } catch (error) {
         if (signal.aborted) return
         onLoadError(error)
         // Only an explicit configuration error or an expired session stops retries.
-        if (isNotConfigured(error)) window.removeEventListener('online', load)
-        else if (!isUnauthorized(error)) timer = setTimeout(load, RETRY_LOAD_MS)
+        if (isNotConfigured(error)) online.abort()
+        else if (!isUnauthorized(error)) {
+          timer = window.setTimeout(load, RETRY_LOAD_MS)
+        }
       } finally {
         loading = false
       }
     }
-    window.addEventListener('online', load)
+    listen(window, { online: () => void load() }, online.signal)
     void load()
     return () => {
       controller.abort()
-      clearTimeout(timer)
-      window.removeEventListener('online', load)
+      online.abort()
+      window.clearTimeout(timer)
     }
   }, [initialFavorites])
 
@@ -182,7 +187,9 @@ export function FavoritesProvider({
       } catch (error) {
         if (isUnauthorized(error) || session !== getSession()) return
         console.error(error)
-        saveError.show('Couldn’t save your favorites. Please try again later.')
+        showSaveErrorRef.current?.(
+          'Couldn’t save your favorites. Please try again later.',
+        )
         // Re-read in case the write reached the server.
         try {
           confirmed.current = await fetchFavorites()
@@ -224,41 +231,33 @@ export function FavoritesProvider({
       value={{ favorites, groups, kept, playable, status, toggle, loadLessons }}
     >
       {children}
-      {saveError.message && (
-        <ErrorToast message={saveError.message} onDismiss={saveError.dismiss} />
-      )}
+      <SaveErrorToast showRef={showSaveErrorRef} />
     </Context>
   )
 }
 
-/** A message that clears itself after `ms`, or when dismissed. */
-function useTimedMessage(ms: number) {
-  const [message, setMessage] = useState<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  return {
-    message,
-    show: (next: string) => {
-      clearTimeout(timer.current)
-      setMessage(next)
-      timer.current = setTimeout(() => setMessage(null), ms)
-    },
-    dismiss: () => {
-      clearTimeout(timer.current)
-      setMessage(null)
-    },
-  }
-}
-
-function ErrorToast({
-  message,
-  onDismiss,
+/** Keeps toast state isolated so showing an error never re-renders favorites consumers. */
+function SaveErrorToast({
+  showRef,
 }: {
-  message: string
-  onDismiss: () => void
+  showRef: RefObject<((message: string) => void) | null>
 }) {
+  const [message, setMessage] = useState<string | null>(null)
+  const timer = useRef<number>(undefined)
+
+  useEffect(() => {
+    showRef.current = (next: string) => {
+      window.clearTimeout(timer.current)
+      setMessage(next)
+      timer.current = window.setTimeout(() => setMessage(null), SAVE_ERROR_MS)
+    }
+    return () => {
+      showRef.current = null
+      window.clearTimeout(timer.current)
+    }
+  }, [showRef])
+
+  if (!message) return null
   return (
     <div
       role="alert"
@@ -268,7 +267,10 @@ function ErrorToast({
       <span>{message}</span>
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={() => {
+          window.clearTimeout(timer.current)
+          setMessage(null)
+        }}
         aria-label="Dismiss"
         className="-mr-1.5 grid size-6 shrink-0 place-items-center rounded-full text-subtle transition-colors hover:bg-overlay hover:text-text"
       >

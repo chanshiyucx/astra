@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { readLocal, watchLocal, writeLocal } from '../storage.ts'
 
 const STORAGE_KEY = 'astra.favorites-lockout'
@@ -54,10 +55,20 @@ const listeners = new Set<() => void>()
 let cachedRaw: string | null = null
 let cachedLockout: TokenLockout | null = null
 
+const lockoutRecordSchema = z
+  .object({
+    failedAttempts: z.number(),
+    lockoutCount: z.number(),
+    lockedUntil: z.number(),
+    durationMs: z.number(),
+  })
+  .partial()
+
 function readRecord(raw = readLocal(STORAGE_KEY)): LockoutRecord {
   if (!raw) return EMPTY_LOCKOUT
   try {
-    return { ...EMPTY_LOCKOUT, ...(JSON.parse(raw) as Partial<LockoutRecord>) }
+    const parsed = lockoutRecordSchema.safeParse(JSON.parse(raw))
+    return parsed.success ? { ...EMPTY_LOCKOUT, ...parsed.data } : EMPTY_LOCKOUT
   } catch {
     return EMPTY_LOCKOUT
   }

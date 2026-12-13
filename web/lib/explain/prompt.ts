@@ -141,6 +141,7 @@ export type ExplainTarget = {
 
 export function explainInput({ title, sentences, id }: ExplainTarget): string {
   const index = sentences.findIndex((s) => s.id === id)
+  if (index === -1) throw new Error(`Sentence ${id} not found`)
   const speech = (list: { text: string }[]) =>
     list
       .map((s) => s.text.trim())

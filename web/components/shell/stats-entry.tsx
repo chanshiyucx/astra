@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { useNav } from '@/components/shell/nav'
+import { useToday } from '@/components/stats/use-today'
 import { cn } from '@/lib/cn'
 import { insetLeft, percent } from '@/lib/dom'
 import { noun } from '@/lib/plural'
@@ -29,15 +30,14 @@ export function StatsEntry() {
   const pathname = usePathname()
   const { setOpen, markStatsEntry, exitStats } = useNav()
   const [hovered, setHovered] = useState<number | null>(null)
+  const today = useToday()
   const status = useStats((s) => s.status)
   const data = useStatsData()
-  if (status === 'off') {
-    return null
-  }
+  if (status === 'off') return null
   const active = pathname === STATS_PATH
-  // Only once loaded, which is always in the browser: the server render has no "today".
+  // Only once loaded and in the browser: the server render has no "today".
   // Until then the same layout shows placeholders, so the sidebar does not jump.
-  const glance = status === 'ready' ? glanceOf(data) : null
+  const glance = status === 'ready' && today ? glanceOf(data, today) : null
   const week = glance?.week ?? EMPTY_WEEK
   const tipDay = hovered !== null && glance ? week[hovered] : null
 
@@ -140,8 +140,7 @@ export function StatsEntry() {
   )
 }
 
-function glanceOf(data: StatsData) {
-  const today = new Date()
+function glanceOf(data: StatsData, today: Date) {
   const monday = today.getDate() - ((today.getDay() + 6) % 7)
   const todayKey = localDay(today)
   return {

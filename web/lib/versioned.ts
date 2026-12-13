@@ -29,14 +29,11 @@ export async function commitWithRetry<T>(
   const wait = options?.wait ?? defaultWait
 
   for (let i = 0; i < attempts; i++) {
-    if (i > 0) {
-      await wait(i)
-    }
+    if (i > 0) await wait(i)
     const { value, version } = await store.read()
     const next = change(value)
-    if (await store.write(next, version)) {
-      return next
-    }
+    if (next === value) return value
+    if (await store.write(next, version)) return next
   }
   return null
 }

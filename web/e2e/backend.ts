@@ -9,7 +9,6 @@ import {
 import {
   applyChange,
   NO_FAVORITES,
-  placeFavorites,
   type FavoriteLesson,
   type Favorites,
   type FavoritesChange,
@@ -20,6 +19,7 @@ import {
   type ProgressData,
 } from '../lib/progress/model.ts'
 import { lessonNumber } from '../lib/schema.ts'
+import { placeRecords } from '../lib/sentence-records.ts'
 import {
   applyDelta,
   heardSentences,
@@ -141,7 +141,7 @@ export class FakeBackend {
 
   private favoriteGroups(): FavoriteLesson[] {
     return LESSONS.flatMap((draft) => {
-      const placed = placeFavorites(
+      const placed = placeRecords(
         this.favorites.lessons[draft.id] ?? [],
         draft.lesson.sentences,
       )
@@ -183,7 +183,7 @@ export class FakeBackend {
     const lessons = Object.fromEntries(
       LESSONS.filter(({ id }) => ids.includes(id)).map(({ id, lesson }) => [
         id,
-        [...placeFavorites(this.file(id).items, lesson.sentences)],
+        [...placeRecords(this.file(id).items, lesson.sentences)],
       ]),
     )
     return { enabled: this.explainEnabled, lessons }

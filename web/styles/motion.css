@@ -83,8 +83,8 @@
   }
 }
 
-/* Not motion but a delay: a fast sync never flashes the waiting status,
-   so this one stays on under reduced motion. */
+/* Keeps the 400ms reveal delay under reduced motion (base.css zeroes the fade duration)
+   so a fast sync never flashes the waiting status. */
 .home-wait {
   animation: fade-in 200ms ease-out 400ms backwards;
 }

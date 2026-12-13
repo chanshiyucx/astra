@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { sentenceSchema } from '../schema.ts'
+import { placeRecords, recordKey } from '../sentence-records.ts'
 import {
   commitWithRetry,
   type RetryOptions,
@@ -49,6 +50,7 @@ export function applyChange(
   { lesson, sentences, on }: FavoritesChange,
   at: string,
 ): Favorites {
+  if (sentences.length === 0) return favorites
   const current = favorites.lessons[lesson] ?? []
   let next: Favorite[]
   if (on) {
@@ -62,42 +64,11 @@ export function applyChange(
   } else {
     const gone = new Set(sentences.map((s) => recordKey(s)))
     next = current.filter((f) => !gone.has(recordKey(f)))
+    if (next.length === current.length) return favorites
   }
   const lessons = { ...favorites.lessons, [lesson]: next }
-  if (next.length === 0) {
-    delete lessons[lesson]
-  }
+  if (next.length === 0) delete lessons[lesson]
   return { ...favorites, lessons }
-}
-
-export function recordKey(r: { sentence: number; text: string }): string {
-  return `${r.sentence}\n${r.text}`
-}
-
-/** Maps each stored record to the sentence it belongs to now, by id and then by text. */
-export function placeFavorites<T extends { sentence: number; text: string }>(
-  favorites: T[],
-  sentences: { id: number; text: string }[],
-): Map<number, T> {
-  const byId = new Map(sentences.map((s) => [s.id, s.text]))
-  const placed = new Map<number, T>()
-  const moved: T[] = []
-  for (const f of favorites) {
-    if (byId.get(f.sentence) === f.text) {
-      placed.set(f.sentence, f)
-    } else {
-      moved.push(f)
-    }
-  }
-  for (const f of moved) {
-    const s = sentences.find(
-      (item) => item.text === f.text && !placed.has(item.id),
-    )
-    if (s) {
-      placed.set(s.id, f)
-    }
-  }
-  return placed
 }
 
 export function toggleChange(
@@ -107,7 +78,7 @@ export function toggleChange(
   ids: number[],
   mode: 'toggle' | 'add' = 'toggle',
 ): FavoritesChange {
-  const current = placeFavorites(stored, sentences)
+  const current = placeRecords(stored, sentences)
   const on = mode === 'add' || !ids.every((id) => current.has(id))
   const byId = new Map(sentences.map((s) => [s.id, s]))
   return {

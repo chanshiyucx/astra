@@ -13,9 +13,7 @@ export function buildTimeline(sentences: ReaderSentence[]) {
   const words: TimedWord[] = []
   for (const s of sentences) {
     const span = spanIndex.get(s.id)
-    if (span === undefined) {
-      continue
-    }
+    if (span === undefined) continue
     s.words.forEach((w, i) => {
       if (w.start !== null) {
         words.push({ start: w.start, span, sentence: s.id, word: i })

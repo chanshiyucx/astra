@@ -13,18 +13,24 @@ import {
   type TouchEvent,
 } from 'react'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
+import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/cn'
+import { listen } from '@/lib/dom'
 
 type Nav = {
   markStatsEntry: () => void
   exitStats: () => void
-  playingLesson: string | null
-  setPlayingLesson: (id: string | null) => void
   open: boolean
   setOpen: (open: boolean) => void
 }
 
+type Playing = {
+  playingLesson: string | null
+  setPlayingLesson: (id: string | null) => void
+}
+
 const NavContext = createContext<Nav | null>(null)
+const PlayingContext = createContext<Playing | null>(null)
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -39,33 +45,40 @@ export function NavProvider({ children }: { children: ReactNode }) {
     if (enteredStats.current) router.back()
     else router.replace('/')
   }
+  return (
+    <NavContext value={{ open, setOpen, markStatsEntry, exitStats }}>
+      <PlayingProvider>{children}</PlayingProvider>
+    </NavContext>
+  )
+}
+
+function PlayingProvider({ children }: { children: ReactNode }) {
   const [playingLesson, setPlayingLesson] = useState<string | null>(null)
   return (
-    <NavContext
-      value={{
-        open,
-        setOpen,
-        playingLesson,
-        setPlayingLesson,
-        markStatsEntry,
-        exitStats,
-      }}
-    >
+    <PlayingContext value={{ playingLesson, setPlayingLesson }}>
       {children}
-    </NavContext>
+    </PlayingContext>
   )
 }
 
 export function useNav(): Nav {
   const nav = use(NavContext)
-  if (!nav) {
-    throw new Error('useNav must be used inside <NavProvider>')
-  }
+  if (!nav) throw new Error('useNav must be used inside <NavProvider>')
   return nav
 }
 
+function usePlayingContext(): Playing {
+  const playing = use(PlayingContext)
+  if (!playing) throw new Error('usePlaying must be used inside <NavProvider>')
+  return playing
+}
+
+export function usePlayingLessonId(): string | null {
+  return usePlayingContext().playingLesson
+}
+
 export function usePlayingLesson(lessonId: string | null) {
-  const { setPlayingLesson } = useNav()
+  const { setPlayingLesson } = usePlayingContext()
   useEffect(() => {
     if (!lessonId) return
     setPlayingLesson(lessonId)
@@ -79,9 +92,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const swipe = useSwipeLeft(() => setOpen(false))
 
   useEffect(() => {
-    if (!open) {
-      return
-    }
+    if (!open) return
     const desktop = window.matchMedia('(min-width: 48rem)')
     const close = () => setOpen(false)
     const previous = document.activeElement
@@ -92,21 +103,22 @@ export function Sidebar({ children }: { children: ReactNode }) {
         ?.querySelector<HTMLElement>('[aria-current="page"], button, a')
         ?.focus({ preventScroll: true }),
     )
-    desktop.addEventListener('change', close)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('dialog:modal')) {
         e.preventDefault()
         setOpen(false)
       }
     }
-    window.addEventListener('keydown', onKey, true)
+    const ac = new AbortController()
+    listen(desktop, { change: close }, ac.signal)
+    listen(window, { keydown: onKey }, ac.signal, { capture: true })
     return () => {
+      ac.abort()
       cancelAnimationFrame(frame)
       if (main) main.inert = false
-      desktop.removeEventListener('change', close)
-      window.removeEventListener('keydown', onKey, true)
-      if (previous instanceof HTMLElement && previous.isConnected)
+      if (previous instanceof HTMLElement && previous.isConnected) {
         previous.focus({ preventScroll: true })
+      }
     }
   }, [open, setOpen])
 
@@ -163,14 +175,13 @@ function useSwipeLeft(onSwipe: () => void) {
 export function CloseSidebar() {
   const { setOpen } = useNav()
   return (
-    <button
-      type="button"
+    <IconButton
       onClick={() => setOpen(false)}
       aria-label="Close navigation"
-      className="grid size-10 place-items-center rounded-lg text-subtle transition hover:bg-overlay hover:text-text motion-safe:active:scale-90 md:hidden"
+      className="size-10 md:hidden"
     >
       <CloseRegular size={18} aria-hidden />
-    </button>
+    </IconButton>
   )
 }
 
@@ -179,16 +190,15 @@ export function MobileHeader({ title }: { title?: string }) {
   const { open, setOpen } = useNav()
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-highlight-med px-1.5 md:hidden">
-      <button
-        type="button"
+      <IconButton
         onClick={() => setOpen(true)}
         aria-label="Open navigation"
         aria-expanded={open}
         aria-controls="lesson-sidebar"
-        className="grid size-11 place-items-center rounded-lg text-text transition hover:bg-overlay motion-safe:active:scale-90"
+        className="size-11 text-text"
       >
         <MenuRegular size={20} aria-hidden />
-      </button>
+      </IconButton>
       {title ? (
         <h1 className="min-w-0 flex-1 py-2 text-center text-md/5 font-bold text-balance">
           {title}

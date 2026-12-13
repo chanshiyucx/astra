@@ -3,6 +3,7 @@
 import { AIFilled } from '@mingcute/react/core-filled/ai'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
+import { percent } from '@/lib/dom'
 import {
   groupMarks,
   nextInGroup,
@@ -38,9 +39,7 @@ export function SentenceMarks({
     return () => observer.disconnect()
   }, [hasMarks])
 
-  if (!hasMarks) {
-    return null
-  }
+  if (!hasMarks) return null
   const groups = groupMarks(marks, duration, height, MIN_GAP)
   return (
     <nav
@@ -63,7 +62,7 @@ export function SentenceMarks({
                 : `Jump to ${kind}: ${target.text}`
             }
             onClick={() => onPick(target)}
-            style={{ top: `${group.at * 100}%` }}
+            style={{ top: percent(group.at) }}
             className="group pointer-events-auto absolute right-0 grid h-4 w-5 -translate-y-1/2 cursor-pointer place-items-end content-center rounded-sm hover:z-10 focus-visible:z-10"
           >
             {group.explained ? (

@@ -17,22 +17,29 @@ export function ReturnToCurrent({
   find: (container: HTMLDivElement) => HTMLElement | null
   onReturn: () => void
 }) {
-  const [outside, setOutside] = useState<'above' | 'below' | null>(null)
+  const [outside, setOutside] = useState<{
+    for: string | number
+    side: 'above' | 'below'
+  } | null>(null)
   const findTarget = useEffectEvent(find)
 
   useEffect(() => {
     const root = scrollRef.current
     const target = position === null || !root ? null : findTarget(root)
-    if (!root || !target) return
+    if (position === null || !root || !target) return
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.rootBounds) return
         setOutside(
           entry.isIntersecting
             ? null
-            : entry.boundingClientRect.top < entry.rootBounds.top
-              ? 'above'
-              : 'below',
+            : {
+                for: position,
+                side:
+                  entry.boundingClientRect.top < entry.rootBounds.top
+                    ? 'above'
+                    : 'below',
+              },
         )
       },
       { root },
@@ -41,7 +48,9 @@ export function ReturnToCurrent({
     return () => observer.disconnect()
   }, [scrollRef, position])
 
-  if (position === null || !outside) return null
+  const side =
+    position !== null && outside?.for === position ? outside.side : null
+  if (!side) return null
 
   return (
     <button
@@ -62,7 +71,7 @@ export function ReturnToCurrent({
         aria-hidden
         className={cn(
           'transition-transform duration-200',
-          outside === 'below' && 'rotate-180',
+          side === 'below' && 'rotate-180',
         )}
       />
       Back to current

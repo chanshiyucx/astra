@@ -93,15 +93,30 @@ export function weekOffset(year: number): number {
   return (new Date(year, 0, 1).getDay() + 6) % 7
 }
 
-export function formatDuration(ms: number): string {
+export type DurationPart = { value: number; unit: 'sec' | 'min' | 'hr' }
+
+export function durationParts(ms: number): DurationPart[] {
   if (ms > 0 && ms < MINUTE_MS) {
-    return `${Math.min(59, Math.max(1, Math.floor(ms / 1000)))} sec`
+    return [
+      { value: Math.min(59, Math.max(1, Math.floor(ms / 1000))), unit: 'sec' },
+    ]
   }
   const minutes = Math.round(ms / MINUTE_MS)
-  if (minutes < 60) return `${minutes} min`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m ? `${h} hr ${m} min` : `${h} hr`
+  const hours = Math.floor(minutes / 60)
+  const rem = minutes % 60
+  if (!hours) return [{ value: rem, unit: 'min' }]
+  return rem
+    ? [
+        { value: hours, unit: 'hr' },
+        { value: rem, unit: 'min' },
+      ]
+    : [{ value: hours, unit: 'hr' }]
+}
+
+export function formatDuration(ms: number): string {
+  return durationParts(ms)
+    .map(({ value, unit }) => `${value} ${unit}`)
+    .join(' ')
 }
 
 const MONTH_FORMATS = {

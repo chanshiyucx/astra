@@ -20,7 +20,7 @@ export async function openFavorites(
 ): Promise<OrResponse<{ store: FavoritesRepository }>> {
   const { store, error } = await openUserFile(request, {
     key: 'user/favorites.json',
-    parse: (json) => favoritesSchema.parse(json),
+    schema: favoritesSchema,
     empty: NO_FAVORITES,
   })
   if (error) return { error }

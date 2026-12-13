@@ -35,9 +35,7 @@ export function toggleSentenceLoop(
   i: number | null,
   count: number,
 ): LoopState {
-  if (state.loop?.kind === 'sentence' || !inList(i, count)) {
-    return NO_LOOP
-  }
+  if (state.loop?.kind === 'sentence' || !inList(i, count)) return NO_LOOP
   return { loop: { kind: 'sentence', first: i, last: i }, pendingA: null }
 }
 
@@ -46,9 +44,7 @@ export function markLoopA(
   i: number | null,
   count: number,
 ): LoopState {
-  if (!inList(i, count)) {
-    return state
-  }
+  if (!inList(i, count)) return state
   if (state.loop?.kind === 'range') {
     const { last } = state.loop
     return setRangeLoop(Math.min(i, last), Math.max(i, last), count)
@@ -61,9 +57,7 @@ export function markLoopB(
   i: number | null,
   count: number,
 ): LoopState {
-  if (!inList(i, count)) {
-    return state
-  }
+  if (!inList(i, count)) return state
   const a =
     state.loop?.kind === 'range' ? state.loop.first : (state.pendingA ?? i)
   return setRangeLoop(Math.min(a, i), Math.max(a, i), count)
@@ -124,20 +118,14 @@ export function stepSentence(
   const restart = direction < 0 && elapsed > RESTART_SENTENCE_MS
   const target = restart ? i : i + direction
   if (loop?.kind === 'range') {
-    if (target > loop.last) {
-      return loop.first
-    }
-    if (target < loop.first) {
-      return loop.last
-    }
+    if (target > loop.last) return loop.first
+    if (target < loop.first) return loop.last
     return target
   }
   return Math.min(Math.max(target, 0), count - 1)
 }
 
 export function nextAfter(i: number, loop: Loop | null): number {
-  if (loop?.kind === 'sentence') {
-    return i
-  }
+  if (loop?.kind === 'sentence') return i
   return loop?.kind === 'range' && i >= loop.last ? loop.first : i + 1
 }

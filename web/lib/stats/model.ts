@@ -88,18 +88,30 @@ export function coveredMs(list: Interval[]): number {
   return list.reduce((sum, [start, end]) => sum + end - start, 0)
 }
 
-/** Sentences of which at least half was heard. */
+/** Sentences of which at least half was heard. `heard` is sorted and disjoint. */
 export function heardSentences(
   heard: Interval[],
   spans: { start: number; end: number }[],
 ): number {
-  return spans.filter(({ start, end }) => {
-    const overlap = heard.reduce(
-      (sum, [a, b]) => sum + Math.max(0, Math.min(b, end) - Math.max(a, start)),
-      0,
-    )
-    return end > start && overlap * 2 >= end - start
-  }).length
+  if (heard.length === 0) return 0
+  let count = 0
+  for (const { start, end } of spans) {
+    if (end <= start) continue
+    // First heard interval ending after `start`.
+    let lo = 0
+    let hi = heard.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (heard[mid][1] <= start) lo = mid + 1
+      else hi = mid
+    }
+    let overlap = 0
+    for (let i = lo; i < heard.length && heard[i][0] < end; i++) {
+      overlap += Math.min(heard[i][1], end) - Math.max(heard[i][0], start)
+    }
+    if (overlap * 2 >= end - start) count += 1
+  }
+  return count
 }
 
 // Split long offline histories without counting a lesson's totals twice.
@@ -142,10 +154,10 @@ export function isEmpty(data: StatsData): boolean {
 export function mergeData(a: StatsData, b: StatsData): StatsData {
   const days = { ...a.days }
   for (const [date, day] of Object.entries(b.days)) {
-    const base = days[date] ?? NO_DAY
+    const base = Object.hasOwn(days, date) ? days[date] : NO_DAY
     const hours = { ...base.hours }
     for (const [hour, ms] of Object.entries(day.hours)) {
-      hours[hour] = (hours[hour] ?? 0) + ms
+      hours[hour] = (Object.hasOwn(hours, hour) ? hours[hour] : 0) + ms
     }
     days[date] = { ms: base.ms + day.ms, hours }
   }

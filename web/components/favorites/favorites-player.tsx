@@ -171,8 +171,10 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
 
   const position = cur === null ? null : `${cur}:${word}`
   const findCurrent = (container: HTMLDivElement) =>
-    container.querySelector<HTMLElement>('[data-current]') ??
-    container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`)
+    cur === null
+      ? null
+      : (container.querySelector<HTMLElement>('[data-current]') ??
+        container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`))
   const { onManualScroll, resetManualScroll } = useAutoScroll(
     scrollRef,
     position,
@@ -186,9 +188,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   ) => {
     const audio = audioRef.current
     const item = items[i]
-    if (!audio || !item) {
-      return
-    }
+    if (!audio || !item) return
     gap.cancel()
     metadataSeek.cancel()
     const target = targetMs ?? item.start
@@ -199,19 +199,20 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     progressStore.getState().saveFavorite(spotOf(item))
     setWord(wordAt(item, target))
     resetManualScroll()
+    const scheduleSeek = () =>
+      metadataSeek.schedule(audio, () => {
+        audio.currentTime = at
+      })
     if (srcRef.current !== item.lesson.audio) {
       // Start buffering near the seek target.
       srcRef.current = item.lesson.audio
       audio.src = `${item.lesson.audio}#t=${at}`
-      metadataSeek.schedule(audio, () => {
-        audio.currentTime = at
-      })
+      scheduleSeek()
     } else {
       audio.currentTime = at
+      if (audio.readyState < 1) scheduleSeek()
     }
-    if (play) {
-      playAudio(audio)
-    }
+    if (play) playAudio(audio)
     loop.follow(i)
   }
 

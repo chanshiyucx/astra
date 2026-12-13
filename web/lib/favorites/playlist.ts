@@ -32,9 +32,7 @@ export function findSpot(
   items: FavoriteItem[],
   spot: FavoriteSpot | null,
 ): number | null {
-  if (!spot) {
-    return null
-  }
+  if (!spot) return null
   const at = (match: (it: FavoriteItem) => boolean) => {
     const i = items.findIndex(match)
     return i < 0 ? null : i
@@ -66,9 +64,7 @@ export function startingPlace(
 ): number | null {
   const spot = findSpot(items, favorites)
   const first = items.findIndex((it) => it.lesson.id === lesson)
-  if (first < 0) {
-    return spot
-  }
+  if (first < 0) return spot
   return spot !== null && items[spot].lesson.id === lesson ? spot : first
 }
 

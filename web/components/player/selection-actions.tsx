@@ -40,7 +40,7 @@ export function SelectionActions({
       // Preserve the text selection.
       onPointerDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ left: menu.x, top: menu.y }}
+      style={{ top: menu.y }}
       className={cn(
         'selection-menu absolute z-20 flex h-9 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card select-none md:h-8 dark:divide-base/30 dark:text-base',
         menu.above && '-translate-y-full',

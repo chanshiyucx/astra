@@ -5,6 +5,7 @@ import { SunRegular } from '@mingcute/react/core-regular/sun'
 import { useTheme } from 'next-themes'
 import { useRef } from 'react'
 import { flushSync } from 'react-dom'
+import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/cn'
 import { prefersReducedMotion } from '@/lib/dom'
 
@@ -48,13 +49,9 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   // Both icons are rendered and CSS shows the right one, so server and client markup match.
   return (
-    <button
-      type="button"
+    <IconButton
       onClick={(e) => toggle(e.currentTarget)}
-      className={cn(
-        'grid size-9 shrink-0 place-items-center rounded-lg text-subtle transition hover:bg-overlay hover:text-text motion-safe:active:scale-90',
-        className,
-      )}
+      className={cn('size-9 shrink-0', className)}
       aria-label="Switch theme"
       title="Light / dark"
     >
@@ -68,6 +65,6 @@ export function ThemeToggle({ className }: { className?: string }) {
         className="col-start-1 row-start-1 scale-50 -rotate-90 opacity-0 transition duration-250 dark:scale-100 dark:rotate-0 dark:opacity-100"
         aria-hidden
       />
-    </button>
+    </IconButton>
   )
 }

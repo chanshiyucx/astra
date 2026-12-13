@@ -10,7 +10,7 @@ import type { UserFile } from '@/lib/user-data'
 export function explanationsFile(lesson: string): UserFile<ExplanationsFile> {
   return {
     key: `user/explanations/${lesson}.json`,
-    parse: (json) => explanationsFileSchema.parse(json),
+    schema: explanationsFileSchema,
     empty: NO_EXPLANATIONS,
   }
 }

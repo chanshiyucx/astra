@@ -1,8 +1,9 @@
 import { audioUrl, getCatalog, getLesson } from '@/lib/content'
-import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
+import type { FavoriteLesson } from '@/lib/favorites/model'
 import { openFavorites } from '@/lib/favorites/store'
 import { jsonNoStore } from '@/lib/http'
 import { lessonNumber } from '@/lib/schema'
+import { placeRecords } from '@/lib/sentence-records'
 
 export async function GET(request: Request) {
   const { store, error } = await openFavorites(request)
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
       .map(async (entry): Promise<FavoriteLesson | null> => {
         const lesson = await getLesson(entry.dir)
         if (!lesson) return null
-        const placed = placeFavorites(
+        const placed = placeRecords(
           favorites.lessons[entry.id],
           lesson.sentences,
         )
@@ -33,9 +34,5 @@ export async function GET(request: Request) {
       }),
   )
   const groups = found.filter((l) => l !== null && l.sentences.length > 0)
-  return jsonNoStore(
-    new URL(request.url).searchParams.has('snapshot')
-      ? { favorites, groups }
-      : groups,
-  )
+  return jsonNoStore({ favorites, groups })
 }

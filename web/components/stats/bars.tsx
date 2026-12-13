@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { cn } from '@/lib/cn'
-import { insetLeft, percent } from '@/lib/dom'
+import { canHover, insetLeft, percent } from '@/lib/dom'
 import { formatDuration, formatHourRange, monthName } from '@/lib/stats/summary'
 
 // Tooltip offsets, in px: the axis row below the bars plus a gap, and the
@@ -18,6 +18,7 @@ const SCALES = {
 }
 // The hour-of-day chart counts minutes without labeling its bars.
 const HOURLY = { step: 60_000, floor: 5, digits: 0 }
+const HOUR_TICKS = [0, 6, 12, 18, 24]
 
 type Props = {
   values: number[]
@@ -48,7 +49,9 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
     <div
       className="relative mt-5"
       onMouseLeave={() => setHover(null)}
-      onBlur={() => setFocus(null)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocus(null)
+      }}
     >
       <div className="pointer-events-none absolute inset-x-0 top-5 h-24 border-y border-dashed border-highlight-med/60 before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-dashed before:border-highlight-med/60" />
       <div
@@ -76,7 +79,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
             }}
             onClick={(e) => {
               e.currentTarget.focus({ preventScroll: true })
-              if (!window.matchMedia('(hover: hover)').matches) setFocus(i)
+              if (!canHover()) setFocus(i)
               onPick?.(i)
             }}
             onKeyDown={(e) => {
@@ -142,7 +145,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
                 {monthName(i, 'narrow')}
               </span>
             ))
-          : [0, 6, 12, 18, 24].map((n) => <span key={n}>{n}</span>)}
+          : HOUR_TICKS.map((n) => <span key={n}>{n}</span>)}
       </div>
       {active !== null && (
         <span

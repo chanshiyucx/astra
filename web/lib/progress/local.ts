@@ -46,9 +46,7 @@ export const progressStore = createStore<Progress>()(
       displayedFavorite: null,
       setLesson: (id) => {
         const state = get()
-        if (state.lesson?.id === id) {
-          return
-        }
+        if (state.lesson?.id === id) return
         set({
           lesson: { id, at: nextTime(state.lesson) },
           dirty: true,

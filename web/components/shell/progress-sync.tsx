@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { isNotConfigured, isUnauthorized } from '@/lib/api-client'
+import { listen } from '@/lib/dom'
 import { fetchProgress, uploadProgress } from '@/lib/progress/client'
 import { progressStore, useProgressLoaded } from '@/lib/progress/local'
 import { createProgressSync } from '@/lib/progress/sync'
@@ -16,22 +17,24 @@ export function ProgressSync() {
       uploadProgress,
       shouldStop: (error) => isUnauthorized(error) || isNotConfigured(error),
     })
-    const refresh = () => void sync.refresh()
-    const onVisibility = () =>
-      void sync.refresh(document.visibilityState === 'hidden')
+    const ac = new AbortController()
     // The home page waits for this before resuming the last lesson.
-    let active = true
     void sync.refresh().finally(() => {
-      if (active) progressStore.setState({ remoteChecked: true })
+      if (!ac.signal.aborted) progressStore.setState({ remoteChecked: true })
     })
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('online', refresh)
+    listen(
+      document,
+      {
+        visibilitychange: () =>
+          void sync.refresh(document.visibilityState === 'hidden'),
+      },
+      ac.signal,
+    )
+    listen(window, { online: () => void sync.refresh() }, ac.signal)
     return () => {
-      active = false
+      ac.abort()
       sync.stop()
       progressStore.setState({ remoteChecked: false })
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('online', refresh)
     }
   }, [loaded])
 

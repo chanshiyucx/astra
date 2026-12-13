@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { listen } from '@/lib/dom'
 
 // Safari tabs ignore user-scalable=no, so pinch zoom is blocked here.
 // Double-tap zoom is handled by touch-action in base.css.
@@ -14,13 +15,12 @@ export function TouchGestures() {
       if (!zoomed && event.cancelable) event.preventDefault()
     }
 
+    const ac = new AbortController()
     // Gesture events fire only for pinches, so scrolling never waits on JS.
-    document.addEventListener('gesturestart', block, { passive: false })
-    document.addEventListener('gesturechange', block, { passive: false })
-    return () => {
-      document.removeEventListener('gesturestart', block)
-      document.removeEventListener('gesturechange', block)
-    }
+    listen(document, { gesturestart: block, gesturechange: block }, ac.signal, {
+      passive: false,
+    })
+    return () => ac.abort()
   }, [])
 
   return null

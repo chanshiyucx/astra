@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
-import { insetLeft, scrollBehavior } from '@/lib/dom'
+import { insetLeft, listen, scrollBehavior } from '@/lib/dom'
 import { count } from '@/lib/plural'
 import { localDay } from '@/lib/stats/model'
 import {
@@ -42,6 +42,22 @@ function shade(ms: number): string {
 
 // A chosen month starts this far in, showing the end of the one before.
 const MONTH_INSET = 24
+const WEEKDAYS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun']
+const KEY_STEP: Partial<Record<string, number>> = {
+  ArrowUp: -1,
+  ArrowDown: 1,
+  ArrowLeft: -7,
+  ArrowRight: 7,
+}
+
+function firstDayByMonth(days: YearSummary['days']): number[] {
+  const first = Array<number>(12).fill(-1)
+  for (let i = 0; i < days.length; i++) {
+    const m = monthOf(days[i].date)
+    if (first[m] === -1) first[m] = i
+  }
+  return first
+}
 
 const dayCell = (scroller: HTMLElement, i: number) =>
   scroller.querySelector<HTMLElement>(`[data-day="${i}"]`)
@@ -96,14 +112,11 @@ export function Heatmap({
     y: number
   } | null>(null)
   const [edges, setEdges] = useState({ left: false, right: false, away: false })
-  const [legend, setLegend] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const prevMonth = useRef(month)
-  const firstInMonth =
-    month === null
-      ? initial
-      : summary.days.findIndex((d) => monthOf(d.date) === month)
+  const monthStarts = firstDayByMonth(summary.days)
+  const firstInMonth = month === null ? initial : monthStarts[month]
   const selected = pinned ?? firstInMonth
   const centerDay = useEffectEvent((el: HTMLDivElement) => {
     const cell = dayCell(el, selected)
@@ -133,11 +146,22 @@ export function Heatmap({
       centerDay(el)
       update()
     })
+    const ac = new AbortController()
     observer.observe(el)
-    el.addEventListener('scroll', update, { passive: true })
+    listen(
+      el,
+      {
+        scroll: () => {
+          setHover(null)
+          update()
+        },
+      },
+      ac.signal,
+      { passive: true },
+    )
     return () => {
+      ac.abort()
       observer.disconnect()
-      el.removeEventListener('scroll', update)
     }
   }, [initial])
   useEffect(() => {
@@ -166,19 +190,22 @@ export function Heatmap({
   const template = {
     gridTemplateColumns: `repeat(${columns}, minmax(var(--cell), 1fr))`,
   }
-  const months = Array.from({ length: 12 }, (_, m) => {
-    const first = summary.days.findIndex((d) => monthOf(d.date) === m)
-    return { label: monthName(m), column: Math.floor((offset + first) / 7) + 1 }
-  })
+  const months = monthStarts.map((first, m) => ({
+    label: monthName(m),
+    column: Math.floor((offset + first) / 7) + 1,
+  }))
   const day = summary.days[selected]
-  const monthDays =
+  const monthActiveDays =
     month === null
-      ? []
-      : summary.days.filter((d) => monthOf(d.date) === month && d.ms > 0)
+      ? 0
+      : summary.days.reduce(
+          (n, d) => n + (monthOf(d.date) === month && d.ms > 0 ? 1 : 0),
+          0,
+        )
   const monthLabel =
     month === null
       ? null
-      : `${monthName(month, 'long')} · ${count(monthDays.length, 'day')} · ${formatDuration(summary.months[month])}`
+      : `${monthName(month, 'long')} · ${count(monthActiveDays, 'day')} · ${formatDuration(summary.months[month])}`
   const tip = hover && summary.days[hover.i]
 
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -186,12 +213,8 @@ export function Heatmap({
       reset()
       return
     }
-    const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[
-      e.key
-    ]
-    if (step === undefined) {
-      return
-    }
+    const step = KEY_STEP[e.key]
+    if (step === undefined) return
     e.preventDefault()
     const current = Number((e.target as HTMLElement).dataset.day ?? selected)
     const next = Math.min(Math.max(current + step, 0), summary.days.length - 1)
@@ -214,13 +237,12 @@ export function Heatmap({
           className="grid grid-rows-[1rem_repeat(7,1fr)] items-center gap-y-0.75 pb-1.5 text-3xs/none text-subtle"
         >
           <span />
-          {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((label, i) => (
+          {WEEKDAYS.map((label, i) => (
             <span key={i}>{label}</span>
           ))}
         </div>
         <div
           ref={scroller}
-          onScroll={() => setHover(null)}
           className={cn(
             'relative min-w-0 flex-1 scrollbar-none overflow-x-auto overscroll-x-contain px-1 pb-1.5',
             edges.left && 'mask-l-from-[calc(100%-1rem)]',
@@ -327,36 +349,41 @@ export function Heatmap({
             </button>
           )}
         </div>
-        <div
-          className="relative flex items-center text-2xs text-subtle"
-          onMouseLeave={() => setLegend(null)}
-        >
-          <span className="mr-1">Less</span>
-          {LEVELS.map((level) => (
-            <button
-              type="button"
-              key={level.label}
-              aria-label={level.label}
-              className="grid h-7 w-5 place-items-center rounded-sm pointer-coarse:w-7"
-              onMouseEnter={() => setLegend(level.label)}
-              onFocus={() => setLegend(level.label)}
-              onBlur={() => setLegend(null)}
-              onClick={() => setLegend(level.label)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setLegend(null)
-              }}
-            >
-              <span className={cn('size-3 rounded-xs', level.className)} />
-            </button>
-          ))}
-          <span className="ml-1">More</span>
-          {legend && (
-            <span className="stats-tip bottom-full left-1/2 mb-1.5">
-              {legend}
-            </span>
-          )}
-        </div>
+        <HeatmapLegend />
       </div>
     </Card>
+  )
+}
+
+function HeatmapLegend() {
+  const [legend, setLegend] = useState<string | null>(null)
+  return (
+    <div
+      className="relative flex items-center text-2xs text-subtle"
+      onMouseLeave={() => setLegend(null)}
+    >
+      <span className="mr-1">Less</span>
+      {LEVELS.map((level) => (
+        <button
+          type="button"
+          key={level.label}
+          aria-label={level.label}
+          className="grid h-7 w-5 place-items-center rounded-sm pointer-coarse:w-7"
+          onMouseEnter={() => setLegend(level.label)}
+          onFocus={() => setLegend(level.label)}
+          onBlur={() => setLegend(null)}
+          onClick={() => setLegend(level.label)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setLegend(null)
+          }}
+        >
+          <span className={cn('size-3 rounded-xs', level.className)} />
+        </button>
+      ))}
+      <span className="ml-1">More</span>
+      {legend && (
+        <span className="stats-tip bottom-full left-1/2 mb-1.5">{legend}</span>
+      )}
+    </div>
   )
 }

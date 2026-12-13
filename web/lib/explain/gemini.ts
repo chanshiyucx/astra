@@ -1,5 +1,6 @@
 import 'server-only'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { z } from 'zod'
 import { env } from '@/env'
 import {
   cleanExplanation,
@@ -11,6 +12,28 @@ import { geminiRetryDelay } from '@/lib/explain/retry'
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 const TIMEOUT_MS = 25_000
+
+const geminiResponseSchema = z.object({
+  candidates: z
+    .array(
+      z.object({
+        finishReason: z.string().optional(),
+        content: z
+          .object({
+            parts: z
+              .array(
+                z.object({
+                  text: z.string().optional(),
+                  thought: z.boolean().optional(),
+                }),
+              )
+              .optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+})
 
 class GeminiHttpError extends Error {
   readonly retryDelay: number | null
@@ -33,14 +56,10 @@ export async function generateExplanation(
   target: ExplainTarget,
 ): Promise<{ result: Explanation; model: string }> {
   const key = env.GEMINI_KEY
-  if (!key) {
-    throw new Error('GEMINI_KEY is not set')
-  }
+  if (!key) throw new Error('GEMINI_KEY is not set')
   const model = env.GEMINI_MODEL
   const found = target.sentences.find((s) => s.id === target.id)
-  if (!found) {
-    throw new Error(`Sentence ${target.id} not found`)
-  }
+  if (!found) throw new Error(`Sentence ${target.id} not found`)
   const body = explainRequestBody(target)
   const attempt = async () => {
     const raw = await callGemini(model, key, body)
@@ -76,12 +95,7 @@ async function callGemini(model: string, key: string, body: unknown) {
       res,
     )
   }
-  const json = (await res.json()) as {
-    candidates?: {
-      finishReason?: string
-      content?: { parts?: { text?: string; thought?: boolean }[] }
-    }[]
-  }
+  const json = geminiResponseSchema.parse(await res.json())
   const candidate = json.candidates?.[0]
   const text = candidate?.content?.parts
     ?.filter((p) => !p.thought)

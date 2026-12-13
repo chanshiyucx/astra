@@ -30,8 +30,8 @@ export function HomeStart({ lessons }: { lessons: HomeLesson[] }) {
     loaded && lesson && lessons.some((l) => l.id === lesson) ? lesson : null
 
   useEffect(() => {
-    const timer = setTimeout(() => setTimedOut(true), SYNC_WAIT_MS)
-    return () => clearTimeout(timer)
+    const timer = window.setTimeout(() => setTimedOut(true), SYNC_WAIT_MS)
+    return () => window.clearTimeout(timer)
   }, [])
 
   useEffect(() => {

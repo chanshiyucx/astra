@@ -78,12 +78,8 @@ function newer<T extends { at: number }>(
   b: T | null,
   key: (value: T) => string | number,
 ): T | null {
-  if (!a || !b) {
-    return a ?? b
-  }
-  if (a.at === b.at) {
-    return key(b) > key(a) ? b : a
-  }
+  if (!a || !b) return a ?? b
+  if (a.at === b.at) return key(b) > key(a) ? b : a
   return b.at > a.at ? b : a
 }
 
@@ -91,9 +87,7 @@ export function trimLessons(
   lessons: Record<string, LessonSpot>,
 ): Record<string, LessonSpot> {
   const ids = Object.keys(lessons)
-  if (ids.length <= MAX_LESSONS) {
-    return lessons
-  }
+  if (ids.length <= MAX_LESSONS) return lessons
   const kept = ids
     .sort(
       (x, y) => lessons[y].at - lessons[x].at || (x < y ? -1 : x > y ? 1 : 0),

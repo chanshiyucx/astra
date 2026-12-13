@@ -13,7 +13,6 @@ import {
   type ExplanationsPayload,
 } from '@/lib/explain/model'
 import { explanationsFile } from '@/lib/explain/store'
-import { placeFavorites } from '@/lib/favorites/model'
 import {
   apiError,
   badRequest,
@@ -21,6 +20,7 @@ import {
   jsonNoStore,
   readJson,
 } from '@/lib/http'
+import { placeRecords } from '@/lib/sentence-records'
 import { authorize } from '@/lib/user-data'
 import { commitWithRetry } from '@/lib/versioned'
 
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
         // Resolve repeated text against the whole lesson, even for the favorites page.
         const lesson = value.items.length ? await getLesson(dir) : null
         const items = lesson
-          ? [...placeFavorites(value.items, lesson.sentences)]
+          ? [...placeRecords(value.items, lesson.sentences)]
           : []
         return [id, items] as const
       }),
