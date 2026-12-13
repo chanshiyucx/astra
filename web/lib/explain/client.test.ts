@@ -55,3 +55,38 @@ it('distinguishes a new explanation from a cache hit, regeneration and failure',
   assert.equal((await requestExplanation('lesson', 6, true)).created, false)
   await assert.rejects(requestExplanation('lesson', 6), /502/)
 })
+
+it('loads explanations beyond 100 distinct lessons without duplicating requests', async (t) => {
+  const ids = Array.from({ length: 205 }, (_, i) => 'lesson-' + i)
+  const batches: string[][] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const batch = new URL(url, 'http://localhost').searchParams.getAll('lesson')
+    batches.push(batch)
+    return Response.json({
+      enabled: true,
+      lessons: Object.fromEntries(batch.map((id) => [id, [[6, entry]]])),
+    })
+  })
+  const result = await fetchExplanations([...ids, ids[0]])
+  assert.deepEqual(
+    batches.map((batch) => batch.length),
+    [100, 100, 5],
+  )
+  assert.deepEqual(batches.flat(), ids)
+  assert.equal(result.enabled, true)
+  for (const id of ids) assert.deepEqual(result.lessons[id].get(6), entry)
+})
+
+it('bounds encoded query lengths and stops queued reads after navigation', async (t) => {
+  const controller = new AbortController()
+  const ids = Array.from({ length: 80 }, (_, i) => '课程'.repeat(20) + i)
+  const calls = t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.ok(url.length < 6100)
+    controller.abort()
+    return Response.json({ enabled: false, lessons: {} })
+  })
+  await assert.rejects(fetchExplanations(ids, controller.signal), {
+    name: 'AbortError',
+  })
+  assert.ok(calls.mock.callCount() <= 2)
+})

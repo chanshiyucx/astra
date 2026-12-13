@@ -1,8 +1,9 @@
 'use client'
 
-import { Fragment, useRef, type MouseEvent } from 'react'
+import { Fragment, useMemo, useRef, type MouseEvent } from 'react'
 import { ExplainMark } from '@/components/explain/explain-mark'
 import { phraseRanges } from '@/components/explain/phrase'
+import { CurrentWord } from '@/components/player/current-word'
 import { SelectionActions } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
 import { useSentenceSelection } from '@/components/player/use-sentence-selection'
@@ -42,7 +43,11 @@ export function Transcript({
   canExplain,
   onExplain,
 }: Props) {
-  const sentences = new Map(lesson.sentences.map((s) => [s.id, s]))
+  // Keep the lookup and paragraph tree stable between words in the same sentence.
+  const sentences = useMemo(
+    () => new Map(lesson.sentences.map((s) => [s.id, s])),
+    [lesson.sentences],
+  )
   const boxRef = useRef<HTMLDivElement>(null)
   const selection = useSentenceSelection(boxRef)
 
@@ -62,41 +67,43 @@ export function Transcript({
         onClick={onClick}
         className="prose max-w-none prose-rosepine prose-p:leading-reading prose-p:text-pretty"
       >
-        {lesson.paragraphs.map((p) =>
-          p.marker ? (
-            <p
-              key={p.id}
-              className="flex items-center gap-3.5 text-xs text-subtle italic select-none before:h-px before:flex-1 before:bg-linear-to-l before:from-highlight-med before:to-transparent after:h-px after:flex-1 after:bg-linear-to-r after:from-highlight-med after:to-transparent"
-            >
-              {p.sentenceIds
-                .map((id) => unbracket(sentences.get(id)!.text))
-                .join(' ')}
-            </p>
-          ) : (
-            <p key={p.id}>
-              {p.sentenceIds.map((id, i) => (
-                <Fragment key={id}>
-                  {i > 0 && ' '}
-                  <SentenceText
-                    sentence={sentences.get(id)!}
-                    currentWord={id === currentSentence ? currentWord : -1}
-                    favorite={favorites.has(id)}
-                    focused={id === explaining}
-                    phrases={phraseRanges(explained.get(id))}
-                    {...loopMarks(loopState, spanIndex.get(id) ?? -1)}
-                  />
-                  {explained.has(id) && (
-                    <ExplainMark
-                      active={id === explaining}
-                      value={id}
-                      onClick={onExplain}
+        <CurrentWord value={currentWord}>
+          {lesson.paragraphs.map((p) =>
+            p.marker ? (
+              <p
+                key={p.id}
+                className="flex items-center gap-3.5 text-xs text-subtle italic select-none before:h-px before:flex-1 before:bg-linear-to-l before:from-highlight-med before:to-transparent after:h-px after:flex-1 after:bg-linear-to-r after:from-highlight-med after:to-transparent"
+              >
+                {p.sentenceIds
+                  .map((id) => unbracket(sentences.get(id)!.text))
+                  .join(' ')}
+              </p>
+            ) : (
+              <p key={p.id}>
+                {p.sentenceIds.map((id, i) => (
+                  <Fragment key={id}>
+                    {i > 0 && ' '}
+                    <SentenceText
+                      sentence={sentences.get(id)!}
+                      active={id === currentSentence}
+                      favorite={favorites.has(id)}
+                      focused={id === explaining}
+                      phrases={phraseRanges(explained.get(id))}
+                      {...loopMarks(loopState, spanIndex.get(id) ?? -1)}
                     />
-                  )}
-                </Fragment>
-              ))}
-            </p>
-          ),
-        )}
+                    {explained.has(id) && (
+                      <ExplainMark
+                        active={id === explaining}
+                        value={id}
+                        onClick={onExplain}
+                      />
+                    )}
+                  </Fragment>
+                ))}
+              </p>
+            ),
+          )}
+        </CurrentWord>
       </div>
 
       {selection && (

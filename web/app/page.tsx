@@ -1,12 +1,11 @@
-import { HomeStart, type HomeLesson } from '@/components/shell/home-start'
+import { Suspense } from 'react'
+import { HomeStart } from '@/components/shell/home-start'
 import { Logo } from '@/components/shell/logo'
 import { MobileHeader } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
-import { getCatalog } from '@/lib/content'
 import { SITE_NAME } from '@/lib/site'
 
-export default async function Home() {
-  const { lessons } = await getCatalog()
+export default function Home() {
   return (
     <>
       <MobileHeader title={SITE_NAME} />
@@ -18,14 +17,9 @@ export default async function Home() {
             <Logo className="size-13 rounded-2xl shadow-card" />
             <SoundWave mirrored />
           </div>
-          {/* Only what the client needs, not the whole catalog entry. */}
-          <HomeStart
-            lessons={lessons.map(({ id, title, duration }): HomeLesson => ({
-              id,
-              title,
-              duration,
-            }))}
-          />
+          <Suspense fallback={<div className="mt-10 min-h-19" aria-hidden />}>
+            <HomeStart />
+          </Suspense>
         </div>
       </div>
     </>

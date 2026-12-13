@@ -19,17 +19,28 @@ const dataShape = {
   favorites: z.object({ spot: favoriteSpotSchema.nullable(), at }).nullable(),
 }
 
-export const localProgressSchema = z.object({
+export const progressV2Schema = z.object({
   ...dataShape,
   dirty: z.boolean(),
 })
 
+export const localProgressSchema = progressV2Schema
+  .extend({
+    pendingLessons: z.array(z.string()),
+  })
+  .refine(({ lessons, pendingLessons }) =>
+    pendingLessons.every((id) => Object.hasOwn(lessons, id)),
+  )
+
 export const progressSchema = z.object({ schema: z.literal(1), ...dataShape })
 
-/** Limits apply to an upload only, as for stats: merging already keeps the file small. */
-export const progressDataSchema = z
-  .object(dataShape)
-  .refine(({ lessons }) => Object.keys(lessons).length <= 500)
+export const progressDataSchema = z.object(dataShape)
+
+// Limit individual writes, never the merged history returned to a device.
+export const MAX_PROGRESS_UPLOAD = 500
+export const progressUploadSchema = progressDataSchema.refine(
+  ({ lessons }) => Object.keys(lessons).length <= MAX_PROGRESS_UPLOAD,
+)
 
 export type FavoriteSpot = z.infer<typeof favoriteSpotSchema>
 export type LessonSpot = z.infer<typeof lessonSpotSchema>
@@ -69,9 +80,6 @@ export function sameFavoriteSpot(
   return a.lesson === b.lesson && a.sentence === b.sentence && a.text === b.text
 }
 
-/** Lessons beyond this many, least recently read first, are forgotten. */
-export const MAX_LESSONS = 100
-
 /** Equal timestamps are common after migration. Use the same ordering on every device. */
 function newer<T extends { at: number }>(
   a: T | null,
@@ -81,19 +89,6 @@ function newer<T extends { at: number }>(
   if (!a || !b) return a ?? b
   if (a.at === b.at) return key(b) > key(a) ? b : a
   return b.at > a.at ? b : a
-}
-
-export function trimLessons(
-  lessons: Record<string, LessonSpot>,
-): Record<string, LessonSpot> {
-  const ids = Object.keys(lessons)
-  if (ids.length <= MAX_LESSONS) return lessons
-  const kept = ids
-    .sort(
-      (x, y) => lessons[y].at - lessons[x].at || (x < y ? -1 : x > y ? 1 : 0),
-    )
-    .slice(0, MAX_LESSONS)
-  return Object.fromEntries(kept.map((id) => [id, lessons[id]]))
 }
 
 export function mergeProgress(a: ProgressData, b: ProgressData): ProgressData {
@@ -109,7 +104,7 @@ export function mergeProgress(a: ProgressData, b: ProgressData): ProgressData {
   }
   return {
     lesson: newer(a.lesson, b.lesson, (value) => value.id),
-    lessons: trimLessons(lessons ?? a.lessons),
+    lessons: lessons ?? a.lessons,
     favorites: newer(a.favorites, b.favorites, ({ spot }) =>
       spot ? JSON.stringify([spot.lesson, spot.sentence, spot.text]) : '',
     ),

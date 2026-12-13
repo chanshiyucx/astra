@@ -53,6 +53,13 @@ export type Sentence = z.infer<typeof sentenceSchema>
 export type Paragraph = z.infer<typeof paragraphSchema>
 export type Lesson = z.infer<typeof lessonSchema>
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>
+export type LessonItem = {
+  id: string
+  number: string | null
+  title: string
+  duration: number
+}
+
 export type Catalog = z.infer<typeof catalogSchema>
 
 // The reader slices words out of the sentence text using their character offsets.

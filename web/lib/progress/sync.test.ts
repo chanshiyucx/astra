@@ -7,7 +7,12 @@ import {
   mock,
   type TestContext,
 } from 'node:test'
-import { NO_PROGRESS, type ProgressData } from './model.ts'
+import {
+  mergeProgress,
+  NO_PROGRESS,
+  progressUploadSchema,
+  type ProgressData,
+} from './model.ts'
 
 // Zustand captures the storage at import time. Use the actual persistence
 // middleware so we can inspect what a reload would see during a request.
@@ -47,6 +52,101 @@ describe('progress sync', () => {
   })
 
   afterEach(() => mock.timers.reset())
+
+  it('retains older positions locally and syncs only changes after the initial batches', async (t) => {
+    let remote = NO_PROGRESS
+    const batches: string[][] = []
+    const uploadProgress = async (data: ProgressData) => {
+      batches.push(Object.keys(data.lessons))
+      remote = mergeProgress(remote, progressUploadSchema.parse(data))
+      return remote
+    }
+    const sync = session(t, { uploadProgress })
+    const lessons = Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => ['l' + i, { ms: i, at: i }]),
+    )
+    storage.set(
+      'astra.progress',
+      JSON.stringify({
+        version: 2,
+        state: { ...NO_PROGRESS, lessons, dirty: true },
+      }),
+    )
+    await progressStore.persist.rehydrate()
+    progressStore.getState().saveLesson('l500', 500)
+    assert.equal(Object.keys(persisted().lessons).length, 501)
+    await sync.refresh()
+    assert.deepEqual(
+      batches.map((batch) => batch.length),
+      [500, 1],
+    )
+    assert.equal(Object.keys(remote.lessons).length, 501)
+    assert.equal(remote.lessons.l0.ms, 0)
+    assert.equal(persisted().dirty, false)
+    progressStore.getState().saveLesson('l0', 5000)
+    const snapshot = storage.get('astra.progress')!
+    sync.stop()
+    progressStore.setState(progressStore.getInitialState(), true)
+    // Restore the snapshot as a new page would, without a session baseline.
+    storage.set('astra.progress', snapshot)
+    await progressStore.persist.rehydrate()
+    const resumed = session(t, { uploadProgress })
+    await resumed.refresh(true)
+    assert.deepEqual(batches[2], ['l0'])
+    assert.equal(remote.lessons.l0.ms, 5000)
+    assert.equal(Object.keys(persisted().lessons).length, 501)
+  })
+
+  it('sends one byte-limited keepalive and retains the remaining changes for foreground sync', async (t) => {
+    const ids = Array.from({ length: 501 }, (_, i) => '课'.repeat(100) + i)
+    const lessons = Object.fromEntries(
+      ids.map((id, i) => [id, { ms: i, at: i }]),
+    )
+    progressStore.setState({ lessons, pendingLessons: ids, dirty: true })
+    const sent: ProgressData[] = []
+    const sync = session(t, {
+      uploadProgress: async (data) => {
+        sent.push(data)
+        return data
+      },
+    })
+    await sync.refresh(true)
+    assert.equal(sent.length, 1)
+    assert.ok(Buffer.byteLength(JSON.stringify(sent[0])) <= 32 * 1024)
+    const first = Object.keys(sent[0].lessons)
+    assert.ok(first.length > 0)
+    assert.deepEqual(first, ids.slice(0, first.length))
+    assert.deepEqual(persisted().pendingLessons, ids.slice(first.length))
+    assert.equal(persisted().dirty, true)
+    await sync.refresh()
+    assert.deepEqual(
+      sent.flatMap((batch) => Object.keys(batch.lessons)),
+      ids,
+    )
+    assert.equal(persisted().dirty, false)
+  })
+
+  it('does not resend an acknowledged batch when the next fails', async (t) => {
+    t.mock.method(console, 'error', () => {})
+    const ids = Array.from({ length: 501 }, (_, i) => 'l' + i)
+    const lessons = Object.fromEntries(
+      ids.map((id, i) => [id, { ms: i, at: i }]),
+    )
+    progressStore.setState({ lessons, pendingLessons: ids, dirty: true })
+    const sizes: number[] = []
+    const sync = session(t, {
+      uploadProgress: async (data) => {
+        sizes.push(Object.keys(data.lessons).length)
+        if (sizes.length === 2) throw Error('offline')
+        return data
+      },
+    })
+    await sync.refresh()
+    assert.deepEqual(persisted().pendingLessons, ['l500'])
+    await sync.refresh()
+    assert.deepEqual(sizes, [500, 1, 1])
+    assert.equal(persisted().dirty, false)
+  })
 
   it('finishes hydration with broken or malformed storage and preserves the bad copy', async () => {
     for (const bad of [

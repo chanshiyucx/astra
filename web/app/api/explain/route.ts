@@ -6,6 +6,7 @@ import {
   explainDeleteSchema,
   explainRequestSchema,
   explanationAt,
+  MAX_EXPLANATION_LESSONS,
   removeExplanation,
   saveExplanation,
   type ExplanationEntry,
@@ -24,21 +25,14 @@ import { placeRecords } from '@/lib/sentence-records'
 import { authorize } from '@/lib/user-data'
 import { commitWithRetry } from '@/lib/versioned'
 
-/** Lessons one GET may ask about; any beyond are ignored. */
-const MAX_LESSONS = 100
-
 /** Leaves headroom for two Gemini attempts plus R2 commit without hitting 504. */
 export const maxDuration = 60
 
 export async function GET(request: Request) {
   const { open, error } = await authorize(request)
   if (error) return error
-  const ids = new Set<string>()
-  for (const id of new URL(request.url).searchParams.getAll('lesson')) {
-    ids.add(id)
-    if (ids.size === MAX_LESSONS) break
-  }
-  if (ids.size === 0) return badRequest()
+  const ids = new Set(new URL(request.url).searchParams.getAll('lesson'))
+  if (!ids.size || ids.size > MAX_EXPLANATION_LESSONS) return badRequest()
   const { lessons } = await getCatalog()
   const files = await Promise.all(
     lessons

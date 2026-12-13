@@ -3,7 +3,9 @@ import { ThemeProvider } from 'next-themes'
 import { JetBrains_Mono, Merriweather } from 'next/font/google'
 import { Suspense } from 'react'
 import { AccessGate } from '@/components/shell/access-gate'
-import { LessonList, LessonListSkeleton } from '@/components/shell/lesson-list'
+import { CatalogProvider } from '@/components/shell/catalog'
+import { LessonListSkeleton } from '@/components/shell/lesson-list-skeleton'
+import { LessonNav } from '@/components/shell/lesson-nav'
 import { Logo } from '@/components/shell/logo'
 import { CloseSidebar, NavProvider, Sidebar } from '@/components/shell/nav'
 import { ProgressHydration } from '@/components/shell/progress-hydration'
@@ -14,6 +16,7 @@ import { TouchGestures } from '@/components/shell/touch-gestures'
 import { StatsSync } from '@/components/stats/stats-sync'
 import { env } from '@/env'
 import { cn } from '@/lib/cn'
+import { getLessonItems } from '@/lib/content'
 import { SITE_DESCRIPTION, SITE_NAME } from '@/lib/site'
 import '@/styles/tailwindcss.css'
 
@@ -62,22 +65,24 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <AccessGate requiresToken={Boolean(env.FAVORITES_TOKEN)}>
             <ProgressSync />
             <StatsSync />
-            <NavProvider>
-              <div className="flex h-dvh">
-                <Sidebar>
-                  <SidebarHeader />
-                  <Suspense fallback={<LessonListSkeleton />}>
-                    <LessonList />
-                  </Suspense>
-                  <StatsEntry />
-                </Sidebar>
-                <main className="flex min-w-0 flex-1 flex-col">
-                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface transition-colors md:border-l md:border-highlight-med">
-                    {children}
-                  </div>
-                </main>
-              </div>
-            </NavProvider>
+            <CatalogProvider lessons={getLessonItems()}>
+              <NavProvider>
+                <div className="flex h-dvh">
+                  <Sidebar>
+                    <SidebarHeader />
+                    <Suspense fallback={<LessonListSkeleton />}>
+                      <LessonNav />
+                    </Suspense>
+                    <StatsEntry />
+                  </Sidebar>
+                  <main className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface transition-colors md:border-l md:border-highlight-med">
+                      {children}
+                    </div>
+                  </main>
+                </div>
+              </NavProvider>
+            </CatalogProvider>
           </AccessGate>
         </ThemeProvider>
       </body>

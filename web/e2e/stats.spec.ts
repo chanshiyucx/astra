@@ -41,3 +41,27 @@ test('listening is recorded and uploaded', async ({ page, backend }) => {
     })
     .toBeGreaterThan(1000)
 })
+
+test('the calendar supports month selection, day navigation and reset', async ({
+  page,
+}) => {
+  await page.goto('/stats')
+  const months = page.getByRole('group', { name: /Listening by month/ })
+  await months.getByRole('button').first().click()
+  const calendar = page.getByRole('group', { name: /Listening each day/ })
+  const first = calendar.locator('[data-day="0"]')
+  await expect(first).toHaveAttribute('tabindex', '0')
+  await first.press('ArrowRight')
+  const next = calendar.locator('[data-day="7"]')
+  await expect(next).toBeFocused()
+  await expect(next).toHaveAttribute('aria-pressed', 'true')
+  await next.press('Escape')
+  await expect(calendar.locator('[aria-current="date"]')).toHaveAttribute(
+    'tabindex',
+    '0',
+  )
+  await expect(months.getByRole('button').first()).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+})

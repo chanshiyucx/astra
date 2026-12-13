@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, memo, type ReactNode } from 'react'
+import { Fragment, memo, use, type ReactNode } from 'react'
 import {
   highlightPhrases,
   PHRASE_UNDERLAY,
@@ -8,6 +8,7 @@ import {
 } from '@/components/explain/phrase'
 import { cn } from '@/lib/cn'
 import type { ReaderSentence } from '@/lib/schema'
+import { CurrentWord } from './current-word'
 
 function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
   return (
@@ -30,7 +31,7 @@ function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
 export const SentenceText = memo(function SentenceText({
   sentence,
   mark,
-  currentWord,
+  active,
   dimmed = false,
   favorite,
   focused = false,
@@ -40,7 +41,7 @@ export const SentenceText = memo(function SentenceText({
 }: {
   sentence: ReaderSentence
   mark?: number
-  currentWord: number
+  active: boolean
   dimmed?: boolean
   favorite: boolean
   focused?: boolean
@@ -48,6 +49,7 @@ export const SentenceText = memo(function SentenceText({
   flagA: 'set' | 'pending' | null
   flagB: boolean
 }) {
+  const currentWord = active ? use(CurrentWord) : -1
   const { text, words } = sentence
   const underlay = favorite ? PHRASE_UNDERLAY_ON_FAVORITE : PHRASE_UNDERLAY
   const slice = (from: number, to: number) =>

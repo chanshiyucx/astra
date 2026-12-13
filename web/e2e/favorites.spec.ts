@@ -1,5 +1,5 @@
 import { favoriteGroupId } from '../lib/favorites/playlist.ts'
-import { MORNING } from './fixtures.ts'
+import { audioUrl, MORNING } from './fixtures.ts'
 import { word } from './reader.ts'
 import { expect, test } from './test.ts'
 
@@ -42,4 +42,120 @@ test('F favorites the current sentence', async ({ page, backend }) => {
   await expect
     .poll(() => backend.favorites.lessons[MORNING.id]?.map((f) => f.text))
     .toEqual([brush.text])
+})
+
+test('opening favorites directly loads counts and tracks together', async ({
+  page,
+  backend,
+}) => {
+  backend.favorites = {
+    schema: 1,
+    lessons: {
+      [MORNING.id]: [
+        { sentence: brush.id, text: brush.text, at: new Date().toISOString() },
+      ],
+    },
+  }
+  await page.goto('/favorites')
+  await expect(
+    page.locator(`#${favoriteGroupId(MORNING.id)}`).getByText(brush.text),
+  ).toBeVisible()
+  expect(
+    backend.sent('GET', '/api/favorites').map((call) => call.path),
+  ).toEqual(['/api/favorites/sentences'])
+
+  // A second visit must refresh even if no local toggle occurred.
+  await page.getByRole('link', { name: new RegExp(MORNING.title) }).click()
+  await expect(page).toHaveURL(`/lessons/${MORNING.id}`)
+  backend.favorites = { schema: 1, lessons: {} }
+  await page.getByRole('link', { name: 'Favorites' }).click()
+  await expect(page.getByText(/No favorites yet/)).toBeVisible()
+  expect(backend.sent('GET', '/api/favorites/sentences')).toHaveLength(2)
+})
+
+test('a playlist failure keeps the retry button available', async ({
+  page,
+}) => {
+  let attempts = 0
+  await page.route('**/api/favorites/sentences', (route) => {
+    attempts++
+    return route.fulfill({ status: 502 })
+  })
+  await page.goto('/favorites')
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+  expect(attempts).toBe(1)
+  await page.unroute('**/api/favorites/sentences')
+  await retry.click()
+  await expect(page.getByText(/No favorites yet/)).toBeVisible()
+})
+
+test('revisiting after a failure clears the error and pauses count retries', async ({
+  page,
+}) => {
+  let counts = 0
+  await page.route('**/api/favorites', (route) => {
+    counts++
+    return route.fulfill({ status: 502 })
+  })
+  const release = Promise.withResolvers<void>()
+  let playlists = 0
+  await page.route('**/api/favorites/sentences', async (route) => {
+    playlists++
+    if (playlists === 1) return route.fulfill({ status: 502 })
+    await release.promise
+    await route.fallback()
+  })
+  await page.goto('/favorites')
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+  await expect.poll(() => counts).toBe(1)
+  await page.locator('a[href="/stats"]').first().click()
+  await expect(page).toHaveURL('/stats')
+  await page.getByRole('link', { name: 'Favorites' }).click()
+  await expect.poll(() => playlists).toBe(2)
+  try {
+    expect(await retry.isVisible()).toBe(false)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByText(/No favorites yet/)).toBeVisible()
+  expect(counts).toBe(1)
+  expect(playlists).toBe(2)
+})
+
+test('the 101st favorite lesson still shows its saved explanation', async ({
+  page,
+  backend,
+}) => {
+  const entry = backend.explain(MORNING.id, brush.id)
+  backend.explanations[MORNING.id] = { schema: 1, items: [entry] }
+  const ids = [
+    ...Array.from({ length: 100 }, (_, i) => 'lesson-' + i),
+    MORNING.id,
+  ]
+  const groups = ids.map((id) => ({
+    id,
+    number: null,
+    title: id,
+    audio: audioUrl(MORNING),
+    sentences: [brush],
+  }))
+  const favorite = { sentence: brush.id, text: brush.text, at: entry.at }
+  const favorites = {
+    schema: 1,
+    lessons: Object.fromEntries(ids.map((id) => [id, [favorite]])),
+  }
+  await page.route('**/api/favorites/sentences', (route) =>
+    route.fulfill({ json: { favorites, groups } }),
+  )
+  await page.goto('/favorites')
+  const last = page.locator(`#${favoriteGroupId(MORNING.id)}`)
+  await last.getByRole('button', { name: 'Show explanation' }).click()
+  await expect(last).toContainText(entry.result.translation)
+  expect(backend.sent('GET', '/api/explain')).toHaveLength(2)
+  await last.locator('.explain-panel').click({ position: { x: 10, y: 15 } })
+  await page.keyboard.press('Enter')
+  await expect(page.locator('audio')).toHaveJSProperty('paused', true)
 })

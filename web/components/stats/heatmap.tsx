@@ -1,16 +1,9 @@
 'use client'
 
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from 'react'
+import { useState, type KeyboardEvent, type RefObject } from 'react'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
-import { insetLeft, listen, scrollBehavior } from '@/lib/dom'
+import { insetLeft } from '@/lib/dom'
 import { count } from '@/lib/plural'
 import { localDay } from '@/lib/stats/model'
 import {
@@ -21,6 +14,7 @@ import {
   weekOffset,
   type YearSummary,
 } from '@/lib/stats/summary'
+import { dayCell, useHeatmapScroll } from './use-heatmap-scroll'
 
 /** Minutes a day needs to reach each shade. */
 const LEVELS = [
@@ -40,8 +34,6 @@ function shade(ms: number): string {
     .className
 }
 
-// A chosen month starts this far in, showing the end of the one before.
-const MONTH_INSET = 24
 const WEEKDAYS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun']
 const KEY_STEP: Partial<Record<string, number>> = {
   ArrowUp: -1,
@@ -59,25 +51,51 @@ function firstDayByMonth(days: YearSummary['days']): number[] {
   return first
 }
 
-const dayCell = (scroller: HTMLElement, i: number) =>
-  scroller.querySelector<HTMLElement>(`[data-day="${i}"]`)
-
-function scrollToDay(scroller: HTMLElement, i: number, monthStart: boolean) {
-  const cell = dayCell(scroller, i)
-  if (!cell) return
-  const inset = monthStart ? MONTH_INSET : scroller.clientWidth / 2
-  scroller.scrollTo({
-    left: Math.max(0, cell.offsetLeft - inset),
-    behavior: scrollBehavior(),
-  })
-}
-
 function describeDay({ ms, future }: { ms: number; future: boolean }) {
   return future
     ? 'Not yet'
     : ms > 0
       ? `Listened ${formatDuration(ms)}`
       : 'No listening'
+}
+
+function describeMonth(summary: YearSummary, month: number) {
+  const active = summary.days.reduce(
+    (n, d) => n + (monthOf(d.date) === month && d.ms > 0 ? 1 : 0),
+    0,
+  )
+  return `${monthName(month, 'long')} · ${count(active, 'day')} · ${formatDuration(summary.months[month])}`
+}
+
+function useDaySelection(
+  days: YearSummary['days'],
+  today: Date,
+  month: number | null,
+) {
+  const todayKey = localDay(today)
+  const todayIndex = days.findIndex((d) => d.date === todayKey)
+  const lastPast = days.findLastIndex((d) => !d.future)
+  const initial = todayIndex >= 0 ? todayIndex : Math.max(lastPast, 0)
+  const [pinState, setPinState] = useState<{
+    month: number | null
+    day: number
+  } | null>(null)
+  const pinned = pinState?.month === month ? pinState.day : null
+  const pin = (day: number | null) =>
+    setPinState(day === null ? null : { month, day })
+  const monthStarts = firstDayByMonth(days)
+  const firstInMonth = month === null ? initial : monthStarts[month]
+  const selected = pinned ?? firstInMonth
+  return {
+    month,
+    todayIndex,
+    initial,
+    pinned,
+    pin,
+    monthStarts,
+    firstInMonth,
+    selected,
+  }
 }
 
 export function Heatmap({
@@ -95,139 +113,28 @@ export function Heatmap({
   title: string
   meta: string
 }) {
-  const todayKey = localDay(today)
-  const todayIndex = summary.days.findIndex((d) => d.date === todayKey)
-  const lastPast = summary.days.findLastIndex((d) => !d.future)
-  const initial = todayIndex >= 0 ? todayIndex : Math.max(lastPast, 0)
-  const [pinState, setPinState] = useState<{
-    month: number | null
-    day: number
-  } | null>(null)
-  const pinned = pinState?.month === month ? pinState.day : null
-  const pin = (day: number | null) =>
-    setPinState(day === null ? null : { month, day })
-  const [hover, setHover] = useState<{
-    i: number
-    x: number
-    y: number
-  } | null>(null)
-  const [edges, setEdges] = useState({ left: false, right: false, away: false })
-  const scroller = useRef<HTMLDivElement>(null)
-  const card = useRef<HTMLDivElement>(null)
-  const prevMonth = useRef(month)
-  const monthStarts = firstDayByMonth(summary.days)
-  const firstInMonth = month === null ? initial : monthStarts[month]
-  const selected = pinned ?? firstInMonth
-  const centerDay = useEffectEvent((el: HTMLDivElement) => {
-    const cell = dayCell(el, selected)
-    if (cell) {
-      el.scrollLeft =
-        cell.offsetLeft -
-        (month !== null && pinned === null ? MONTH_INSET : el.clientWidth / 2)
-    }
+  const [hover, setHover] = useState<DayHover | null>(null)
+  const selection = useDaySelection(summary.days, today, month)
+  const { todayIndex, initial, pinned, pin, firstInMonth, selected } = selection
+  const { card, scroller, edges, scrollHome } = useHeatmapScroll({
+    initial,
+    month,
+    firstInMonth,
+    pinned,
+    onScroll: () => setHover(null),
   })
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    const home = dayCell(el, initial)
-    const update = () => {
-      const left = el.scrollLeft > 1
-      const right = el.scrollWidth - el.scrollLeft - el.clientWidth > 1
-      const x = (home?.offsetLeft ?? 0) - el.scrollLeft
-      const away = x < 0 || x + 12 > el.clientWidth
-      setEdges((prev) =>
-        prev.left === left && prev.right === right && prev.away === away
-          ? prev
-          : { left, right, away },
-      )
-    }
-    const observer = new ResizeObserver(() => {
-      if (scroller.current !== el) return
-      centerDay(el)
-      update()
-    })
-    const ac = new AbortController()
-    observer.observe(el)
-    listen(
-      el,
-      {
-        scroll: () => {
-          setHover(null)
-          update()
-        },
-      },
-      ac.signal,
-      { passive: true },
-    )
-    return () => {
-      ac.abort()
-      observer.disconnect()
-    }
-  }, [initial])
-  useEffect(() => {
-    if (prevMonth.current === month) return
-    prevMonth.current = month
-    if (scroller.current) {
-      scrollToDay(scroller.current, firstInMonth, month !== null)
-    }
-    if (month !== null) {
-      card.current?.scrollIntoView({
-        block: 'nearest',
-        behavior: scrollBehavior(),
-      })
-    }
-  }, [month, firstInMonth])
   const reset = () => {
     pin(null)
     setHover(null)
     onMonth(null)
-    if (scroller.current) {
-      scrollToDay(scroller.current, initial, false)
-    }
+    scrollHome()
   }
-  const offset = weekOffset(summary.year)
-  const columns = Math.ceil((offset + summary.days.length) / 7)
-  const template = {
-    gridTemplateColumns: `repeat(${columns}, minmax(var(--cell), 1fr))`,
-  }
-  const months = monthStarts.map((first, m) => ({
-    label: monthName(m),
-    column: Math.floor((offset + first) / 7) + 1,
-  }))
   const day = summary.days[selected]
-  const monthActiveDays =
-    month === null
-      ? 0
-      : summary.days.reduce(
-          (n, d) => n + (monthOf(d.date) === month && d.ms > 0 ? 1 : 0),
-          0,
-        )
-  const monthLabel =
-    month === null
-      ? null
-      : `${monthName(month, 'long')} · ${count(monthActiveDays, 'day')} · ${formatDuration(summary.months[month])}`
+  const label = month === null ? meta : describeMonth(summary, month)
   const tip = hover && summary.days[hover.i]
 
-  const move = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      reset()
-      return
-    }
-    const step = KEY_STEP[e.key]
-    if (step === undefined) return
-    e.preventDefault()
-    const current = Number((e.target as HTMLElement).dataset.day ?? selected)
-    const next = Math.min(Math.max(current + step, 0), summary.days.length - 1)
-    setHover(null)
-    pin(next)
-    dayCell(e.currentTarget, next)?.focus()
-  }
-
   return (
-    <Card
-      title={title}
-      meta={<span className="font-mono">{monthLabel ?? meta}</span>}
-    >
+    <Card title={title} meta={<span className="font-mono">{label}</span>}>
       <div
         ref={card}
         className="relative mt-4 flex scroll-mt-20 gap-2 pt-1 [--cell:--spacing(3)] @3xl:[--cell:--spacing(2.5)]"
@@ -249,71 +156,13 @@ export function Heatmap({
             edges.right && 'mask-r-from-[calc(100%-1rem)]',
           )}
         >
-          <div className="flex w-full min-w-max flex-col gap-0.75">
-            <div aria-hidden className="grid h-4 gap-x-0.75" style={template}>
-              {months.map(({ label, column }) => (
-                <span
-                  key={label}
-                  className="row-start-1 text-3xs whitespace-nowrap text-subtle"
-                  style={{ gridColumn: `${column} / span 3` }}
-                >
-                  {label}
-                </span>
-              ))}
-            </div>
-            <div
-              role="group"
-              aria-label="Listening each day. Arrow keys move between days."
-              onKeyDown={move}
-              onMouseLeave={() => setHover(null)}
-              className="grid grid-flow-col grid-rows-7 gap-0.75"
-              style={template}
-            >
-              {Array.from({ length: offset }, (_, i) => (
-                <span key={`pad-${i}`} aria-hidden />
-              ))}
-              {summary.days.map((d, i) => (
-                <button
-                  key={d.date}
-                  type="button"
-                  data-day={i}
-                  tabIndex={i === selected ? 0 : -1}
-                  aria-label={`${formatDay(d.date)}: ${describeDay(d)}`}
-                  aria-pressed={i === pinned}
-                  aria-current={i === todayIndex ? 'date' : undefined}
-                  onClick={() => {
-                    pin(i === pinned ? null : i)
-                    setHover(null)
-                  }}
-                  onPointerEnter={(e) => {
-                    if (e.pointerType === 'touch') return
-                    const rect = e.currentTarget.getBoundingClientRect()
-                    const box = card.current?.getBoundingClientRect()
-                    if (!box) return
-                    setHover({
-                      i,
-                      x: rect.left - box.left + rect.width / 2,
-                      y: rect.top - box.top,
-                    })
-                  }}
-                  className={cn(
-                    'aspect-square w-full rounded-xs transition-[background-color,opacity,filter] duration-150 hover:brightness-90 focus-visible:-outline-offset-2 focus-visible:outline-text dark:hover:brightness-125',
-                    d.future
-                      ? 'inset-ring-1 inset-ring-highlight-med/60'
-                      : shade(d.ms),
-                    month !== null &&
-                      i !== pinned &&
-                      monthOf(d.date) !== month &&
-                      'opacity-40',
-                    i === todayIndex
-                      ? 'ring-1 inset-ring-1 ring-accent inset-ring-accent'
-                      : i === pinned &&
-                          'ring-1 inset-ring-1 ring-text inset-ring-text',
-                  )}
-                />
-              ))}
-            </div>
-          </div>
+          <HeatmapGrid
+            summary={summary}
+            selection={selection}
+            reset={reset}
+            card={card}
+            setHover={setHover}
+          />
         </div>
         {tip && (
           <span
@@ -334,7 +183,7 @@ export function Heatmap({
               <b>{monthName(month, 'long')}</b>
             ) : (
               <>
-                <b>{day.date === todayKey ? 'Today' : formatDay(day.date)}</b>
+                <b>{selected === todayIndex ? 'Today' : formatDay(day.date)}</b>
                 <span className="text-subtle"> · {describeDay(day)}</span>
               </>
             )}
@@ -352,6 +201,115 @@ export function Heatmap({
         <HeatmapLegend />
       </div>
     </Card>
+  )
+}
+
+type DayHover = { i: number; x: number; y: number }
+
+function HeatmapGrid({
+  summary,
+  selection,
+  reset,
+  card,
+  setHover,
+}: {
+  summary: YearSummary
+  selection: ReturnType<typeof useDaySelection>
+  reset: () => void
+  card: RefObject<HTMLDivElement | null>
+  setHover: (hover: DayHover | null) => void
+}) {
+  const { monthStarts, month, pinned, selected, todayIndex, pin } = selection
+  const offset = weekOffset(summary.year)
+  const columns = Math.ceil((offset + summary.days.length) / 7)
+  const template = {
+    gridTemplateColumns: `repeat(${columns}, minmax(var(--cell), 1fr))`,
+  }
+  const months = monthStarts.map((first, m) => ({
+    label: monthName(m),
+    column: Math.floor((offset + first) / 7) + 1,
+  }))
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      reset()
+      return
+    }
+    const step = KEY_STEP[e.key]
+    if (step === undefined) return
+    e.preventDefault()
+    const current = Number((e.target as HTMLElement).dataset.day ?? selected)
+    const next = Math.min(Math.max(current + step, 0), summary.days.length - 1)
+    setHover(null)
+    pin(next)
+    dayCell(e.currentTarget, next)?.focus()
+  }
+
+  return (
+    <div className="flex w-full min-w-max flex-col gap-0.75">
+      <div aria-hidden className="grid h-4 gap-x-0.75" style={template}>
+        {months.map(({ label, column }) => (
+          <span
+            key={label}
+            className="row-start-1 text-3xs whitespace-nowrap text-subtle"
+            style={{ gridColumn: `${column} / span 3` }}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+      <div
+        role="group"
+        aria-label="Listening each day. Arrow keys move between days."
+        onKeyDown={move}
+        onMouseLeave={() => setHover(null)}
+        className="grid grid-flow-col grid-rows-7 gap-0.75"
+        style={template}
+      >
+        {Array.from({ length: offset }, (_, i) => (
+          <span key={`pad-${i}`} aria-hidden />
+        ))}
+        {summary.days.map((d, i) => (
+          <button
+            key={d.date}
+            type="button"
+            data-day={i}
+            tabIndex={i === selected ? 0 : -1}
+            aria-label={`${formatDay(d.date)}: ${describeDay(d)}`}
+            aria-pressed={i === pinned}
+            aria-current={i === todayIndex ? 'date' : undefined}
+            onClick={() => {
+              pin(i === pinned ? null : i)
+              setHover(null)
+            }}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'touch') return
+              const rect = e.currentTarget.getBoundingClientRect()
+              const box = card.current?.getBoundingClientRect()
+              if (!box) return
+              setHover({
+                i,
+                x: rect.left - box.left + rect.width / 2,
+                y: rect.top - box.top,
+              })
+            }}
+            className={cn(
+              'aspect-square w-full rounded-xs transition-[background-color,opacity,filter] duration-150 hover:brightness-90 focus-visible:-outline-offset-2 focus-visible:outline-text dark:hover:brightness-125',
+              d.future
+                ? 'inset-ring-1 inset-ring-highlight-med/60'
+                : shade(d.ms),
+              month !== null &&
+                i !== pinned &&
+                monthOf(d.date) !== month &&
+                'opacity-40',
+              i === todayIndex
+                ? 'ring-1 inset-ring-1 ring-accent inset-ring-accent'
+                : i === pinned &&
+                    'ring-1 inset-ring-1 ring-text inset-ring-text',
+            )}
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 

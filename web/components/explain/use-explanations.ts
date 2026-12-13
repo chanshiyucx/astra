@@ -77,52 +77,76 @@ function readCached(lessonIds: string[]): ExplanationsResponse | null {
   return found ? { enabled: current.enabled, lessons } : null
 }
 
-function writeCached(response: ExplanationsResponse) {
+function mergeRead(
+  lessons: string[],
+  before: Map<string, Map<number, ExplanationEntry> | undefined>,
+  next: ExplanationsResponse,
+) {
   const current = cacheForSession()
-  current.enabled = response.enabled
-  for (const [id, map] of Object.entries(response.lessons)) {
-    current.lessons.set(id, map)
+  current.enabled = next.enabled
+  const stale: string[] = []
+  for (const [id, items] of Object.entries(next.lessons)) {
+    if (current.lessons.get(id) !== before.get(id)) {
+      stale.push(id)
+    } else {
+      current.lessons.set(id, items)
+    }
   }
+  return { data: readCached(lessons) ?? next, stale }
 }
 
 // Keeps previous explanations visible while a changed lesson list loads.
-export function useExplanations(lessonIds: string[]) {
-  const { favorites, status, toggle } = useFavoritesContext()
+function useSavedExplanations(lessonIds: string[]) {
   const key = lessonIds.join('\n')
   const [loaded, setLoaded] = useState<ExplanationsResponse | null>(() =>
     readCached(lessonIds),
   )
-  const [requests, setRequests] =
-    useState<ReadonlyMap<string, ExplainRequestState>>(EMPTY_REQUESTS)
-  const inFlightRef = useRef<Set<string> | null>(null)
-
   useEffect(() => {
     if (!key) return
     const controller = new AbortController()
     const { signal } = controller
     const lessons = key.split('\n')
     let timer: number | undefined
-    const load = async (retry: boolean) => {
+    const session = getSession()
+    // A transient failure can happen before or during reconciliation.
+    let retried = false
+    let reconciled = false
+    const load = async (ids: string[]): Promise<void> => {
+      if (signal.aborted || session !== getSession()) return
       try {
-        const next = await fetchExplanations(lessons, signal)
-        if (!signal.aborted) {
-          writeCached(next)
-          setLoaded(next)
-        }
+        // Each update replaces one lesson's Map. Its identity is our read version.
+        const current = cacheForSession()
+        const before = new Map(ids.map((id) => [id, current.lessons.get(id)]))
+        const next = await fetchExplanations(ids, signal)
+        if (signal.aborted) return
+        if (session !== getSession()) return
+        const { data, stale } = mergeRead(lessons, before, next)
+        setLoaded(data)
+        // Keep unaffected results. Reconcile only the raced lessons, once.
+        if (reconciled) return
+        if (!stale.length) return
+        reconciled = true
+        return load(stale)
       } catch (error) {
-        if (signal.aborted || isUnauthorized(error) || isNotConfigured(error)) {
+        if (
+          signal.aborted ||
+          session !== getSession() ||
+          isUnauthorized(error) ||
+          isNotConfigured(error)
+        ) {
           return
         }
         const transient =
           error instanceof HttpError
             ? error.status >= 500
             : error instanceof TypeError
-        if (!retry || !transient) {
+        if (retried || !transient) {
           console.error(error)
           return
         }
         // Retry once, waiting for connectivity if the browser is offline.
-        const retryOnce = () => void load(false)
+        retried = true
+        const retryOnce = () => void load(ids)
         if (navigator.onLine) {
           timer = window.setTimeout(retryOnce, 2000)
         } else {
@@ -130,12 +154,22 @@ export function useExplanations(lessonIds: string[]) {
         }
       }
     }
-    void load(true)
+    void load(lessons)
     return () => {
       controller.abort()
       window.clearTimeout(timer)
     }
   }, [key])
+
+  return [loaded, setLoaded] as const
+}
+
+export function useExplanations(lessonIds: string[]) {
+  const { favorites, status, toggle } = useFavoritesContext()
+  const [loaded, setLoaded] = useSavedExplanations(lessonIds)
+  const [requests, setRequests] =
+    useState<ReadonlyMap<string, ExplainRequestState>>(EMPTY_REQUESTS)
+  const inFlightRef = useRef<Set<string> | null>(null)
 
   const update = (lesson: string, id: number, entry?: ExplanationEntry) => {
     const current = cacheForSession()
@@ -192,7 +226,8 @@ export function useExplanations(lessonIds: string[]) {
     run: () => Promise<void>,
   ): Promise<void> => {
     const k = requestKey(lesson, id)
-    const inFlight = (inFlightRef.current ??= new Set())
+    if (!inFlightRef.current) inFlightRef.current = new Set()
+    const inFlight = inFlightRef.current
     if (inFlight.has(k)) return Promise.resolve()
     inFlight.add(k)
     return run().finally(() => {
@@ -220,23 +255,28 @@ export function useExplanations(lessonIds: string[]) {
           id,
           regenerate,
         )
+        if (session !== getSession()) return
         update(lesson, id, entry)
         setRequest(lesson, id, null)
-        if (!created || session !== getSession() || wasFavorited) return
-        void toggle(lesson, sentences, [id], 'add')
+        if (!created) return
+        if (!wasFavorited) void toggle(lesson, sentences, [id], 'add')
       } catch (error) {
+        if (session !== getSession()) return
         failed(lesson, id, error, false)
       }
     })
 
   const remove = (lesson: string, id: number, entry: ExplanationEntry) =>
     exclusive(lesson, id, async () => {
+      const session = getSession()
       setRequest(lesson, id, { status: 'deleting' })
       try {
         await deleteExplanation(lesson, entry)
+        if (session !== getSession()) return
         update(lesson, id)
         setRequest(lesson, id, null)
       } catch (error) {
+        if (session !== getSession()) return
         failed(lesson, id, error, true)
       }
     })

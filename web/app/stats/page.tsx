@@ -1,23 +1,17 @@
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 import { MobileHeader } from '@/components/shell/nav'
-import { StatsView } from '@/components/stats/stats-view'
-import { getCatalog } from '@/lib/content'
-import { lessonNumber } from '@/lib/schema'
+import { StatsLoading, StatsView } from '@/components/stats/stats-view'
 
 export const metadata: Metadata = { title: 'Stats' }
 
-export default async function StatsPage() {
-  const { lessons } = await getCatalog()
+export default function StatsPage() {
   return (
     <>
       <MobileHeader title="Stats" />
-      <StatsView
-        catalog={lessons.map((lesson) => ({
-          id: lesson.id,
-          number: lessonNumber(lesson.dir),
-          title: lesson.title,
-        }))}
-      />
+      <Suspense fallback={<StatsLoading />}>
+        <StatsView />
+      </Suspense>
     </>
   )
 }

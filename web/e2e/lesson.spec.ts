@@ -56,3 +56,42 @@ test('R toggles the sentence loop', async ({ page }) => {
   await page.keyboard.press('r')
   await expect(loop).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('the highlight follows a seek within the current sentence', async ({
+  page,
+}) => {
+  await word(page, 'brush').click()
+  await page.keyboard.press(' ')
+  const audio = page.locator('audio')
+  for (const text of ['teeth', 'brush']) {
+    const target = word(page, text)
+    const ms = Number(await target.getAttribute('data-start'))
+    await audio.evaluate((el: HTMLAudioElement, ms) => {
+      el.currentTime = (ms + 50) / 1000
+    }, ms)
+    await expect(target).toHaveAttribute('data-current', 'true')
+    await expect(page.locator('[data-current]')).toHaveCount(1)
+  }
+})
+
+test('clicking the transcript leaves vertical scrolling and Enter alone', async ({
+  page,
+}) => {
+  await word(page, 'alarm').click()
+  await page.keyboard.press('Space')
+  const audio = page.locator('audio')
+  await expect(audio).toHaveJSProperty('paused', true)
+  const prevented = await page.evaluate(() => {
+    const key = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true,
+    })
+    document.activeElement?.dispatchEvent(key)
+    return key.defaultPrevented
+  })
+  expect(prevented).toBe(false)
+  await page.locator('article .prose').click({ position: { x: 1, y: 2 } })
+  await page.keyboard.press('Enter')
+  await expect(audio).toHaveJSProperty('paused', true)
+})

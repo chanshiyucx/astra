@@ -5,18 +5,13 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
+import { useCatalog } from '@/components/shell/catalog'
 import { useNav, usePlayingLessonId } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
 import { FAVORITES_PATH, lessonHref, STATS_PATH } from '@/lib/routes'
+import type { LessonItem } from '@/lib/schema'
 import { formatTime } from '@/lib/timeline'
-
-export type LessonItem = {
-  id: string
-  number: string | null
-  title: string
-  duration: number
-}
 
 function parseOpenedLesson(pathname: string): string | null {
   const match = /^\/lessons\/([^/]+)$/.exec(pathname)
@@ -30,7 +25,8 @@ function parseOpenedLesson(pathname: string): string | null {
   }
 }
 
-export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
+export function LessonNav() {
+  const lessons = useCatalog()
   const pathname = usePathname()
   const { open, setOpen } = useNav()
   const playingLesson = usePlayingLessonId()

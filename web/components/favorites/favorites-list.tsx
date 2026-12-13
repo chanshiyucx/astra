@@ -8,6 +8,7 @@ import { Fragment, useState, type MouseEvent, type RefObject } from 'react'
 import { ExplainMark } from '@/components/explain/explain-mark'
 import { phraseRanges } from '@/components/explain/phrase'
 import { useExplanations } from '@/components/explain/use-explanations'
+import { CurrentWord } from '@/components/player/current-word'
 import { SelectionActions } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
 import { useSentenceSelection } from '@/components/player/use-sentence-selection'
@@ -116,91 +117,91 @@ export function FavoritesList({
 
   return (
     <div ref={listRef} onClick={onClick} className="relative">
-      {sections.map(({ lesson: group, start }) => (
-        <section
-          key={group.id}
-          id={favoriteGroupId(group.id)}
-          className="scroll-mt-2"
-        >
-          <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-sm font-normal text-subtle select-none">
-            <Link
-              href={lessonHref(group.id)}
-              className="group/heading flex min-w-0 items-baseline gap-2.5 rounded-sm transition-colors hover:text-accent"
-            >
-              {group.number && (
-                <span className="font-mono text-2xs">{group.number}</span>
-              )}
-              <span className="truncate italic decoration-accent/50 underline-offset-4 group-hover/heading:underline">
-                {group.title}
-              </span>
-            </Link>
-            <span className="h-px flex-1 bg-highlight-med" />
-          </h2>
-          {group.sentences.map((sentence, offset) => {
-            const index = start + offset
-            const isKept = kept.has(sentence)
-            const entry = explanations[group.id]?.get(sentence.id)
-            const request = requestFor(group.id, sentence.id)
-            const open =
-              expanded === sentence &&
-              (entry !== undefined || request !== undefined)
-            return (
-              <Fragment key={sentence.id}>
-                <div
-                  data-row={index}
-                  className={cn(
-                    'group relative -mx-3 flex cursor-pointer items-start gap-1.5 px-3 py-1.5 transition-opacity duration-200',
-                    !isKept && 'opacity-45',
-                  )}
-                >
-                  <KeepToggle
-                    kept={isKept}
-                    onClick={() => void onToggle(group, [sentence.id])}
-                  />
-                  <div className="prose max-w-none flex-1 prose-rosepine prose-p:my-0 prose-p:leading-reading">
-                    <p>
-                      <SentenceText
-                        sentence={sentence}
-                        mark={index}
-                        currentWord={
-                          index === cur
-                            ? Math.max(word, items[index].words[0] ?? 0)
-                            : -1
-                        }
-                        favorite={false}
-                        phrases={phraseRanges(entry)}
-                        {...loopMarks(loopState, index)}
-                      />
-                      {entry && (
-                        <ExplainMark
-                          active={open}
-                          value={index}
-                          onClick={toggleExplain}
-                        />
-                      )}
-                    </p>
-                  </div>
-                </div>
-                {open && (
-                  <ExplanationCard
-                    entry={entry}
-                    request={request}
-                    canExplain={canExplain}
-                    // Retrying after a failed regenerate regenerates again.
-                    onExplain={() =>
-                      explain(group.id, group.sentences, sentence.id, !!entry)
-                    }
-                    onDelete={() =>
-                      entry && remove(group.id, sentence.id, entry)
-                    }
-                    onDismiss={() => setExpanded(null)}
-                  />
+      <CurrentWord
+        value={cur === null ? -1 : Math.max(word, items[cur].words[0] ?? 0)}
+      >
+        {sections.map(({ lesson: group, start }) => (
+          <section
+            key={group.id}
+            id={favoriteGroupId(group.id)}
+            className="scroll-mt-2"
+          >
+            <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-sm font-normal text-subtle select-none">
+              <Link
+                href={lessonHref(group.id)}
+                className="group/heading flex min-w-0 items-baseline gap-2.5 rounded-sm transition-colors hover:text-accent"
+              >
+                {group.number && (
+                  <span className="font-mono text-2xs">{group.number}</span>
                 )}
-              </Fragment>
-            )
-          })}
-        </section>
-      ))}
+                <span className="truncate italic decoration-accent/50 underline-offset-4 group-hover/heading:underline">
+                  {group.title}
+                </span>
+              </Link>
+              <span className="h-px flex-1 bg-highlight-med" />
+            </h2>
+            {group.sentences.map((sentence, offset) => {
+              const index = start + offset
+              const isKept = kept.has(sentence)
+              const entry = explanations[group.id]?.get(sentence.id)
+              const request = requestFor(group.id, sentence.id)
+              const open =
+                expanded === sentence &&
+                (entry !== undefined || request !== undefined)
+              return (
+                <Fragment key={sentence.id}>
+                  <div
+                    data-row={index}
+                    className={cn(
+                      'group relative -mx-3 flex cursor-pointer items-start gap-1.5 px-3 py-1.5 transition-opacity duration-200',
+                      !isKept && 'opacity-45',
+                    )}
+                  >
+                    <KeepToggle
+                      kept={isKept}
+                      onClick={() => void onToggle(group, [sentence.id])}
+                    />
+                    <div className="prose max-w-none flex-1 prose-rosepine prose-p:my-0 prose-p:leading-reading">
+                      <p>
+                        <SentenceText
+                          sentence={sentence}
+                          mark={index}
+                          active={index === cur}
+                          favorite={false}
+                          phrases={phraseRanges(entry)}
+                          {...loopMarks(loopState, index)}
+                        />
+                        {entry && (
+                          <ExplainMark
+                            active={open}
+                            value={index}
+                            onClick={toggleExplain}
+                          />
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  {open && (
+                    <ExplanationCard
+                      entry={entry}
+                      request={request}
+                      canExplain={canExplain}
+                      // Retrying after a failed regenerate regenerates again.
+                      onExplain={() =>
+                        explain(group.id, group.sentences, sentence.id, !!entry)
+                      }
+                      onDelete={() =>
+                        entry && remove(group.id, sentence.id, entry)
+                      }
+                      onDismiss={() => setExpanded(null)}
+                    />
+                  )}
+                </Fragment>
+              )
+            })}
+          </section>
+        ))}
+      </CurrentWord>
 
       {selection && (
         <SelectionActions

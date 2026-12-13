@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   fromV1,
-  MAX_LESSONS,
+  MAX_PROGRESS_UPLOAD,
   mergeProgress,
   NO_PROGRESS,
   progressDataSchema,
+  progressUploadSchema,
   type ProgressData,
 } from './model.ts'
 
@@ -61,7 +62,7 @@ describe('mergeProgress', () => {
     assert.deepEqual(mergeProgress(merged, a), merged)
   })
 
-  it('keeps the same 100 lessons when all timestamps tie', () => {
+  it('keeps all 120 lessons when all timestamps tie', () => {
     const batch = (prefix: string) => ({
       ...NO_PROGRESS,
       lessons: Object.fromEntries(
@@ -70,20 +71,20 @@ describe('mergeProgress', () => {
     })
     const a = batch('a')
     const b = batch('b')
+    assert.equal(Object.keys(mergeProgress(a, b).lessons).length, 120)
     assert.deepEqual(mergeProgress(a, b), mergeProgress(b, a))
   })
 
-  it('forgets the least recently read lessons past the limit', () => {
+  it('limits uploads without rejecting the merged history', () => {
     const lessons = Object.fromEntries(
-      Array.from({ length: MAX_LESSONS + 5 }, (_, i) => [
+      Array.from({ length: MAX_PROGRESS_UPLOAD + 1 }, (_, i) => [
         `l${i}`,
         { ms: 1, at: i },
       ]),
     )
-    const merged = mergeProgress(NO_PROGRESS, { ...NO_PROGRESS, lessons })
-    assert.equal(Object.keys(merged.lessons).length, MAX_LESSONS)
-    assert.ok(!('l4' in merged.lessons))
-    assert.ok('l5' in merged.lessons)
+    const history = mergeProgress(NO_PROGRESS, { ...NO_PROGRESS, lessons })
+    assert.deepEqual(progressDataSchema.parse(history).lessons, lessons)
+    assert.equal(progressUploadSchema.safeParse(history).success, false)
   })
 })
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { CloseRegular } from '@mingcute/react/core-regular/close'
+import { useSelectedLayoutSegment } from 'next/navigation'
 import {
   createContext,
   use,
@@ -50,7 +51,8 @@ type FavoritesContextValue = {
     ids: number[],
     mode?: 'toggle' | 'add',
   ) => Promise<void>
-  loadLessons: (signal: AbortSignal) => Promise<void>
+  playlistFailed: boolean
+  retryPlaylist: () => void
 }
 
 const Context = createContext<FavoritesContextValue | null>(null)
@@ -69,6 +71,11 @@ export function FavoritesProvider({
     initialFavorites ? 'ready' : 'loading',
   )
   const [groups, setGroups] = useState<FavoriteLesson[] | null>(null)
+  const onFavorites = useSelectedLayoutSegment() === 'favorites'
+  const [playlistFailed, setPlaylistFailed] = useState(false)
+  // A failure belongs to this visit. Returning starts a fresh playlist request.
+  if (!onFavorites && playlistFailed) setPlaylistFailed(false)
+  const retryPlaylist = () => setPlaylistFailed(false)
   const showSaveErrorRef = useRef<((message: string) => void) | null>(null)
 
   // Keep removed rows for undo, but never offer a sidebar jump to a missing track.
@@ -116,9 +123,12 @@ export function FavoritesProvider({
     }
   })
 
+  // A playlist response already includes the counts. Fall back to the small
+  // request only if the playlist failed or the reader left before it loaded.
+  const needCounts =
+    status !== 'ready' && status !== 'off' && (!onFavorites || playlistFailed)
   useEffect(() => {
-    // The unlock request already returned this session's favorites.
-    if (initialFavorites) return
+    if (!needCounts) return
     const controller = new AbortController()
     const online = new AbortController()
     const { signal } = controller
@@ -135,14 +145,13 @@ export function FavoritesProvider({
         onLoaded(next)
       } catch (error) {
         if (signal.aborted) return
+        loading = false
         onLoadError(error)
         // Only an explicit configuration error or an expired session stops retries.
         if (isNotConfigured(error)) online.abort()
         else if (!isUnauthorized(error)) {
           timer = window.setTimeout(load, RETRY_LOAD_MS)
         }
-      } finally {
-        loading = false
       }
     }
     listen(window, { online: () => void load() }, online.signal)
@@ -152,7 +161,7 @@ export function FavoritesProvider({
       online.abort()
       window.clearTimeout(timer)
     }
-  }, [initialFavorites])
+  }, [needCounts])
 
   const toggle: FavoritesContextValue['toggle'] = async (
     lesson,
@@ -208,27 +217,51 @@ export function FavoritesProvider({
     await queue.current
   }
 
-  const loadLessons: FavoritesContextValue['loadLessons'] = async (signal) => {
-    if (status !== 'ready') return
+  const loadPlaylist = useEffectEvent(async (signal: AbortSignal) => {
     // A retained player can still accept edits while the snapshot is loading.
     // Retry if a write started after the read, even if it already completed.
-    for (;;) {
+    while (!signal.aborted) {
       const writes = queue.current
       await writes
       signal.throwIfAborted()
       const snapshot = await fetchFavoriteLessons(signal)
       signal.throwIfAborted()
       if (writes !== queue.current) continue
-      confirmed.current = snapshot.favorites
-      publishFavorites()
+      onLoaded(snapshot.favorites)
       setGroups(snapshot.groups)
       return
     }
-  }
+  })
+
+  const playlistEnabled = onFavorites && !playlistFailed && status !== 'off'
+  useEffect(() => {
+    if (!playlistEnabled) return
+    const controller = new AbortController()
+    const { signal } = controller
+    loadPlaylist(signal).catch((error: unknown) => {
+      if (signal.aborted || isUnauthorized(error)) return
+      if (isNotConfigured(error)) {
+        setStatus('off')
+        return
+      }
+      console.error(error)
+      setPlaylistFailed(true)
+    })
+    return () => controller.abort()
+  }, [playlistEnabled])
 
   return (
     <Context
-      value={{ favorites, groups, kept, playable, status, toggle, loadLessons }}
+      value={{
+        favorites,
+        groups,
+        kept,
+        playable,
+        status,
+        toggle,
+        playlistFailed,
+        retryPlaylist,
+      }}
     >
       {children}
       <SaveErrorToast showRef={showSaveErrorRef} />

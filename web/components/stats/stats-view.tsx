@@ -3,15 +3,13 @@
 import { LeftRegular } from '@mingcute/react/core-regular/left'
 import { RightRegular } from '@mingcute/react/core-regular/right'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCatalog } from '@/components/shell/catalog'
 import { useNavActions } from '@/components/shell/nav'
 import { Notice } from '@/components/shell/notice'
 import { Bars } from '@/components/stats/bars'
 import { Card } from '@/components/stats/card'
 import { Heatmap } from '@/components/stats/heatmap'
-import {
-  LessonTable,
-  type CatalogLesson,
-} from '@/components/stats/lesson-table'
+import { LessonTable } from '@/components/stats/lesson-table'
 import { RejectedBatches, SyncButton } from '@/components/stats/stats-status'
 import { useToday } from '@/components/stats/use-today'
 import { cn } from '@/lib/cn'
@@ -82,21 +80,25 @@ function StatsShell({
   )
 }
 
-export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
+export function StatsLoading() {
+  return (
+    <StatsShell>
+      <StatsSkeleton />
+    </StatsShell>
+  )
+}
+
+export function StatsView() {
   const status = useStats((s) => s.status)
   const today = useToday()
   const retryRef = useRef<AbortController | null>(null)
   useEffect(() => () => retryRef.current?.abort(), [])
 
   if (status === 'ready' && today) {
-    return <StatsReady catalog={catalog} today={today} />
+    return <StatsReady today={today} />
   }
   if (status === 'ready' || status === 'loading') {
-    return (
-      <StatsShell>
-        <StatsSkeleton />
-      </StatsShell>
-    )
+    return <StatsLoading />
   }
   const retry = () => {
     retryRef.current?.abort()
@@ -121,13 +123,8 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
   )
 }
 
-function StatsReady({
-  catalog,
-  today,
-}: {
-  catalog: CatalogLesson[]
-  today: Date
-}) {
+function StatsReady({ today }: { today: Date }) {
+  const catalog = useCatalog()
   const summaries = useStats((s) => s.lessons)
   // A new snapshot without counts (after an upload) asks for them again.
   const staleFor = useStats((s) => (s.summariesStale ? s.server : null))

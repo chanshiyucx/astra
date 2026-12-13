@@ -2,7 +2,7 @@ import { conflict, jsonNoStore, readJson } from '@/lib/http'
 import {
   mergeProgress,
   progressData,
-  progressDataSchema,
+  progressUploadSchema,
 } from '@/lib/progress/model'
 import { openProgress } from '@/lib/progress/store'
 import { commitWithRetry } from '@/lib/versioned'
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { store, error } = await openProgress(request)
   if (error) return error
-  const upload = await readJson(request, progressDataSchema)
+  const upload = await readJson(request, progressUploadSchema)
   if (upload.error) return upload.error
   const next = await commitWithRetry(store, (stored) => {
     const merged = mergeProgress(stored, upload.data)

@@ -59,6 +59,8 @@ export const explainDeleteSchema = z.object({
   text: z.string().max(5000),
 })
 
+export const MAX_EXPLANATION_LESSONS = 100
+
 export const explanationsResponseSchema = z.object({
   enabled: z.boolean(),
   // The key is the current sentence id. The entry retains its original delete key.

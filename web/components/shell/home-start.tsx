@@ -4,18 +4,18 @@ import { ArrowRightRegular } from '@mingcute/react/core-regular/arrow-right'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { useCatalog } from '@/components/shell/catalog'
 import { Spinner } from '@/components/ui/spinner'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
 import { lessonHref } from '@/lib/routes'
 import { formatTime } from '@/lib/timeline'
 
-export type HomeLesson = { id: string; title: string; duration: number }
-
 // Stop waiting on a slow network and fall back to this device's progress.
 const SYNC_WAIT_MS = 2500
 
 /** Resumes the last lesson after sync, or offers the first lesson to a new reader. */
-export function HomeStart({ lessons }: { lessons: HomeLesson[] }) {
+export function HomeStart() {
+  const lessons = useCatalog()
   const router = useRouter()
   const loaded = useProgressLoaded()
   const lesson = useProgress((s) => s.lesson?.id ?? null)

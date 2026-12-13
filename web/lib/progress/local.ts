@@ -9,14 +9,16 @@ import {
   mergeProgress,
   NO_PROGRESS,
   progressV1Schema,
+  progressV2Schema,
   sameFavoriteSpot,
-  trimLessons,
   type FavoriteSpot,
   type ProgressData,
 } from './model.ts'
 
 type Progress = ProgressData & {
   dirty: boolean
+  /** Most recently edited first, so a closing page sends it first. */
+  pendingLessons: string[]
   /** Local edits only. An upload can acknowledge this revision, never a later one. */
   revision: number
   /** The first sync with the server has finished, or failed. Not persisted. */
@@ -40,6 +42,7 @@ export const progressStore = createStore<Progress>()(
     (set, get) => ({
       ...NO_PROGRESS,
       dirty: false,
+      pendingLessons: [],
       revision: 0,
       remoteChecked: false,
       jump: null,
@@ -63,7 +66,11 @@ export const progressStore = createStore<Progress>()(
         const at = nextTime(state.lesson, state.lessons[lesson])
         set({
           lesson: { id: lesson, at },
-          lessons: trimLessons({ ...state.lessons, [lesson]: { ms, at } }),
+          lessons: { ...state.lessons, [lesson]: { ms, at } },
+          pendingLessons: [
+            lesson,
+            ...state.pendingLessons.filter((id) => id !== lesson),
+          ],
           dirty: true,
           revision: state.revision + 1,
         })
@@ -89,18 +96,33 @@ export const progressStore = createStore<Progress>()(
     }),
     {
       name: 'astra.progress',
-      version: 2,
-      storage: localSnapshot(2, localProgressSchema, {
-        migrate(old) {
-          const migrated = fromV1(progressV1Schema.parse(old))
-          return { ...migrated, dirty: hasProgress(migrated) }
+      version: 3,
+      storage: localSnapshot(3, localProgressSchema, {
+        migrate(old, version) {
+          if (version < 2) {
+            const data = fromV1(progressV1Schema.parse(old))
+            return {
+              ...data,
+              dirty: hasProgress(data),
+              pendingLessons: Object.keys(data.lessons),
+            }
+          }
+          const data = progressV2Schema.parse(old)
+          // Older snapshots only recorded a single dirty bit. Replay once.
+          const pendingLessons = data.dirty
+            ? Object.keys(data.lessons).sort(
+                (a, b) => data.lessons[b].at - data.lessons[a].at,
+              )
+            : []
+          return { ...data, pendingLessons }
         },
       }),
-      partialize: ({ lesson, lessons, favorites, dirty }) => ({
+      partialize: ({ lesson, lessons, favorites, dirty, pendingLessons }) => ({
         lesson,
         lessons,
         favorites,
         dirty,
+        pendingLessons,
       }),
       // Defer hydration to match the server render.
       skipHydration: true,
@@ -110,20 +132,29 @@ export const progressStore = createStore<Progress>()(
 
 export function mergeRemoteProgress(
   remote: ProgressData,
-  acknowledged?: number,
+  upload?: { revision: number; lessons: ProgressData['lessons'] },
 ): void {
   const state = progressStore.getState()
   const merged = mergeProgress(state, remote)
-  const dirty = state.dirty && state.revision !== acknowledged
+  // Saving the same lesson during a request replaces its spot object.
+  const pendingLessons = upload
+    ? state.pendingLessons.filter(
+        (id) => upload.lessons[id] !== state.lessons[id],
+      )
+    : state.pendingLessons
+  const dirty =
+    pendingLessons.length > 0 ||
+    (state.dirty && state.revision !== upload?.revision)
   if (
     merged.lesson === state.lesson &&
     merged.lessons === state.lessons &&
     merged.favorites === state.favorites &&
+    pendingLessons.length === state.pendingLessons.length &&
     dirty === state.dirty
   ) {
     return
   }
-  progressStore.setState({ ...merged, dirty })
+  progressStore.setState({ ...merged, dirty, pendingLessons })
 }
 
 export function useProgress<T>(selector: (state: Progress) => T): T {

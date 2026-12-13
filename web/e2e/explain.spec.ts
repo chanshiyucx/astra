@@ -1,4 +1,5 @@
-import { MORNING } from './fixtures.ts'
+import { favoriteGroupId } from '../lib/favorites/playlist.ts'
+import { EVENING, MORNING } from './fixtures.ts'
 import { word } from './reader.ts'
 import { expect, test } from './test.ts'
 
@@ -79,3 +80,94 @@ test('Play stops at the sentence end, and outside controls resume', async ({
     .toBeGreaterThan(next.start!)
   expect((await state()).paused).toBe(false)
 })
+
+const both = [MORNING.id, EVENING.id].sort()
+const edited = [MORNING.id]
+for (const { scenario, failAt, expected } of [
+  { scenario: 'no failure', failAt: null, expected: [both, edited] },
+  { scenario: 'initial read fails', failAt: 1, expected: [both, both, edited] },
+  {
+    scenario: 'reconciliation fails',
+    failAt: 2,
+    expected: [both, edited, edited],
+  },
+]) {
+  test(`only re-read the lesson edited during loading (${scenario})`, async ({
+    page,
+    backend,
+  }) => {
+    const entry = backend.explain(MORNING.id, snooze.id)
+    const other = backend.explain(EVENING.id, 0)
+    for (const [id, item] of [
+      [MORNING.id, entry],
+      [EVENING.id, other],
+    ] as const) {
+      backend.explanations[id] = { schema: 1, items: [item] }
+    }
+    backend.favorites = {
+      schema: 1,
+      lessons: {
+        [MORNING.id]: [
+          { sentence: entry.sentence, text: entry.text, at: entry.at },
+        ],
+        [EVENING.id]: [
+          { sentence: other.sentence, text: other.text, at: other.at },
+        ],
+      },
+    }
+    await page.goto(`/lessons/${MORNING.id}`)
+    const badge = { name: 'Show explanation' }
+    await expect(page.getByRole('button', badge)).toBeVisible()
+
+    // The lesson's cached explanation can be deleted while both groups load.
+    const refresh = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const reads: string[][] = []
+    await page.route('**/api/explain?*', async (route) => {
+      const ids = new URL(route.request().url()).searchParams
+        .getAll('lesson')
+        .sort()
+      reads.push(ids)
+      if (reads.length === failAt) return route.fulfill({ status: 502 })
+      if (ids.length === 1) return route.fallback()
+      started.resolve()
+      await refresh.promise
+      await route.fulfill({
+        json: {
+          enabled: true,
+          lessons: {
+            [MORNING.id]: [[entry.sentence, entry]],
+            [EVENING.id]: [[other.sentence, other]],
+          },
+        },
+      })
+    })
+    await page.getByRole('link', { name: 'Favorites' }).click()
+    await started.promise
+    const mark = page
+      .locator('#' + favoriteGroupId(MORNING.id))
+      .getByRole('button', badge)
+    await mark.click()
+    await page.getByRole('button', { name: 'Delete explanation' }).click()
+    await page
+      .getByRole('button', { name: 'Confirm: Delete explanation' })
+      .click()
+    await expect(mark).toBeHidden()
+
+    const fresh = page.waitForResponse(
+      async (response) =>
+        response.ok() &&
+        response.url().includes('/api/explain?') &&
+        (await response.json()).lessons[MORNING.id]?.length === 0,
+    )
+    refresh.resolve()
+    await fresh
+    expect(reads).toEqual(expected)
+    await expect(
+      page
+        .locator('#' + favoriteGroupId(EVENING.id))
+        .getByRole('button', badge),
+    ).toBeVisible()
+    await expect(mark).toBeHidden()
+  })
+}

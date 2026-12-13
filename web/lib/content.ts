@@ -3,10 +3,12 @@ import { cacheLife } from 'next/cache'
 import { env } from '@/env'
 import {
   catalogSchema,
+  lessonNumber,
   lessonSchema,
   type Catalog,
   type CatalogEntry,
   type Lesson,
+  type LessonItem,
 } from '@/lib/schema'
 
 function lessonPath(dir: string, file: string): string {
@@ -36,6 +38,16 @@ export async function getCatalog(): Promise<Catalog> {
     throw new Error(`catalog.json: HTTP ${res.status}`)
   }
   return catalogSchema.parse(await res.json())
+}
+
+export async function getLessonItems(): Promise<LessonItem[]> {
+  const { lessons } = await getCatalog()
+  return lessons.map((lesson) => ({
+    id: lesson.id,
+    number: lessonNumber(lesson.dir),
+    title: lesson.title,
+    duration: lesson.duration,
+  }))
 }
 
 export async function findLesson(id: string): Promise<CatalogEntry | null> {
