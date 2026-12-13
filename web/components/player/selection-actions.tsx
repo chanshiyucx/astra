@@ -3,7 +3,15 @@
 import { StarFilled } from '@mingcute/react/core-filled/star'
 import { RepeatRegular } from '@mingcute/react/core-regular/repeat'
 import { StarRegular } from '@mingcute/react/core-regular/star'
-import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import { cn } from '@/lib/cn'
 
 export type SelectionMenu = {
   ids: number[]
@@ -11,6 +19,8 @@ export type SelectionMenu = {
   last: number
   x: number
   y: number
+  boxWidth: number
+  above: boolean
 }
 
 export function SelectionActions({
@@ -24,13 +34,28 @@ export function SelectionActions({
   onLoop: () => void
   onFavorite: (() => void) | null
 }) {
+  const pillRef = useRef<HTMLDivElement>(null)
+
+  // Clamp by the pill's rendered width, before paint, so it stays inside the text column.
+  useLayoutEffect(() => {
+    const el = pillRef.current
+    if (!el) return
+    const pad = Math.min(el.offsetWidth / 2, menu.boxWidth / 2)
+    const clamped = Math.min(Math.max(menu.x, pad), menu.boxWidth - pad)
+    el.style.left = `${clamped}px`
+  }, [menu.x, menu.boxWidth, allFavorited, onFavorite])
+
   return (
     <div
+      ref={pillRef}
       // Preserve the text selection.
       onPointerDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: menu.x, top: menu.y }}
-      className="absolute z-10 flex h-8 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card dark:divide-base/30 dark:text-base"
+      className={cn(
+        'selection-menu absolute z-20 flex h-9 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card md:h-8 dark:divide-base/30 dark:text-base',
+        menu.above && '-translate-y-full',
+      )}
     >
       <SelectionButton onClick={onLoop}>
         <RepeatRegular size={14} aria-hidden />
@@ -69,7 +94,7 @@ function SelectionButton({
         onClick()
         document.getSelection()?.removeAllRanges()
       }}
-      className="flex h-full items-center gap-1.5 px-3 transition-colors hover:bg-surface/15 dark:hover:bg-base/15"
+      className="flex h-full items-center gap-1.5 px-3 transition-colors hover:bg-surface/15 active:bg-surface/25 dark:hover:bg-base/15 dark:active:bg-base/25"
     >
       {children}
     </button>
@@ -101,15 +126,23 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         return
       }
       const rects = range.getClientRects()
-      const end = rects[rects.length - 1] ?? range.getBoundingClientRect()
+      const start = rects[0] ?? range.getBoundingClientRect()
+      const end = rects[rects.length - 1] ?? start
       const b = box.getBoundingClientRect()
-      const pad = Math.min(56, b.width / 2)
+      // Flip above the selection when the menu would fall below the reader.
+      const view = box.closest('[data-scroll-root]')?.getBoundingClientRect()
+      const room = 48
+      const above =
+        end.bottom + room > (view?.bottom ?? window.innerHeight) &&
+        start.top - room > (view?.top ?? 0)
       setMenu({
         ids,
         first: ids[0],
         last: ids[ids.length - 1],
-        x: Math.min(Math.max(end.right - b.left, pad), b.width - pad),
-        y: end.bottom - b.top + 8,
+        x: end.right - b.left,
+        y: above ? start.top - b.top - 8 : end.bottom - b.top + 8,
+        boxWidth: b.width,
+        above,
       })
     }
     const onChange = () => {
@@ -139,12 +172,30 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         sel.addRange(range)
       }
     }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      const currentBox = boxRef.current
+      const sel = document.getSelection()
+      if (
+        currentBox &&
+        sel &&
+        !sel.isCollapsed &&
+        sel.rangeCount > 0 &&
+        currentBox.contains(sel.getRangeAt(0).commonAncestorContainer)
+      ) {
+        event.preventDefault()
+        sel.removeAllRanges()
+        setMenu(null)
+      }
+    }
     box?.addEventListener('contextmenu', onContextMenu)
     document.addEventListener('selectionchange', onChange)
+    document.addEventListener('keydown', onKeyDown)
     return () => {
       window.clearTimeout(timer)
       box?.removeEventListener('contextmenu', onContextMenu)
       document.removeEventListener('selectionchange', onChange)
+      document.removeEventListener('keydown', onKeyDown)
     }
   }, [boxRef])
 

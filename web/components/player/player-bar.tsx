@@ -95,7 +95,7 @@ export function PlayerBar({
       status={
         <button
           type="button"
-          className="h-10 min-w-11 whitespace-nowrap transition-colors hover:text-text"
+          className="-mr-2 h-10 min-w-11 rounded-lg px-2 whitespace-nowrap transition-colors hover:bg-overlay hover:text-text"
           aria-label={remaining ? 'Show total time' : 'Show time left'}
           onClick={() => setRemaining(!remaining)}
         >
@@ -123,8 +123,10 @@ export function PlayerBar({
           setPreview(null)
         }}
         onPointerMove={(e) => {
-          if (draft !== null || e.pointerType === 'touch') return
+          if (draft !== null || e.pointerType === 'touch' || duration <= 0)
+            return
           const rect = e.currentTarget.getBoundingClientRect()
+          if (rect.width <= 12) return
           setPreview(
             Math.min(
               1,
@@ -178,6 +180,7 @@ export function SegmentedPlayerBar({
   total,
   current,
   range,
+  pendingA = null,
   onPick,
   ...controls
 }: Controls & {
@@ -185,8 +188,11 @@ export function SegmentedPlayerBar({
   total: number
   current: number | null
   range: { first: number; last: number } | null
+  pendingA?: number | null
   onPick: (index: number) => void
 }) {
+  const [hover, setHover] = useState<number | null>(null)
+
   const onBarClick = (e: MouseEvent<HTMLDivElement>) => {
     const seg =
       e.target instanceof Element
@@ -253,6 +259,15 @@ export function SegmentedPlayerBar({
         }
         onClick={onBarClick}
         onKeyDown={onBarKeyDown}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'touch') return
+          const seg =
+            e.target instanceof Element
+              ? e.target.closest<HTMLElement>('[data-segment]')
+              : null
+          setHover(seg ? Number(seg.dataset.segment) : null)
+        }}
+        onPointerLeave={() => setHover(null)}
         className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px outline-hidden pointer-coarse:h-5"
       >
         {Array.from({ length: total }, (_, i) => (
@@ -264,16 +279,36 @@ export function SegmentedPlayerBar({
             <span
               className={cn(
                 'h-0.75 w-full rounded-xs transition-[height,background-color] group-hover/bar:h-1.25 group-focus-visible/bar:h-1.25',
-                current !== null && i <= current
-                  ? i < current
-                    ? 'bg-accent/60'
-                    : 'bg-accent'
-                  : 'bg-highlight-med',
+                i === hover
+                  ? 'bg-accent'
+                  : current !== null && i <= current
+                    ? i < current
+                      ? 'bg-accent/60'
+                      : 'bg-accent'
+                    : 'bg-highlight-med',
               )}
             />
           </span>
         ))}
       </div>
+      {hover !== null && total > 0 && (
+        <span
+          aria-hidden
+          className="tip absolute bottom-full z-30 mb-3 -translate-x-1/2 font-mono"
+          style={{
+            left: `clamp(36px, ${((hover + 0.5) / total) * 100}%, 100% - 36px)`,
+          }}
+        >
+          {hover + 1} / {total}
+        </span>
+      )}
+      {pendingA !== null && total > 0 && (
+        <div
+          aria-hidden
+          style={{ left: `${(pendingA / total) * 100}%` }}
+          className="pointer-events-none absolute top-0 z-20 h-2.5 w-0.5 -translate-y-1/2 bg-accent"
+        />
+      )}
     </PlayerShell>
   )
 }
@@ -305,7 +340,7 @@ function PlayerShell({
       ? 'Set loop end B'
       : 'Set loop start A'
   return (
-    <div className="relative shrink-0 bg-base px-4 pt-3.5 pb-[max(--spacing(3.5),env(safe-area-inset-bottom))] transition-colors max-xs:px-2 md:bg-transparent md:px-10 md:py-3">
+    <div className="player-frame transition-colors">
       {awaitingEnd && (
         <span
           role="status"
@@ -338,6 +373,7 @@ function PlayerShell({
                   ? 'Exit A–B loop · Esc'
                   : 'A–B loop · Set start A'
             }
+            data-tip-align="start"
             className={cn(
               'grid size-10 place-items-center rounded-lg font-mono text-xs font-bold transition motion-safe:active:scale-90 md:size-8',
               rangeActive || awaitingEnd

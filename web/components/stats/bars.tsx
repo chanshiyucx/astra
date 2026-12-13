@@ -2,6 +2,11 @@ import { useState } from 'react'
 import { cn } from '@/lib/cn'
 import { formatDuration, monthName } from '@/lib/stats/summary'
 
+// Tooltip offsets, in px: the axis row below the bars plus a gap, and the
+// value printed above a month's bar.
+const AXIS_ROW = 34
+const VALUE_LABEL = 14
+
 type Props = {
   values: number[]
   highlight: number | null
@@ -20,8 +25,9 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
   const ceiling =
     Math.max(unit === 'minutes' ? 15 : unit ? 1 : 5, Math.ceil(max / step)) *
     step
+  const barHeight = (ms: number) => (ms ? Math.max(3, (96 * ms) / ceiling) : 2)
   const describe = (i: number) =>
-    `${unit ? monthName(i) : `${i}:00–${i + 1}:00`} · ${formatDuration(values[i])}`
+    `${unit ? monthName(i) : `${String(i).padStart(2, '0')}:00–${String(i + 1).padStart(2, '0')}:00`} · ${formatDuration(values[i])}`
   return (
     <div
       className="relative mt-5"
@@ -40,7 +46,6 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
       >
         {values.map((ms, i) => {
           const label = ms / step
-          const height = ms ? Math.max(3, (96 * ms) / ceiling) : 2
           return (
             <button
               type="button"
@@ -103,7 +108,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
                       : 'bg-accent/50',
                   active !== null && active !== i && 'opacity-60',
                 )}
-                style={{ height }}
+                style={{ height: barHeight(ms) }}
               />
             </button>
           )
@@ -134,8 +139,11 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
         <span
           className="stats-tip"
           style={{
-            left: `clamp(92px, ${((active + 0.5) * 100) / values.length}%, 100% - 92px)`,
-            bottom: 42 + (96 * values[active]) / ceiling,
+            left: `clamp(76px, ${((active + 0.5) * 100) / values.length}%, 100% - 76px)`,
+            bottom:
+              AXIS_ROW +
+              (unit && values[active] > 0 ? VALUE_LABEL : 0) +
+              barHeight(values[active]),
           }}
         >
           {describe(active)}

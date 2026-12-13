@@ -1,6 +1,5 @@
 'use client'
 
-import { ArrowUpRegular } from '@mingcute/react/core-regular/arrow-up'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import {
@@ -9,6 +8,7 @@ import {
 } from '@/components/lesson/favorite-marks'
 import { Transcript } from '@/components/lesson/transcript'
 import { PlayerBar } from '@/components/player/player-bar'
+import { ReturnToCurrent } from '@/components/player/return-to-current'
 import { useListenTracker } from '@/components/player/use-listen-tracker'
 import {
   playAudio,
@@ -67,40 +67,13 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const [active, setActive] = useState<TimedWord>()
   const current = active?.span ?? 0
 
+  const findCurrent = (container: HTMLDivElement) =>
+    container.querySelector<HTMLElement>('[data-current]')
   const { onManualScroll, resetManualScroll } = useAutoScroll(
     scrollRef,
     active,
-    (container) => container.querySelector<HTMLElement>('[data-current]'),
+    findCurrent,
   )
-
-  const [outside, setOutside] = useState<'above' | 'below' | null>(null)
-  useEffect(() => {
-    const root = scrollRef.current
-    const word = root?.querySelector('[data-current]')
-    if (!root || !word) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.rootBounds) return
-        setOutside(
-          entry.isIntersecting
-            ? null
-            : entry.boundingClientRect.top < entry.rootBounds.top
-              ? 'above'
-              : 'below',
-        )
-      },
-      { root },
-    )
-    observer.observe(word)
-    return () => observer.disconnect()
-  }, [active])
-
-  const returnToWord = () => {
-    resetManualScroll()
-    scrollRef.current
-      ?.querySelector('[data-current]')
-      ?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
-  }
 
   const loaded = useProgressLoaded()
   const spot = useProgress((state) => state.lessons[lessonId])
@@ -284,6 +257,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
+          data-scroll-root
           onWheel={onManualScroll}
           onTouchMove={onManualScroll}
           className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
@@ -305,23 +279,16 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             />
           </article>
         </div>
-        {active && outside && (
-          <button
-            type="button"
-            onClick={returnToWord}
-            className="return-to-word absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-highlight-med bg-surface px-4 py-2.5 text-xs font-bold whitespace-nowrap text-text shadow-card transition-colors hover:border-accent hover:text-accent"
-          >
-            <ArrowUpRegular
-              size={14}
-              aria-hidden
-              className={outside === 'below' ? 'rotate-180' : undefined}
-            />
-            Back to current
-          </button>
-        )}
+        <ReturnToCurrent
+          scrollRef={scrollRef}
+          position={active?.span ?? null}
+          find={findCurrent}
+          onReturn={resetManualScroll}
+        />
         <FavoriteMarks
           marks={favoriteMarks}
           duration={lesson.duration}
+          currentSentence={active?.sentence ?? -1}
           onPick={pickFavorite}
         />
       </div>

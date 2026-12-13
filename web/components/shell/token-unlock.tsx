@@ -136,7 +136,7 @@ function SubmitButton({
       )}
       {pending ? (
         <span
-          className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent"
+          className="size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"
           aria-hidden
         />
       ) : (
@@ -202,6 +202,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
       onSubmit={submit}
       className={cn('flex w-full max-w-72 flex-col items-center', className)}
     >
+      <h1 className="sr-only">Unlock Astra</h1>
       <span className={cn('transition-colors duration-200', ICON[status])}>
         <LockRegular size={28} aria-hidden />
       </span>
@@ -256,9 +257,11 @@ export function TokenUnlock({ onSubmit, className }: Props) {
       <p
         id={messageId}
         role="alert"
-        className={
-          error === 'unavailable' ? 'mt-2 text-sm text-love' : 'sr-only'
-        }
+        className={cn(
+          'mt-2.5 min-h-5 text-center text-xs transition-opacity duration-150',
+          locked ? 'text-subtle' : 'text-love',
+          !message && 'opacity-0',
+        )}
       >
         {message}
       </p>

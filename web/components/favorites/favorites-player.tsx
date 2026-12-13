@@ -9,9 +9,11 @@ import {
 } from 'react'
 import { FavoritesList } from '@/components/favorites/favorites-list'
 import { SegmentedPlayerBar } from '@/components/player/player-bar'
+import { ReturnToCurrent } from '@/components/player/return-to-current'
 import { useListenTracker } from '@/components/player/use-listen-tracker'
 import {
   playAudio,
+  scrollBehavior,
   useAudioClock,
   useAutoScroll,
   useLoop,
@@ -96,7 +98,7 @@ function useFavoritesReveal(
   onJump: (i: number) => void,
 ) {
   const reveal = (i: number, smooth: boolean) => {
-    const behavior = smooth ? 'smooth' : 'instant'
+    const behavior = smooth ? scrollBehavior() : 'instant'
     if (i === 0 || items[i - 1].lesson !== items[i].lesson) {
       document
         .getElementById(favoriteGroupId(items[i].lesson.id))
@@ -157,12 +159,14 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     return i === null ? null : (items[i]?.lesson.id ?? null)
   })
 
+  const position = cur === null ? null : `${cur}:${word}`
+  const findCurrent = (container: HTMLDivElement) =>
+    container.querySelector<HTMLElement>('[data-current]') ??
+    container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`)
   const { onManualScroll, resetManualScroll } = useAutoScroll(
     scrollRef,
-    cur === null ? null : `${cur}:${word}`,
-    (container) =>
-      container.querySelector<HTMLElement>('[data-current]') ??
-      container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`),
+    position,
+    findCurrent,
     true,
   )
 
@@ -347,39 +351,48 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     exitRange: loop.exitRange,
   })
 
-  const { loop: activeLoop } = loop.state
+  const { loop: activeLoop, pendingA } = loop.state
 
   return (
     <>
-      <div
-        ref={scrollRef}
-        onWheel={onManualScroll}
-        onTouchMove={onManualScroll}
-        className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
-      >
-        <article className="mx-auto max-w-180 px-6 pt-2 pb-10 md:px-10 md:pt-10 lg:pt-16">
-          <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold max-md:hidden lg:text-3xl/tight">
-            Favorites
-            <span className="font-mono text-sm font-normal text-subtle">
-              {count(kept.size, 'sentence')}
-            </span>
-          </h1>
-          <FavoritesList
-            listRef={listRef}
-            sections={sections}
-            items={items}
-            kept={kept}
-            cur={cur}
-            word={word}
-            loopState={loop.state}
-            onPick={(i, targetMs) => go(i, { targetMs })}
-            onToggle={onToggle}
-            onLoopSelection={(first, last) => {
-              loop.setRange(first, last)
-              go(first)
-            }}
-          />
-        </article>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          data-scroll-root
+          onWheel={onManualScroll}
+          onTouchMove={onManualScroll}
+          className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
+        >
+          <article className="mx-auto max-w-180 px-6 pt-2 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
+            <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold max-md:hidden lg:text-3xl/tight">
+              Favorites
+              <span className="font-mono text-sm font-normal text-subtle">
+                {count(kept.size, 'sentence')}
+              </span>
+            </h1>
+            <FavoritesList
+              listRef={listRef}
+              sections={sections}
+              items={items}
+              kept={kept}
+              cur={cur}
+              word={word}
+              loopState={loop.state}
+              onPick={(i, targetMs) => go(i, { targetMs })}
+              onToggle={onToggle}
+              onLoopSelection={(first, last) => {
+                loop.setRange(first, last)
+                go(first)
+              }}
+            />
+          </article>
+        </div>
+        <ReturnToCurrent
+          scrollRef={scrollRef}
+          position={position}
+          find={findCurrent}
+          onReturn={resetManualScroll}
+        />
       </div>
 
       <SegmentedPlayerBar
@@ -388,12 +401,13 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         current={cur}
         loop={activeLoop?.kind ?? null}
         range={activeLoop?.kind === 'range' ? activeLoop : null}
+        pendingA={pendingA}
         onPick={go}
         onTogglePlay={togglePlay}
         onPrevSentence={() => step(-1)}
         onNextSentence={() => step(1)}
         onToggleLoop={() => loop.toggleSentence(curRef.current)}
-        awaitingEnd={loop.state.pendingA !== null}
+        awaitingEnd={pendingA !== null}
         onMarkA={() => loop.markA(curRef.current)}
         onMarkB={() => loop.markB(curRef.current)}
         onExitRange={loop.exitRange}

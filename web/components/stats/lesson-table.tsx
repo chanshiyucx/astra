@@ -79,10 +79,10 @@ export function LessonTable({
       ) : (
         <>
           <div className="mt-3 flex items-center justify-between text-xs text-subtle @xl:hidden">
-            <label>
+            <label className="flex items-center gap-2">
               Sort by
               <select
-                className="ml-1 rounded-md bg-overlay px-2 py-1.5 text-text"
+                className="rounded-lg bg-overlay px-2.5 py-1.5 text-text transition-colors hover:bg-highlight-med/60"
                 value={sort}
                 onChange={(e) => changeSort(e.target.value as Sort)}
               >
@@ -95,7 +95,7 @@ export function LessonTable({
             </label>
             <button
               type="button"
-              className="h-9 px-1 hover:text-text"
+              className="h-9 rounded-lg px-2.5 transition-colors hover:bg-overlay hover:text-text"
               onClick={() => setAscending(!ascending)}
             >
               {ascending ? 'Ascending ↑' : 'Descending ↓'}
@@ -104,7 +104,7 @@ export function LessonTable({
           <table className="mt-2 block w-full text-left @xl:table @xl:table-fixed">
             <thead className="hidden @xl:table-header-group">
               <tr className="border-b border-highlight-med text-xs text-subtle">
-                <th scope="col" className="w-5/12 font-normal">
+                <th scope="col" className="w-5/12 pl-2 font-normal">
                   Lesson
                 </th>
                 {(['share', 'passes', 'ms'] as const).map((key) => (
@@ -119,7 +119,7 @@ export function LessonTable({
                           : 'descending'
                     }
                     className={cn(
-                      'text-right font-normal',
+                      'text-right font-normal last:pr-2',
                       key === 'share' ? 'w-1/4 text-left' : 'w-1/6',
                     )}
                   >
@@ -149,11 +149,11 @@ export function LessonTable({
                 return (
                   <tr
                     key={row.id}
-                    className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-3 transition-colors focus-within:bg-overlay/60 hover:bg-overlay/60 @xl:table-row"
+                    className="relative -mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-xl px-2 py-3 transition-colors focus-within:bg-overlay/60 hover:bg-overlay/60 @xl:mx-0 @xl:table-row @xl:rounded-none @xl:px-0"
                   >
                     <th
                       scope="row"
-                      className="pr-1 font-normal @xl:py-2.5 @xl:pr-4"
+                      className="pr-1 font-normal @xl:py-2.5 @xl:pr-4 @xl:pl-2"
                     >
                       <Link
                         aria-describedby={
@@ -210,7 +210,7 @@ export function LessonTable({
                     </td>
                     <td
                       className={cn(
-                        'col-start-2 row-start-2 text-right text-xs whitespace-nowrap',
+                        'col-start-2 row-start-2 text-right font-mono text-xs whitespace-nowrap',
                         row.passes ? 'text-pine' : 'text-subtle',
                       )}
                     >
@@ -218,14 +218,14 @@ export function LessonTable({
                         `✓ ${row.passes}×`
                       ) : (
                         <>
-                          <span className="text-2xs @xl:hidden">
+                          <span className="font-sans text-2xs @xl:hidden">
                             Full plays{' '}
                           </span>
                           0×
                         </>
                       )}
                     </td>
-                    <td className="col-start-2 row-start-1 text-right font-mono text-xs whitespace-nowrap @xl:text-sm">
+                    <td className="col-start-2 row-start-1 text-right font-mono text-xs whitespace-nowrap @xl:pr-2 @xl:text-sm">
                       {formatDuration(row.ms)}
                     </td>
                   </tr>
@@ -240,7 +240,7 @@ export function LessonTable({
           <button
             type="button"
             onClick={() => setExpanded(!expanded)}
-            className="h-10 rounded-full px-4 text-sm text-subtle hover:bg-overlay hover:text-text"
+            className="h-10 rounded-full px-4 text-sm text-subtle transition-colors hover:bg-overlay hover:text-text"
           >
             {expanded ? 'Show less' : `Show all ${rows.length} lessons`}
           </button>

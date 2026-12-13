@@ -2,6 +2,8 @@
 
 import { StarFilled } from '@mingcute/react/core-filled/star'
 import { StarRegular } from '@mingcute/react/core-regular/star'
+import type { Route } from 'next'
+import Link from 'next/link'
 import type { MouseEvent, RefObject } from 'react'
 import {
   SelectionActions,
@@ -87,8 +89,17 @@ export function FavoritesList({
           className="scroll-mt-2"
         >
           <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-sm font-normal text-subtle">
-            <span className="font-mono text-2xs">{group.number}</span>
-            <span className="italic">{group.title}</span>
+            <Link
+              href={`/lessons/${group.id}` as Route}
+              className="group/heading flex min-w-0 items-baseline gap-2.5 rounded-sm transition-colors hover:text-accent"
+            >
+              {group.number && (
+                <span className="font-mono text-2xs">{group.number}</span>
+              )}
+              <span className="truncate italic decoration-accent/50 underline-offset-4 group-hover/heading:underline">
+                {group.title}
+              </span>
+            </Link>
             <span className="h-px flex-1 bg-highlight-med" />
           </h2>
           {group.sentences.map((sentence, offset) => {
@@ -99,7 +110,7 @@ export function FavoritesList({
                 key={sentence.id}
                 data-row={index}
                 className={cn(
-                  'group relative -mx-3 flex cursor-pointer items-start gap-1.5 rounded-xl px-3 py-1.5',
+                  'group relative -mx-3 flex cursor-pointer items-start gap-1.5 rounded-xl px-3 py-1.5 transition-[background-color,opacity] duration-200 hover:bg-highlight-low/70',
                   !isKept && 'opacity-45',
                 )}
               >
@@ -109,10 +120,10 @@ export function FavoritesList({
                   aria-label={isKept ? 'Remove favorite' : 'Restore favorite'}
                   title={isKept ? 'Remove favorite' : 'Restore favorite'}
                   className={cn(
-                    '-ml-1.5 grid h-7.5 w-7 shrink-0 place-items-center rounded-lg text-gold hover:bg-overlay',
-                    'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:transition-opacity md:duration-200 md:ease-out md:motion-reduce:transition-none',
+                    '-ml-1.5 grid h-7.5 w-7 shrink-0 place-items-center rounded-lg text-gold transition hover:bg-overlay motion-safe:active:scale-90',
+                    'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:duration-200 md:ease-out md:motion-reduce:transition-none',
                     isKept &&
-                      'md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100',
+                      'md:[@media(hover:hover)]:opacity-0 md:[@media(hover:hover)]:group-hover:opacity-100 md:[@media(hover:hover)]:focus-visible:opacity-100',
                   )}
                 >
                   {isKept ? (

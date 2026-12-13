@@ -19,6 +19,13 @@
   --tw-prose-td-borders: var(--color-overlay);
 }
 
+/* The player bar's outer frame, shared with its loading skeleton. */
+@layer components {
+  .player-frame {
+    @apply relative shrink-0 bg-base px-4 pt-3.5 pb-[max(--spacing(3.5),env(safe-area-inset-bottom))] max-xs:px-2 md:bg-transparent md:px-10 md:py-3;
+  }
+}
+
 /* --progress is the percentage played. */
 @utility range-edge {
   height: 12px;
@@ -38,6 +45,7 @@
   }
 
   &:hover,
+  &:active,
   &:focus-visible {
     background-size: 100% 5px;
     outline: none;
@@ -50,7 +58,9 @@
     border-radius: 9999px;
     background: var(--color-accent);
     scale: 0;
-    transition: scale 150ms;
+    transition:
+      scale 150ms,
+      box-shadow 150ms;
   }
 
   &::-moz-range-thumb {
@@ -60,17 +70,31 @@
     border-radius: 9999px;
     background: var(--color-accent);
     scale: 0;
-    transition: scale 150ms;
+    transition:
+      scale 150ms,
+      box-shadow 150ms;
   }
 
   &:hover::-webkit-slider-thumb,
+  &:active::-webkit-slider-thumb,
   &:focus-visible::-webkit-slider-thumb {
     scale: 1;
   }
 
   &:hover::-moz-range-thumb,
+  &:active::-moz-range-thumb,
   &:focus-visible::-moz-range-thumb {
     scale: 1;
+  }
+
+  &:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--color-accent) 28%, transparent);
+  }
+
+  &:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--color-accent) 28%, transparent);
   }
 }
 
@@ -141,7 +165,8 @@
     content: attr(data-tip);
     position: absolute;
     z-index: 25;
-    bottom: calc(100% + 24px);
+    /* Measured from the button's center, so tips over buttons of different sizes line up. */
+    bottom: calc(50% + 44px);
     left: 50%;
     translate: -50% 3px;
     opacity: 0;
@@ -149,7 +174,7 @@
       opacity 150ms,
       transform 150ms;
   }
-  &:first-child[aria-pressed]::after {
+  &[data-tip-align='start']::after {
     left: 0;
     translate: 0 3px;
   }
@@ -162,11 +187,16 @@
   }
   &:focus-visible::after {
     opacity: 1;
+    transform: translateY(-3px);
   }
 }
 
 @media (hover: hover) {
-  .loop-hint:has(~ .range-edge:hover, ~ * [data-tip]:hover) {
+  .loop-hint:has(
+    ~ .range-edge:hover,
+    ~ [role='slider']:hover,
+    ~ * [data-tip]:hover
+  ) {
     opacity: 0;
   }
 }
@@ -191,6 +221,12 @@
 @media (prefers-reduced-motion: no-preference) {
   .return-to-word {
     animation: lift-in 160ms ease-out 320ms backwards;
+  }
+  .selection-menu {
+    animation: lift-in 140ms var(--ease-snappy);
+  }
+  .toast-in {
+    animation: lift-in 200ms var(--ease-snappy);
   }
   .home-cta {
     animation: lift-in 220ms ease-out;

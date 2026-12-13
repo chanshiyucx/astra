@@ -15,7 +15,7 @@ export function Notice({
         <button
           type="button"
           onClick={action.onClick}
-          className="rounded-lg px-3 py-1.5 font-medium text-accent transition-colors hover:bg-overlay"
+          className="rounded-full bg-accent/12 px-4 py-2 text-xs font-bold text-accent transition hover:bg-accent/20 motion-safe:active:scale-95"
         >
           {action.label}
         </button>

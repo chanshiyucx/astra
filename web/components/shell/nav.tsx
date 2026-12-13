@@ -88,7 +88,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     main.inert = true
     const frame = requestAnimationFrame(() =>
       panel.current
-        ?.querySelector<HTMLElement>('[aria-current="page"]')
+        ?.querySelector<HTMLElement>('[aria-current="page"], button, a')
         ?.focus({ preventScroll: true }),
     )
     desktop.addEventListener('change', close)
@@ -138,7 +138,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
           start.current = null
         }}
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-72 flex-col gap-5 bg-base px-3 py-5 duration-300',
+          'fixed inset-y-0 left-0 z-40 flex w-72 flex-col gap-5 bg-base px-3 py-5 duration-300 ease-snappy',
           'md:visible md:static md:z-auto md:w-68 md:shrink-0 md:translate-x-0 md:transition-colors',
           open
             ? 'translate-x-0 shadow-card transition-[translate,background-color]'
@@ -158,7 +158,7 @@ export function CloseSidebar() {
       type="button"
       onClick={() => setOpen(false)}
       aria-label="Close navigation"
-      className="grid size-10 place-items-center rounded-lg text-subtle transition-colors hover:bg-overlay hover:text-text md:hidden"
+      className="grid size-10 place-items-center rounded-lg text-subtle transition hover:bg-overlay hover:text-text motion-safe:active:scale-90 md:hidden"
     >
       <CloseRegular size={18} aria-hidden />
     </button>
@@ -180,7 +180,7 @@ export function MobileHeader({ title }: { title?: string }) {
         aria-label="Open navigation"
         aria-expanded={open}
         aria-controls="lesson-sidebar"
-        className="grid size-11 place-items-center rounded-lg text-text transition-colors hover:bg-overlay"
+        className="grid size-11 place-items-center rounded-lg text-text transition hover:bg-overlay motion-safe:active:scale-90"
       >
         <MenuRegular size={20} aria-hidden />
       </button>

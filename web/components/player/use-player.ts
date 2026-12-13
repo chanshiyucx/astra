@@ -266,9 +266,14 @@ export function usePlayerKeys(keys: PlayerKeys) {
       f: keys.toggleFavorite,
       Escape: keys.exitRange,
     }
-    const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    const action = actions[key]
     if (action) {
       e.preventDefault()
+      // Only allow key repeat for stepping across sentences, not toggling playback or favorites.
+      if (e.repeat && key !== 'ArrowLeft' && key !== 'ArrowRight') {
+        return
+      }
       action()
     }
   })

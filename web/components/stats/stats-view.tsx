@@ -87,9 +87,10 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
     )
   }
   return (
-    <>
-      <div className="mx-auto w-full max-w-240 px-4 pt-5 md:px-10 md:pt-9">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="mx-auto flex w-full max-w-240 items-center gap-1 px-4 pt-5 md:px-10 md:pt-9">
         <StatsBack />
+        <h1 className="text-2xl/tight font-bold max-md:hidden">Stats</h1>
       </div>
       {status === 'off' ? (
         <Notice>Stats aren’t enabled on this site.</Notice>
@@ -98,7 +99,7 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
           <p role="alert">Couldn’t load your stats.</p>
         </Notice>
       )}
-    </>
+    </div>
   )
 }
 
@@ -209,7 +210,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
       </div>
 
       <Heatmap
-        key={`${year}-${month}`}
+        key={year}
         summary={summary}
         today={today}
         month={month}
@@ -339,7 +340,7 @@ function SyncButton() {
             ? undefined
             : 'Sync now'
       }
-      className="inline-flex h-8 items-center gap-1.5 rounded-full px-1 text-xs text-subtle enabled:hover:text-text"
+      className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs text-subtle transition-colors enabled:hover:bg-overlay enabled:hover:text-text"
     >
       {uploading ? (
         <span

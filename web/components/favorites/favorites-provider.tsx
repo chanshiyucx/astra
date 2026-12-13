@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseRegular } from '@mingcute/react/core-regular/close'
 import {
   createContext,
   use,
@@ -63,6 +64,23 @@ export function FavoritesProvider({
     initialFavorites ? 'ready' : 'loading',
   )
   const [groups, setGroups] = useState<FavoriteLesson[] | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const showSaveError = (message: string) => {
+    setSaveError(message)
+    if (errorTimer.current) clearTimeout(errorTimer.current)
+    errorTimer.current = setTimeout(() => {
+      errorTimer.current = null
+      setSaveError(null)
+    }, 6000)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (errorTimer.current) clearTimeout(errorTimer.current)
+    }
+  }, [])
   // Keep removed rows for undo, but never offer a sidebar jump to a missing track.
   const playable = new Map<string, number>()
   const kept = new Set<Sentence>()
@@ -174,7 +192,7 @@ export function FavoritesProvider({
       } catch (error) {
         if (isUnauthorized(error) || session !== getSession()) return
         console.error(error)
-        window.alert('Couldn’t save your favorites. Please try again later.')
+        showSaveError('Couldn’t save your favorites. Please try again later.')
         // Re-read in case the write reached the server.
         try {
           confirmed.current = await fetchFavorites()
@@ -216,6 +234,29 @@ export function FavoritesProvider({
       value={{ favorites, groups, kept, playable, status, toggle, loadLessons }}
     >
       {children}
+      {saveError && (
+        <div
+          role="alert"
+          className="toast-in fixed bottom-20 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-full border border-love/30 bg-surface px-4 py-2 text-xs font-medium text-text shadow-card"
+        >
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-love" />
+          <span>{saveError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (errorTimer.current) {
+                clearTimeout(errorTimer.current)
+                errorTimer.current = null
+              }
+              setSaveError(null)
+            }}
+            aria-label="Dismiss"
+            className="-mr-1.5 grid size-6 shrink-0 place-items-center rounded-full text-subtle transition-colors hover:bg-overlay hover:text-text"
+          >
+            <CloseRegular size={14} aria-hidden />
+          </button>
+        </div>
+      )}
     </Context>
   )
 }

@@ -23,22 +23,29 @@ export function ThemeToggle({ className }: { className?: string }) {
     }
 
     const rect = button.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    )
     const root = document.documentElement
     root.dataset.themeReveal = ''
-    root.style.setProperty(
-      '--theme-origin',
-      `${rect.left + rect.width / 2}px ${rect.top + rect.height / 2}px`,
-    )
+    root.style.setProperty('--theme-origin', `${x}px ${y}px`)
+    root.style.setProperty('--theme-radius', `${Math.ceil(radius)}px`)
     const transition = document.startViewTransition(() => {
       flushSync(() => setTheme(next))
     })
     reveal.current = transition
-    void transition.finished.then(() => {
-      if (reveal.current !== transition) return
-      reveal.current = null
-      delete root.dataset.themeReveal
-      root.style.removeProperty('--theme-origin')
-    })
+    void transition.finished
+      .catch(() => {})
+      .finally(() => {
+        if (reveal.current !== transition) return
+        reveal.current = null
+        delete root.dataset.themeReveal
+        root.style.removeProperty('--theme-origin')
+        root.style.removeProperty('--theme-radius')
+      })
   }
 
   // Both icons are rendered and CSS shows the right one, so server and client markup match.
@@ -47,7 +54,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       type="button"
       onClick={(e) => toggle(e.currentTarget)}
       className={cn(
-        'grid size-9 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-overlay hover:text-text',
+        'grid size-9 shrink-0 place-items-center rounded-lg text-subtle transition hover:bg-overlay hover:text-text motion-safe:active:scale-90',
         className,
       )}
       aria-label="Switch theme"

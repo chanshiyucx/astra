@@ -67,7 +67,7 @@ html[data-theme-reveal] {
     clip-path: circle(0 at var(--theme-origin));
   }
   to {
-    clip-path: circle(142% at var(--theme-origin));
+    clip-path: circle(var(--theme-radius, 142%) at var(--theme-origin));
   }
 }
 

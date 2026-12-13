@@ -8,6 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
+import { scrollBehavior } from '@/components/player/use-player'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
 import { count } from '@/lib/plural'
@@ -65,7 +66,13 @@ export function Heatmap({
   const todayIndex = summary.days.findIndex((d) => d.date === todayKey)
   const lastPast = summary.days.findLastIndex((d) => !d.future)
   const initial = todayIndex >= 0 ? todayIndex : Math.max(lastPast, 0)
-  const [pinned, pin] = useState<number | null>(null)
+  const [pinState, setPinState] = useState<{
+    month: number | null
+    day: number
+  } | null>(null)
+  const pinned = pinState?.month === month ? pinState.day : null
+  const pin = (day: number | null) =>
+    setPinState(day === null ? null : { month, day })
   const [hover, setHover] = useState<{
     i: number
     x: number
@@ -75,6 +82,7 @@ export function Heatmap({
   const [legend, setLegend] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
+  const prevMonth = useRef(month)
   const firstInMonth =
     month === null
       ? initial
@@ -115,21 +123,38 @@ export function Heatmap({
     }
   }, [initial])
   useEffect(() => {
-    if (month !== null)
+    if (prevMonth.current === month) return
+    prevMonth.current = month
+    const el = scroller.current
+    const cell = el?.querySelector<HTMLElement>(`[data-day="${firstInMonth}"]`)
+    if (el && cell) {
+      el.scrollTo({
+        left: Math.max(
+          0,
+          cell.offsetLeft - (month !== null ? 24 : el.clientWidth / 2),
+        ),
+        behavior: scrollBehavior(),
+      })
+    }
+    if (month !== null) {
       card.current?.scrollIntoView({
         block: 'nearest',
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
+        behavior: scrollBehavior(),
       })
-  }, [month])
+    }
+  }, [month, firstInMonth])
   const reset = () => {
     pin(null)
     setHover(null)
     onMonth(null)
-    scroller.current
-      ?.querySelector(`[data-day="${initial}"]`)
-      ?.scrollIntoView({ inline: 'center', block: 'nearest' })
+    const el = scroller.current
+    const cell = el?.querySelector<HTMLElement>(`[data-day="${initial}"]`)
+    if (el && cell) {
+      el.scrollTo({
+        left: Math.max(0, cell.offsetLeft - el.clientWidth / 2),
+        behavior: scrollBehavior(),
+      })
+    }
   }
   const offset = weekOffset(summary.year)
   const columns = Math.ceil((offset + summary.days.length) / 7)
@@ -249,7 +274,7 @@ export function Heatmap({
                     })
                   }}
                   className={cn(
-                    'aspect-square w-full rounded-xs transition-colors duration-100 hover:brightness-90 focus-visible:-outline-offset-2 focus-visible:outline-text dark:hover:brightness-125',
+                    'aspect-square w-full rounded-xs transition-[background-color,opacity,filter] duration-150 hover:brightness-90 focus-visible:-outline-offset-2 focus-visible:outline-text dark:hover:brightness-125',
                     d.future
                       ? 'inset-ring-1 inset-ring-highlight-med/60'
                       : shade(d.ms),
@@ -325,7 +350,9 @@ export function Heatmap({
           ))}
           <span className="ml-1">More</span>
           {legend && (
-            <span className="stats-tip bottom-full left-1/2">{legend}</span>
+            <span className="stats-tip bottom-full left-1/2 mb-1.5">
+              {legend}
+            </span>
           )}
         </div>
       </div>

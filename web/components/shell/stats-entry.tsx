@@ -90,7 +90,7 @@ export function StatsEntry() {
           >
             <span
               className={cn(
-                'h-1.5 w-full rounded-full',
+                'h-1.5 w-full rounded-full transition-colors duration-300',
                 d.ms >= 15 * 60000
                   ? 'bg-accent'
                   : d.ms > 0

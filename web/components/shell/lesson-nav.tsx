@@ -63,7 +63,9 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
     (n, list) => n + list.length,
     0,
   )
-  const lessonsHref = (focus ? `/lessons/${focus}` : '/') as Route
+  const validFocus =
+    focus && lessons.some((lesson) => lesson.id === focus) ? focus : null
+  const lessonsHref = (validFocus ? `/lessons/${validFocus}` : '/') as Route
 
   const finishSelection = (event: MouseEvent<HTMLElement>) => {
     // Release pointer focus for player shortcuts, but keep the keyboard's Tab position.
@@ -77,7 +79,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
         <span
           aria-hidden="true"
           className={cn(
-            'pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-surface shadow-xs motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-snappy',
+            'pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-surface shadow-xs motion-safe:transition-[transform,opacity] motion-safe:duration-250 motion-safe:ease-snappy',
             onFavorites && 'translate-x-[calc(100%+(--spacing(0.5)))]',
             onStats && 'opacity-0',
           )}
@@ -170,7 +172,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
 
 function rowClass(active: boolean) {
   return cn(
-    'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors focus-visible:bg-accent/10 focus-visible:outline-hidden',
+    'group/lesson relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors focus-visible:bg-accent/10 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden focus-visible:ring-inset',
     active
       ? 'bg-surface before:absolute before:left-0 before:h-4 before:w-0.75 before:rounded-full before:bg-accent'
       : 'hover:bg-overlay',
@@ -238,7 +240,7 @@ function LessonRow({
           className="absolute inset-x-2.5 bottom-0 h-0.5 overflow-hidden rounded-full bg-accent/8"
         >
           <span
-            className="block h-full origin-left rounded-full bg-accent/45 transition duration-300 group-hover/lesson:bg-accent"
+            className="block h-full origin-left rounded-full bg-accent/45 transition-[scale,background-color] duration-300 group-hover/lesson:bg-accent"
             style={{ scale: `${Math.min(1, ms / lesson.duration)} 1` }}
           />
         </span>
