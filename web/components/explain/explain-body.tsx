@@ -76,11 +76,9 @@ export function ExplainLoading() {
   return (
     <div className="flex flex-col gap-5" aria-live="polite">
       <p className="flex items-center gap-2 text-xs text-subtle">
-        <AIFilled
-          size={13}
-          aria-hidden
-          className="text-iris motion-safe:animate-pulse"
-        />
+        <span className="inline-flex motion-safe:animate-pulse">
+          <AIFilled size={13} aria-hidden className="text-iris" />
+        </span>
         Reading the sentence in context…
       </p>
       <div

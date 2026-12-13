@@ -52,6 +52,9 @@ export function activeLockout(
 }
 
 const listeners = new Set<() => void>()
+let unwatchLockout: (() => void) | null = null
+// Set when storage may have changed since `cachedRaw` was read.
+let stale = true
 let cachedRaw: string | null = null
 let cachedLockout: TokenLockout | null = null
 
@@ -64,7 +67,7 @@ const lockoutRecordSchema = z
   })
   .partial()
 
-function readRecord(raw = readLocal(STORAGE_KEY)): LockoutRecord {
+function parseRecord(raw: string | null): LockoutRecord {
   if (!raw) return EMPTY_LOCKOUT
   try {
     const parsed = lockoutRecordSchema.safeParse(JSON.parse(raw))
@@ -74,30 +77,54 @@ function readRecord(raw = readLocal(STORAGE_KEY)): LockoutRecord {
   }
 }
 
+/** Always reads storage: another tab may have written since the last snapshot. */
+function readRecord(): LockoutRecord {
+  return parseRecord(readLocal(STORAGE_KEY))
+}
+
 function writeRecord(record: LockoutRecord | null) {
-  writeLocal(STORAGE_KEY, record && JSON.stringify(record))
+  const raw = record && JSON.stringify(record)
+  writeLocal(STORAGE_KEY, raw)
+  stale = false
+  cachedRaw = raw
+  cachedLockout = record && activeLockout(record, Date.now())
+  listeners.forEach((listener) => listener())
+}
+
+function invalidate() {
+  stale = true
   listeners.forEach((listener) => listener())
 }
 
 export function subscribeLockout(listener: () => void) {
+  if (listeners.size === 0) {
+    // Storage events were not watched while nothing was subscribed.
+    stale = true
+    unwatchLockout = watchLocal(STORAGE_KEY, invalidate)
+  }
   listeners.add(listener)
-  const unwatch = watchLocal(STORAGE_KEY, listener)
   return () => {
     listeners.delete(listener)
-    unwatch()
+    if (listeners.size === 0) {
+      unwatchLockout?.()
+      unwatchLockout = null
+    }
   }
 }
 
+/** A stable snapshot for useSyncExternalStore that reads storage only after it changed. */
 export function getLockout(): TokenLockout | null {
-  const raw = readLocal(STORAGE_KEY)
   const now = Date.now()
-  // useSyncExternalStore requires a stable snapshot.
-  if (raw !== cachedRaw) {
-    cachedRaw = raw
-    cachedLockout = activeLockout(readRecord(raw), now)
-  } else if (cachedLockout && cachedLockout.lockedUntil <= now) {
-    cachedLockout = null
+  if (stale) {
+    stale = false
+    const raw = readLocal(STORAGE_KEY)
+    if (raw !== cachedRaw) {
+      cachedRaw = raw
+      cachedLockout = activeLockout(parseRecord(raw), now)
+      return cachedLockout
+    }
   }
+  if (cachedLockout && cachedLockout.lockedUntil <= now) cachedLockout = null
   return cachedLockout
 }
 

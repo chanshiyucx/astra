@@ -51,10 +51,15 @@ export async function authorize(
         region: 'auto',
       })
     : null
-  const open: OpenUserFile = (file) =>
-    client && R2_ACCOUNT_ID
-      ? r2Store(file, client, R2_ACCOUNT_ID)
-      : localStore(file)
+  const open: OpenUserFile = (file) => {
+    if (client && R2_ACCOUNT_ID) {
+      return r2Store(file, client, R2_ACCOUNT_ID)
+    }
+    if (process.env.NODE_ENV !== 'production') {
+      return localStore(file)
+    }
+    throw new Error('R2 storage is not configured')
+  }
   return { open }
 }
 

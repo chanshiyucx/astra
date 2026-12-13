@@ -15,7 +15,7 @@ export type YearSummary = {
 
 const MINUTE_MS = 60_000
 
-function dayMs(data: StatsData, date: Date): number {
+function dayMs(data: Pick<StatsData, 'days'>, date: Date): number {
   return data.days[localDay(date)]?.ms ?? 0
 }
 
@@ -70,7 +70,10 @@ export function summarizeYear(
 }
 
 /** Consecutive listening days up to today, or up to yesterday while today has none yet. */
-export function currentStreak(data: StatsData, today: Date): number {
+export function currentStreak(
+  data: Pick<StatsData, 'days'>,
+  today: Date,
+): number {
   let d = dayMs(data, today) > 0 ? today : addDays(today, -1)
   let streak = 0
   while (dayMs(data, d) > 0) {
@@ -82,9 +85,13 @@ export function currentStreak(data: StatsData, today: Date): number {
 
 export function statsYears(data: StatsData, today: Date): number[] {
   const now = today.getFullYear()
-  const first = Object.keys(data.days)
-    .filter((date) => data.days[date].ms > 0)
-    .reduce((min, date) => Math.min(min, Number(date.slice(0, 4))), now)
+  let first = now
+  for (const [date, day] of Object.entries(data.days)) {
+    if (day.ms > 0) {
+      const year = Number(date.slice(0, 4))
+      if (year < first) first = year
+    }
+  }
   return Array.from({ length: now - first + 1 }, (_, i) => first + i)
 }
 
@@ -131,11 +138,26 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
 })
 
+const MONTH_NAMES = {
+  short: Array.from({ length: 12 }, (_, m) =>
+    MONTH_FORMATS.short.format(new Date(2000, m, 1)),
+  ),
+  long: Array.from({ length: 12 }, (_, m) =>
+    MONTH_FORMATS.long.format(new Date(2000, m, 1)),
+  ),
+  narrow: Array.from({ length: 12 }, (_, m) =>
+    MONTH_FORMATS.narrow.format(new Date(2000, m, 1)),
+  ),
+}
+
 export function monthName(
   month: number,
   width: 'short' | 'long' | 'narrow' = 'short',
 ): string {
-  return MONTH_FORMATS[width].format(new Date(2000, month, 1))
+  return (
+    MONTH_NAMES[width][month] ??
+    MONTH_FORMATS[width].format(new Date(2000, month, 1))
+  )
 }
 
 /** Zero-based month of a `YYYY-MM-DD` day key. */
@@ -149,7 +171,14 @@ export function formatHourRange(hour: number): string {
   return `${pad(hour)}–${pad(hour + 1)}`
 }
 
+const dayFormatCache = new Map<string, string>()
+
 export function formatDay(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  return DAY_FORMAT.format(new Date(y, m - 1, d))
+  let formatted = dayFormatCache.get(date)
+  if (formatted === undefined) {
+    const [y, m, d] = date.split('-').map(Number)
+    formatted = DAY_FORMAT.format(new Date(y, m - 1, d))
+    dayFormatCache.set(date, formatted)
+  }
+  return formatted
 }

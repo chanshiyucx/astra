@@ -37,16 +37,64 @@ export type ExplainPanelModel = {
 
 const requestKey = (lesson: string, id: number) => `${lesson}\n${id}`
 const EMPTY_EXPLANATIONS: ReadonlyMap<number, ExplanationEntry> = new Map()
+const EMPTY_REQUESTS: ReadonlyMap<string, ExplainRequestState> = new Map()
+const EMPTY_LESSONS: Record<string, Map<number, ExplanationEntry>> = {}
+
+type ExplanationCache = {
+  sessionId: number | null
+  enabled: boolean | null
+  lessons: Map<string, Map<number, ExplanationEntry>>
+}
+
+const cache: ExplanationCache = {
+  sessionId: null,
+  enabled: null,
+  lessons: new Map(),
+}
+
+function cacheForSession(): ExplanationCache {
+  const id = getSession()?.id ?? null
+  if (cache.sessionId !== id) {
+    cache.sessionId = id
+    cache.enabled = null
+    cache.lessons.clear()
+  }
+  return cache
+}
+
+function readCached(lessonIds: string[]): ExplanationsResponse | null {
+  const current = cacheForSession()
+  if (current.enabled === null) return null
+  const lessons: Record<string, Map<number, ExplanationEntry>> = {}
+  let found = false
+  for (const id of lessonIds) {
+    const map = current.lessons.get(id)
+    if (map) {
+      lessons[id] = map
+      found = true
+    }
+  }
+  return found ? { enabled: current.enabled, lessons } : null
+}
+
+function writeCached(response: ExplanationsResponse) {
+  const current = cacheForSession()
+  current.enabled = response.enabled
+  for (const [id, map] of Object.entries(response.lessons)) {
+    current.lessons.set(id, map)
+  }
+}
 
 // Keeps previous explanations visible while a changed lesson list loads.
 export function useExplanations(lessonIds: string[]) {
   const { favorites, status, toggle } = useFavoritesContext()
   const key = lessonIds.join('\n')
-  const [loaded, setLoaded] = useState<ExplanationsResponse | null>(null)
-  const [requests, setRequests] = useState<
-    ReadonlyMap<string, ExplainRequestState>
-  >(new Map())
-  const inFlightRef = useRef(new Set<string>())
+  const [loaded, setLoaded] = useState<ExplanationsResponse | null>(() =>
+    readCached(lessonIds),
+  )
+  const [requests, setRequests] =
+    useState<ReadonlyMap<string, ExplainRequestState>>(EMPTY_REQUESTS)
+  const inFlightRef = useRef<Set<string> | null>(null)
 
   useEffect(() => {
     if (!key) return
@@ -57,7 +105,10 @@ export function useExplanations(lessonIds: string[]) {
     const load = async (retry: boolean) => {
       try {
         const next = await fetchExplanations(lessons, signal)
-        if (!signal.aborted) setLoaded(next)
+        if (!signal.aborted) {
+          writeCached(next)
+          setLoaded(next)
+        }
       } catch (error) {
         if (signal.aborted || isUnauthorized(error) || isNotConfigured(error)) {
           return
@@ -86,14 +137,16 @@ export function useExplanations(lessonIds: string[]) {
     }
   }, [key])
 
-  const update = (lesson: string, id: number, entry?: ExplanationEntry) =>
-    setLoaded((prev) => {
-      if (!prev) return prev
-      const items = new Map(prev.lessons[lesson])
-      if (entry) items.set(id, entry)
-      else items.delete(id)
-      return { ...prev, lessons: { ...prev.lessons, [lesson]: items } }
-    })
+  const update = (lesson: string, id: number, entry?: ExplanationEntry) => {
+    const current = cacheForSession()
+    const items = new Map(current.lessons.get(lesson))
+    if (entry) items.set(id, entry)
+    else items.delete(id)
+    current.lessons.set(lesson, items)
+    setLoaded((prev) =>
+      prev ? { ...prev, lessons: { ...prev.lessons, [lesson]: items } } : prev,
+    )
+  }
 
   const setRequest = (
     lesson: string,
@@ -139,10 +192,11 @@ export function useExplanations(lessonIds: string[]) {
     run: () => Promise<void>,
   ): Promise<void> => {
     const k = requestKey(lesson, id)
-    if (inFlightRef.current.has(k)) return Promise.resolve()
-    inFlightRef.current.add(k)
+    const inFlight = (inFlightRef.current ??= new Set())
+    if (inFlight.has(k)) return Promise.resolve()
+    inFlight.add(k)
     return run().finally(() => {
-      inFlightRef.current.delete(k)
+      inFlight.delete(k)
     })
   }
 
@@ -189,7 +243,7 @@ export function useExplanations(lessonIds: string[]) {
 
   return {
     canExplain: Boolean(loaded?.enabled && status === 'ready'),
-    lessons: loaded?.lessons ?? {},
+    lessons: loaded?.lessons ?? EMPTY_LESSONS,
     explain,
     remove,
     clearError,
@@ -205,7 +259,10 @@ export function useLessonExplain<S extends { id: number; text: string }>(
   const explained = all.lessons[lessonId] ?? EMPTY_EXPLANATIONS
   const [openId, setOpenId] = useState<number | null>(null)
 
-  const order = sentences.filter((s) => explained.has(s.id)).map((s) => s.id)
+  const order: number[] = []
+  for (const s of sentences) {
+    if (explained.has(s.id)) order.push(s.id)
+  }
   const index = openId === null ? -1 : order.indexOf(openId)
 
   const show = (id: number) => {

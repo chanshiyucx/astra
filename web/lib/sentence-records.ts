@@ -19,11 +19,21 @@ export function placeRecords<T extends SentenceRecord>(
       moved.push(record)
     }
   }
+  if (moved.length === 0) return placed
+  const byText = new Map<string, number[]>()
+  for (const item of sentences) {
+    let ids = byText.get(item.text)
+    if (!ids) {
+      ids = []
+      byText.set(item.text, ids)
+    }
+    ids.push(item.id)
+  }
   for (const record of moved) {
-    const match = sentences.find(
-      (item) => item.text === record.text && !placed.has(item.id),
-    )
-    if (match) placed.set(match.id, record)
+    const ids = byText.get(record.text)
+    if (!ids) continue
+    const match = ids.find((id) => !placed.has(id))
+    if (match !== undefined) placed.set(match, record)
   }
   return placed
 }

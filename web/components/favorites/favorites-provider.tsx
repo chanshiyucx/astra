@@ -26,8 +26,8 @@ import {
   type FavoriteLesson,
   type Favorites,
   type FavoritesChange,
+  type FavoriteSentence,
 } from '@/lib/favorites/model'
-import type { Sentence } from '@/lib/schema'
 import { placeRecords } from '@/lib/sentence-records'
 
 export type FavoritesStatus = 'loading' | 'ready' | 'off' | 'error'
@@ -42,7 +42,7 @@ type FavoritesContextValue = {
   favorites: Favorites
   groups: FavoriteLesson[] | null
   playable: Map<string, number>
-  kept: Set<Sentence>
+  kept: Set<FavoriteSentence>
   status: FavoritesStatus
   toggle: (
     lesson: string,
@@ -73,7 +73,7 @@ export function FavoritesProvider({
 
   // Keep removed rows for undo, but never offer a sidebar jump to a missing track.
   const playable = new Map<string, number>()
-  const kept = new Set<Sentence>()
+  const kept = new Set<FavoriteSentence>()
   for (const group of groups ?? []) {
     const placed = placeRecords(
       favorites.lessons[group.id] ?? [],

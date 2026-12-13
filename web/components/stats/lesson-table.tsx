@@ -31,24 +31,23 @@ export function LessonTable({
   const [sort, setSort] = useState<Sort>('ms')
   const [ascending, setAscending] = useState(false)
   const byId = new Map(summaries.map((s) => [s.id, s]))
-  const rows = catalog
-    .filter((lesson) => data.lessons[lesson.id]?.ms)
-    .map((lesson) => {
-      const summary = byId.get(lesson.id)
-      const share = summary?.sentences
-        ? summary.heard / summary.sentences
-        : null
-      return { ...lesson, ...data.lessons[lesson.id], summary, share }
-    })
-    .sort((a, b) => {
-      const x = a[sort]
-      const y = b[sort]
-      // Rows still counting their sentences go last either way.
-      if (x === null || y === null) {
-        return Number(x === null) - Number(y === null)
-      }
-      return (ascending ? x - y : y - x) || b.ms - a.ms
-    })
+  const baseRows = []
+  for (const lesson of catalog) {
+    const stats = data.lessons[lesson.id]
+    if (!stats?.ms) continue
+    const summary = byId.get(lesson.id)
+    const share = summary?.sentences ? summary.heard / summary.sentences : null
+    baseRows.push({ ...lesson, ...stats, summary, share })
+  }
+  const rows = baseRows.toSorted((a, b) => {
+    const x = a[sort]
+    const y = b[sort]
+    // Rows still counting their sentences go last either way.
+    if (x === null || y === null) {
+      return Number(x === null) - Number(y === null)
+    }
+    return (ascending ? x - y : y - x) || b.ms - a.ms
+  })
   const shown = expanded ? rows : rows.slice(0, COLLAPSED_ROWS)
   const changeSort = (key: Sort) => {
     setAscending(key === sort && !ascending)
@@ -98,7 +97,7 @@ export function LessonTable({
             <button
               type="button"
               className="h-9 rounded-lg px-2.5 transition-colors hover:bg-overlay hover:text-text"
-              onClick={() => setAscending(!ascending)}
+              onClick={() => setAscending((prev) => !prev)}
             >
               {ascending ? 'Ascending ↑' : 'Descending ↓'}
             </button>
@@ -243,7 +242,7 @@ export function LessonTable({
         <div className="mt-2.5 flex justify-center">
           <button
             type="button"
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => setExpanded((prev) => !prev)}
             className="h-10 rounded-full px-4 text-sm text-subtle transition-colors hover:bg-overlay hover:text-text"
           >
             {expanded ? 'Show less' : `Show all ${rows.length} lessons`}

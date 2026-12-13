@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { sentenceSchema } from '../schema.ts'
+import { sentenceSchema, wordSchema, type Sentence } from '../schema.ts'
 import { placeRecords, recordKey } from '../sentence-records.ts'
 import {
   commitWithRetry,
@@ -28,12 +28,24 @@ export const favoritesChangeSchema = z.object({
   on: z.boolean(),
 })
 
+// Only what the favorites player reads, derived so it cannot drift from the lesson schema.
+const favoriteWordSchema = wordSchema.pick({
+  charStart: true,
+  charEnd: true,
+  start: true,
+  end: true,
+})
+
+export const favoriteSentenceSchema = sentenceSchema
+  .pick({ id: true, start: true, end: true, text: true })
+  .extend({ words: z.array(favoriteWordSchema) })
+
 export const favoriteLessonSchema = z.object({
   id: z.string(),
   number: z.string().nullable(),
   title: z.string(),
   audio: z.string(),
-  sentences: z.array(sentenceSchema),
+  sentences: z.array(favoriteSentenceSchema),
 })
 
 export const favoriteLessonsSchema = z.array(favoriteLessonSchema)
@@ -41,7 +53,30 @@ export const favoriteLessonsSchema = z.array(favoriteLessonSchema)
 export type Favorite = z.infer<typeof favoriteSchema>
 export type Favorites = z.infer<typeof favoritesSchema>
 export type FavoritesChange = z.infer<typeof favoritesChangeSchema>
+export type FavoriteSentence = z.infer<typeof favoriteSentenceSchema>
 export type FavoriteLesson = z.infer<typeof favoriteLessonSchema>
+
+/** Strips unused sentence/word metadata before serializing favorite groups to the client. */
+export function toFavoriteSentence({
+  id,
+  start,
+  end,
+  text,
+  words,
+}: Sentence): FavoriteSentence {
+  return {
+    id,
+    start,
+    end,
+    text,
+    words: words.map(({ charStart, charEnd, start, end }) => ({
+      charStart,
+      charEnd,
+      start,
+      end,
+    })),
+  }
+}
 
 export const NO_FAVORITES: Favorites = { schema: 1, lessons: {} }
 

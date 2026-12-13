@@ -2,10 +2,10 @@
 
 import { StarFilled } from '@mingcute/react/core-filled/star'
 import { StarRegular } from '@mingcute/react/core-regular/star'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { Fragment, useState, type MouseEvent, type RefObject } from 'react'
 import { ExplainMark } from '@/components/explain/explain-mark'
-import { ExplanationCard } from '@/components/explain/explanation-card'
 import { phraseRanges } from '@/components/explain/phrase'
 import { useExplanations } from '@/components/explain/use-explanations'
 import { SelectionActions } from '@/components/player/selection-actions'
@@ -13,7 +13,7 @@ import { SentenceText } from '@/components/player/sentence-text'
 import { useSentenceSelection } from '@/components/player/use-sentence-selection'
 import { cn } from '@/lib/cn'
 import { closestTarget } from '@/lib/dom'
-import type { FavoriteLesson } from '@/lib/favorites/model'
+import type { FavoriteLesson, FavoriteSentence } from '@/lib/favorites/model'
 import {
   favoriteGroupId,
   type FavoriteItem,
@@ -21,13 +21,20 @@ import {
 } from '@/lib/favorites/playlist'
 import { loopMarks, type LoopState } from '@/lib/playback'
 import { lessonHref } from '@/lib/routes'
-import type { Sentence } from '@/lib/schema'
+
+const ExplanationCard = dynamic(
+  () =>
+    import('@/components/explain/explanation-card').then(
+      (m) => m.ExplanationCard,
+    ),
+  { ssr: false },
+)
 
 type Props = {
   listRef: RefObject<HTMLDivElement | null>
   sections: FavoriteSection[]
   items: FavoriteItem[]
-  kept: Set<Sentence>
+  kept: Set<FavoriteSentence>
   cur: number | null
   word: number
   loopState: LoopState
@@ -57,7 +64,7 @@ export function FavoritesList({
     clearError,
     requestFor,
   } = useExplanations(sections.map((s) => s.lesson.id))
-  const [expanded, setExpanded] = useState<Sentence | null>(null)
+  const [expanded, setExpanded] = useState<FavoriteSentence | null>(null)
   const explanationOf = (item: FavoriteItem) =>
     explanations[item.lesson.id]?.get(item.sentence.id)
 
@@ -68,6 +75,11 @@ export function FavoritesList({
     if (!explanationOf(item)) {
       void explain(item.lesson.id, item.lesson.sentences, item.sentence.id)
     }
+  }
+  // Marks only show on explained rows, so a row is open exactly while expanded.
+  const toggleExplain = (index: number) => {
+    if (expanded === items[index].sentence) setExpanded(null)
+    else explainItem(index)
   }
   const selectedItem =
     selection?.ids.length === 1 ? items[selection.ids[0]] : undefined
@@ -162,9 +174,8 @@ export function FavoritesList({
                       {entry && (
                         <ExplainMark
                           active={open}
-                          onClick={() =>
-                            open ? setExpanded(null) : explainItem(index)
-                          }
+                          value={index}
+                          onClick={toggleExplain}
                         />
                       )}
                     </p>

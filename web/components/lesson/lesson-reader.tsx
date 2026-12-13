@@ -1,7 +1,7 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { ExplainPanel } from '@/components/explain/explain-panel'
 import { useLessonExplain } from '@/components/explain/use-explanations'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { SentenceMarks } from '@/components/lesson/sentence-marks'
@@ -34,6 +34,12 @@ import type { ReaderLesson } from '@/lib/schema'
 import type { SentenceMark } from '@/lib/sentence-marks'
 import { placeRecords } from '@/lib/sentence-records'
 import { buildTimeline, type TimedWord } from '@/lib/timeline'
+
+const ExplainPanel = dynamic(
+  () =>
+    import('@/components/explain/explain-panel').then((m) => m.ExplainPanel),
+  { ssr: false },
+)
 
 type PositionSource = 'playback' | 'seek' | 'passive'
 

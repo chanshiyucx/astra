@@ -27,7 +27,7 @@ export function getSession() {
 
 function publish(next: Session | null) {
   session = next
-  listeners.forEach((notify) => notify())
+  for (const notify of [...listeners]) notify()
 }
 
 /** The session still works in this tab when storage is disabled. */
@@ -43,14 +43,21 @@ export function expireSession(rejected: Session) {
   publish(null)
 }
 
+let unwatchToken: (() => void) | null = null
+
 export function subscribeSession(notify: () => void) {
+  if (listeners.size === 0) {
+    unwatchToken = watchLocal(TOKEN_KEY, () => {
+      const next = readSession()
+      if (next?.token !== session?.token) publish(next)
+    })
+  }
   listeners.add(notify)
-  const unwatch = watchLocal(TOKEN_KEY, () => {
-    const next = readSession()
-    if (next?.token !== session?.token) publish(next)
-  })
   return () => {
-    listeners.delete(notify)
-    unwatch()
+    if (!listeners.delete(notify)) return
+    if (listeners.size === 0) {
+      unwatchToken?.()
+      unwatchToken = null
+    }
   }
 }

@@ -26,7 +26,7 @@ import {
 } from '@/components/player/use-player'
 import { usePlayingLesson } from '@/components/shell/nav'
 import { scrollBehavior } from '@/lib/dom'
-import type { FavoriteLesson } from '@/lib/favorites/model'
+import type { FavoriteLesson, FavoriteSentence } from '@/lib/favorites/model'
 import {
   favoriteGroupId,
   spotOf,
@@ -43,13 +43,12 @@ import {
 } from '@/lib/playback'
 import { count } from '@/lib/plural'
 import { progressStore } from '@/lib/progress/local'
-import type { Sentence } from '@/lib/schema'
 import { indexAt } from '@/lib/timeline'
 
 type Props = {
   sections: FavoriteSection[]
   items: FavoriteItem[]
-  kept: Set<Sentence>
+  kept: Set<FavoriteSentence>
   onToggle: (lesson: FavoriteLesson, ids: number[]) => Promise<void>
 }
 
@@ -170,11 +169,15 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   })
 
   const position = cur === null ? null : `${cur}:${word}`
+  const findCurrentSentence = (container: HTMLDivElement) =>
+    cur === null
+      ? null
+      : container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`)
   const findCurrent = (container: HTMLDivElement) =>
     cur === null
       ? null
       : (container.querySelector<HTMLElement>('[data-current]') ??
-        container.querySelector<HTMLElement>(`[data-sentence="${cur}"]`))
+        findCurrentSentence(container))
   const { onManualScroll, resetManualScroll } = useAutoScroll(
     scrollRef,
     position,
@@ -392,8 +395,8 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         </ReaderScroll>
         <ReturnToCurrent
           scrollRef={scrollRef}
-          position={position}
-          find={findCurrent}
+          position={cur}
+          find={findCurrentSentence}
           onReturn={resetManualScroll}
         />
       </div>

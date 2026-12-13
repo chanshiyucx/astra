@@ -4,14 +4,14 @@ import { ChartVerticalRegular } from '@mingcute/react/core-regular/chart-vertica
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import { useNav } from '@/components/shell/nav'
+import { useNavActions } from '@/components/shell/nav'
 import { useToday } from '@/components/stats/use-today'
 import { cn } from '@/lib/cn'
 import { insetLeft, percent } from '@/lib/dom'
 import { noun } from '@/lib/plural'
 import { STATS_PATH } from '@/lib/routes'
-import { localDay, type StatsData } from '@/lib/stats/model'
-import { useStats, useStatsData } from '@/lib/stats/recorder'
+import { localDay, type DayStats } from '@/lib/stats/model'
+import { useStats, useStatsDays } from '@/lib/stats/recorder'
 import { currentStreak, formatDay, formatDuration } from '@/lib/stats/summary'
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -28,15 +28,15 @@ const EMPTY_WEEK = WEEK.map((label, i) => ({
 
 export function StatsEntry() {
   const pathname = usePathname()
-  const { setOpen, markStatsEntry, exitStats } = useNav()
+  const { setOpen, markStatsEntry, exitStats } = useNavActions()
   const today = useToday()
   const status = useStats((s) => s.status)
-  const data = useStatsData()
+  const days = useStatsDays()
   if (status === 'off') return null
   const active = pathname === STATS_PATH
   // Only once loaded and in the browser: the server render has no "today".
   // Until then the same layout shows placeholders, so the sidebar does not jump.
-  const glance = status === 'ready' && today ? glanceOf(data, today) : null
+  const glance = status === 'ready' && today ? glanceOf(days, today) : null
 
   return (
     <Link
@@ -153,12 +153,12 @@ function WeekStrip({
   )
 }
 
-function glanceOf(data: StatsData, today: Date) {
+function glanceOf(days: Record<string, DayStats>, today: Date) {
   const monday = today.getDate() - ((today.getDay() + 6) % 7)
   const todayKey = localDay(today)
   return {
-    todayMs: data.days[todayKey]?.ms ?? 0,
-    streak: currentStreak(data, today),
+    todayMs: days[todayKey]?.ms ?? 0,
+    streak: currentStreak({ days }, today),
     week: WEEK.map((label, i) => {
       const date = new Date(today.getFullYear(), today.getMonth(), monday + i)
       const key = localDay(date)
@@ -166,7 +166,7 @@ function glanceOf(data: StatsData, today: Date) {
         key: i,
         label,
         date: formatDay(key),
-        ms: data.days[key]?.ms ?? 0,
+        ms: days[key]?.ms ?? 0,
         isToday: key === todayKey,
         future: key > todayKey,
       }

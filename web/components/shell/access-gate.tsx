@@ -1,13 +1,18 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
 import { Suspense, useSyncExternalStore, type ReactNode } from 'react'
 import { FavoritesProvider } from '@/components/favorites/favorites-provider'
 import { Logo } from '@/components/shell/logo'
-import { TokenUnlock } from '@/components/shell/token-unlock'
 import { getSession, startSession, subscribeSession } from '@/lib/access'
 import { isUnauthorized } from '@/lib/api-client'
 import { fetchFavorites } from '@/lib/favorites/client'
+
+const TokenUnlock = dynamic(
+  () => import('@/components/shell/token-unlock').then((m) => m.TokenUnlock),
+  { ssr: false },
+)
 
 type Props = { requiresToken: boolean; children: ReactNode }
 
@@ -35,7 +40,9 @@ export function AccessGate({ requiresToken, children }: Props) {
       <main className="flex h-dvh flex-col items-center justify-center bg-surface px-6 pb-[12dvh]">
         {session === undefined ? (
           <div role="status">
-            <Logo className="motion-safe:animate-pulse" />
+            <span className="inline-flex motion-safe:animate-pulse">
+              <Logo />
+            </span>
             <Suspense fallback={<span className="sr-only">Loading</span>}>
               <LoadingLabel />
             </Suspense>

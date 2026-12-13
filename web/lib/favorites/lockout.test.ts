@@ -1,13 +1,46 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { afterEach, describe, it } from 'node:test'
 import {
   activeLockout,
   advanceLockoutRecord,
   BASE_LOCKOUT_MS,
+  clearLockout,
   EMPTY_LOCKOUT,
+  getLockout,
   LOCKOUT_THRESHOLD,
   MAX_LOCKOUT_MS,
+  recordFailedToken,
+  subscribeLockout,
 } from './lockout.ts'
+
+const key = 'astra.favorites-lockout'
+const storage = new Map<string, string>()
+const browser = new EventTarget()
+Object.defineProperties(globalThis, {
+  window: { configurable: true, value: browser },
+  localStorage: {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  },
+})
+
+/** Writes as another tab would: storage changes, this tab's module does not. */
+function writeFromOtherTab(record: typeof EMPTY_LOCKOUT, notify = false) {
+  storage.set(key, JSON.stringify(record))
+  if (notify)
+    browser.dispatchEvent(Object.assign(new Event('storage'), { key }))
+}
+
+const locked = (now: number) => ({
+  ...EMPTY_LOCKOUT,
+  lockoutCount: 1,
+  lockedUntil: now + BASE_LOCKOUT_MS,
+  durationMs: BASE_LOCKOUT_MS,
+})
 
 describe('token lockout state transitions', () => {
   it('locks after reaching the failed-attempt threshold', () => {
@@ -46,5 +79,48 @@ describe('token lockout state transitions', () => {
       MAX_LOCKOUT_MS,
       MAX_LOCKOUT_MS,
     ])
+  })
+})
+
+describe('shared lockout store', () => {
+  afterEach(() => {
+    clearLockout()
+    storage.clear()
+  })
+
+  it('rereads a lockout another tab stored while nothing was subscribed', () => {
+    assert.equal(getLockout(), null)
+    writeFromOtherTab(locked(Date.now()))
+    const unsubscribe = subscribeLockout(() => {})
+    try {
+      assert.notEqual(getLockout(), null)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('counts a failed attempt on top of the record another tab stored', () => {
+    assert.equal(getLockout(), null)
+    writeFromOtherTab({
+      ...EMPTY_LOCKOUT,
+      failedAttempts: LOCKOUT_THRESHOLD - 1,
+    })
+    recordFailedToken()
+    assert.equal(getLockout()?.durationMs, BASE_LOCKOUT_MS)
+  })
+
+  it('keeps the same snapshot when a storage event changes nothing', () => {
+    let notified = 0
+    const unsubscribe = subscribeLockout(() => notified++)
+    try {
+      writeFromOtherTab(locked(Date.now()), true)
+      const first = getLockout()
+      assert.notEqual(first, null)
+      writeFromOtherTab(JSON.parse(storage.get(key) ?? 'null'), true)
+      assert.equal(getLockout(), first)
+      assert.equal(notified, 2)
+    } finally {
+      unsubscribe()
+    }
   })
 })

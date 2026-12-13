@@ -20,13 +20,43 @@ export function writeLocal(key: string, value: string | null): void {
   }
 }
 
+const storageWatchers = new Map<string, Set<() => void>>()
+
+function handleStorageEvent(event: StorageEvent) {
+  if (event.key === null) {
+    for (const callbacks of storageWatchers.values()) {
+      for (const onChange of [...callbacks]) onChange()
+    }
+    return
+  }
+  const callbacks = storageWatchers.get(event.key)
+  if (!callbacks) return
+  for (const onChange of [...callbacks]) onChange()
+}
+
 /** Calls `onChange` when another tab changes `key` or clears storage. */
 export function watchLocal(key: string, onChange: () => void): () => void {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === key) onChange()
+  if (storageWatchers.size === 0) {
+    window.addEventListener('storage', handleStorageEvent)
   }
-  window.addEventListener('storage', onStorage)
-  return () => window.removeEventListener('storage', onStorage)
+  let callbacks = storageWatchers.get(key)
+  if (!callbacks) {
+    callbacks = new Set()
+    storageWatchers.set(key, callbacks)
+  }
+  callbacks.add(onChange)
+  let active = true
+  return () => {
+    if (!active) return
+    active = false
+    callbacks.delete(onChange)
+    if (callbacks.size === 0 && storageWatchers.get(key) === callbacks) {
+      storageWatchers.delete(key)
+      if (storageWatchers.size === 0) {
+        window.removeEventListener('storage', handleStorageEvent)
+      }
+    }
+  }
 }
 
 const envelope = z.object({ version: z.int(), state: z.unknown() })

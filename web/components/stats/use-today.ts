@@ -13,41 +13,57 @@ function readToday(): Date {
   return today
 }
 
+const listeners = new Set<() => void>()
+let controller: AbortController | null = null
+let timer = 0
+
+function notify() {
+  for (const onChange of [...listeners]) onChange()
+}
+
+function scheduleNextMidnight() {
+  const now = new Date()
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+  )
+  timer = window.setTimeout(
+    () => {
+      notify()
+      scheduleNextMidnight()
+    },
+    nextMidnight.getTime() - now.getTime() + 1000,
+  )
+}
+
 /** Rechecks the day just after the next midnight and whenever the page is shown again. */
 function subscribe(onChange: () => void): () => void {
-  const ac = new AbortController()
-  let timer = 0
-  const schedule = () => {
-    const now = new Date()
-    const nextMidnight = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-    )
-    timer = window.setTimeout(
-      () => {
-        onChange()
-        schedule()
+  if (listeners.size === 0) {
+    controller = new AbortController()
+    scheduleNextMidnight()
+    listen(
+      document,
+      {
+        visibilitychange: () => {
+          if (document.visibilityState !== 'visible') return
+          window.clearTimeout(timer)
+          notify()
+          scheduleNextMidnight()
+        },
       },
-      nextMidnight.getTime() - now.getTime() + 1000,
+      controller.signal,
     )
   }
-  schedule()
-  listen(
-    document,
-    {
-      visibilitychange: () => {
-        if (document.visibilityState !== 'visible') return
-        window.clearTimeout(timer)
-        onChange()
-        schedule()
-      },
-    },
-    ac.signal,
-  )
+  listeners.add(onChange)
   return () => {
-    ac.abort()
-    window.clearTimeout(timer)
+    if (!listeners.delete(onChange)) return
+    if (listeners.size === 0) {
+      controller?.abort()
+      controller = null
+      window.clearTimeout(timer)
+      timer = 0
+    }
   }
 }
 

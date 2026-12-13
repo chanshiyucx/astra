@@ -151,9 +151,14 @@ export function isEmpty(data: StatsData): boolean {
   )
 }
 
-export function mergeData(a: StatsData, b: StatsData): StatsData {
-  const days = { ...a.days }
-  for (const [date, day] of Object.entries(b.days)) {
+export function mergeDays(
+  a: Record<string, DayStats>,
+  b: Record<string, DayStats>,
+): Record<string, DayStats> {
+  const entries = Object.entries(b)
+  if (entries.length === 0) return a
+  const days = { ...a }
+  for (const [date, day] of entries) {
     const base = Object.hasOwn(days, date) ? days[date] : NO_DAY
     const hours = { ...base.hours }
     for (const [hour, ms] of Object.entries(day.hours)) {
@@ -161,6 +166,11 @@ export function mergeData(a: StatsData, b: StatsData): StatsData {
     }
     days[date] = { ms: base.ms + day.ms, hours }
   }
+  return days
+}
+
+export function mergeData(a: StatsData, b: StatsData): StatsData {
+  const days = mergeDays(a.days, b.days)
   const lessons = { ...a.lessons }
   for (const [id, lesson] of Object.entries(b.lessons)) {
     const base = Object.hasOwn(lessons, id) ? lessons[id] : NO_LESSON

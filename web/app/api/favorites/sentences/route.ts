@@ -1,5 +1,5 @@
 import { audioUrl, getCatalog, getLesson } from '@/lib/content'
-import type { FavoriteLesson } from '@/lib/favorites/model'
+import { toFavoriteSentence, type FavoriteLesson } from '@/lib/favorites/model'
 import { openFavorites } from '@/lib/favorites/store'
 import { jsonNoStore } from '@/lib/http'
 import { lessonNumber } from '@/lib/schema'
@@ -27,8 +27,8 @@ export async function GET(request: Request) {
           number: lessonNumber(entry.dir),
           title: entry.title,
           audio: audioUrl(entry, lesson),
-          sentences: lesson.sentences.filter(
-            (s) => placed.has(s.id) && s.start !== null,
+          sentences: lesson.sentences.flatMap((s) =>
+            placed.has(s.id) && s.start !== null ? [toFavoriteSentence(s)] : [],
           ),
         }
       }),

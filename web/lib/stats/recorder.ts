@@ -7,10 +7,12 @@ import {
   advancePass,
   isEmpty,
   mergeData,
+  mergeDays,
   NO_DATA,
   recordListening,
   recordPass,
   splitBatch,
+  type DayStats,
   type Interval,
   type StatsData,
   type StatsDelta,
@@ -254,6 +256,16 @@ export function useStatsData(): StatsData {
     (data, extra) => (extra && !isEmpty(extra) ? mergeData(data, extra) : data),
     server ?? NO_DATA,
   )
+}
+
+/** Merges only day totals, skipping per-lesson interval merges for day-only views. */
+export function useStatsDays(): Record<string, DayStats> {
+  const server = useStats((s) => s.server?.days ?? NO_DATA.days)
+  const outbox = useStats((s) => s.outbox?.days ?? null)
+  const pending = useStats((s) => s.pending.days)
+  let days = server
+  if (outbox) days = mergeDays(days, outbox)
+  return mergeDays(days, pending)
 }
 
 export function usePendingStats(): boolean {

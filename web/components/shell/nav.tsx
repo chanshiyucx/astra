@@ -17,20 +17,22 @@ import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/cn'
 import { listen } from '@/lib/dom'
 
-type Nav = {
+type NavActions = {
   markStatsEntry: () => void
   exitStats: () => void
-  open: boolean
   setOpen: (open: boolean) => void
 }
 
-type Playing = {
-  playingLesson: string | null
-  setPlayingLesson: (id: string | null) => void
+type Nav = NavActions & {
+  open: boolean
 }
 
-const NavContext = createContext<Nav | null>(null)
-const PlayingContext = createContext<Playing | null>(null)
+const NavOpenContext = createContext<boolean | null>(null)
+const NavActionsContext = createContext<NavActions | null>(null)
+const PlayingLessonContext = createContext<string | null | undefined>(undefined)
+const SetPlayingLessonContext = createContext<
+  ((id: string | null) => void) | null
+>(null)
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -46,39 +48,52 @@ export function NavProvider({ children }: { children: ReactNode }) {
     else router.replace('/')
   }
   return (
-    <NavContext value={{ open, setOpen, markStatsEntry, exitStats }}>
-      <PlayingProvider>{children}</PlayingProvider>
-    </NavContext>
+    <NavActionsContext value={{ setOpen, markStatsEntry, exitStats }}>
+      <NavOpenContext value={open}>
+        <PlayingProvider>{children}</PlayingProvider>
+      </NavOpenContext>
+    </NavActionsContext>
   )
 }
 
 function PlayingProvider({ children }: { children: ReactNode }) {
   const [playingLesson, setPlayingLesson] = useState<string | null>(null)
   return (
-    <PlayingContext value={{ playingLesson, setPlayingLesson }}>
-      {children}
-    </PlayingContext>
+    <SetPlayingLessonContext value={setPlayingLesson}>
+      <PlayingLessonContext value={playingLesson}>
+        {children}
+      </PlayingLessonContext>
+    </SetPlayingLessonContext>
   )
 }
 
-export function useNav(): Nav {
-  const nav = use(NavContext)
-  if (!nav) throw new Error('useNav must be used inside <NavProvider>')
-  return nav
+export function useNavActions(): NavActions {
+  const actions = use(NavActionsContext)
+  if (!actions)
+    throw new Error('useNavActions must be used inside <NavProvider>')
+  return actions
 }
 
-function usePlayingContext(): Playing {
-  const playing = use(PlayingContext)
-  if (!playing) throw new Error('usePlaying must be used inside <NavProvider>')
-  return playing
+export function useNav(): Nav {
+  const open = use(NavOpenContext)
+  const actions = useNavActions()
+  if (open === null) throw new Error('useNav must be used inside <NavProvider>')
+  return { open, ...actions }
 }
 
 export function usePlayingLessonId(): string | null {
-  return usePlayingContext().playingLesson
+  const playingLesson = use(PlayingLessonContext)
+  if (playingLesson === undefined) {
+    throw new Error('usePlayingLessonId must be used inside <NavProvider>')
+  }
+  return playingLesson
 }
 
 export function usePlayingLesson(lessonId: string | null) {
-  const { setPlayingLesson } = usePlayingContext()
+  const setPlayingLesson = use(SetPlayingLessonContext)
+  if (!setPlayingLesson) {
+    throw new Error('usePlayingLesson must be used inside <NavProvider>')
+  }
   useEffect(() => {
     if (!lessonId) return
     setPlayingLesson(lessonId)
@@ -173,7 +188,7 @@ function useSwipeLeft(onSwipe: () => void) {
 }
 
 export function CloseSidebar() {
-  const { setOpen } = useNav()
+  const { setOpen } = useNavActions()
   return (
     <IconButton
       onClick={() => setOpen(false)}

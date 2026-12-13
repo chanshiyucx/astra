@@ -88,7 +88,8 @@ export function Transcript({
                   {explained.has(id) && (
                     <ExplainMark
                       active={id === explaining}
-                      onClick={() => onExplain(id)}
+                      value={id}
+                      onClick={onExplain}
                     />
                   )}
                 </Fragment>

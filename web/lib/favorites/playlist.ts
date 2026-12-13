@@ -1,10 +1,9 @@
 import type { FavoriteSpot } from '../progress/model.ts'
-import type { Sentence } from '../schema.ts'
-import type { FavoriteLesson } from './model.ts'
+import type { FavoriteLesson, FavoriteSentence } from './model.ts'
 
 export type FavoriteItem = {
   lesson: FavoriteLesson
-  sentence: Sentence
+  sentence: FavoriteSentence
   start: number
   end: number
   starts: number[]
@@ -80,7 +79,7 @@ export function playlistSignature(groups: FavoriteLesson[]): string {
 
 function toFavoriteItem(
   lesson: FavoriteLesson,
-  sentence: Sentence,
+  sentence: FavoriteSentence,
 ): FavoriteItem {
   const timed = sentence.words.flatMap((w, i) =>
     w.start === null ? [] : [{ start: w.start, end: w.end, i }],

@@ -3,7 +3,7 @@
 import { LeftRegular } from '@mingcute/react/core-regular/left'
 import { RightRegular } from '@mingcute/react/core-regular/right'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNav } from '@/components/shell/nav'
+import { useNavActions } from '@/components/shell/nav'
 import { Notice } from '@/components/shell/notice'
 import { Bars } from '@/components/stats/bars'
 import { Card } from '@/components/stats/card'
@@ -42,7 +42,7 @@ function StatsTitle() {
 }
 
 function StatsBack() {
-  const { exitStats } = useNav()
+  const { exitStats } = useNavActions()
   return (
     <button
       type="button"
@@ -243,7 +243,7 @@ function StatsReady({
             highlight={month ?? (thisYear ? today.getMonth() : null)}
             unit={hours ? 'hours' : 'minutes'}
             selected={month}
-            onPick={(m) => setMonth(m === month ? null : m)}
+            onPick={(m) => setMonth((prev) => (prev === m ? null : m))}
           />
         </Card>
         <Card
