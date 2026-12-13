@@ -10,7 +10,7 @@ type ProgressApi = {
     data: ProgressData,
     keepalive: boolean,
   ) => Promise<ProgressData>
-  isUnauthorized: (error: unknown) => boolean
+  shouldStop: (error: unknown) => boolean
 }
 
 /** One session per unlocked page. Both GET and POST return the merged progress. */
@@ -71,7 +71,7 @@ export function createProgressSync(api: ProgressApi) {
       succeeded = true
     } catch (error) {
       if (signal.aborted) return
-      if (api.isUnauthorized(error)) {
+      if (api.shouldStop(error)) {
         stop()
         return
       }

@@ -4,10 +4,12 @@ import {
   advancePass,
   applyDelta,
   heardSentences,
+  mergeData,
   mergeIntervals,
   NO_DATA,
   NO_STATS,
   recordListening,
+  splitBatch,
   statsDeltaSchema,
   statsSchema,
   type Interval,
@@ -55,6 +57,29 @@ describe('recordListening', () => {
 })
 
 describe('applyDelta', () => {
+  it('deduplicates across long offline retries and compacts sequential uploads', () => {
+    const data = recordListening(NO_DATA, 'a', [0, 5000], at(1))
+    const stream = crypto.randomUUID()
+    const first = { id: stream + ':1', ...data }
+    const legacy = { id: 'old', ...data }
+    let stats = applyDelta(applyDelta(NO_STATS, legacy), first)
+    for (let i = 2; i <= 105; i++)
+      stats = applyDelta(stats, { id: stream + ':' + i, ...data })
+    assert.equal(applyDelta(stats, first), stats)
+    assert.equal(applyDelta(stats, legacy), stats)
+    assert.equal(stats.applied.length, 2)
+    assert.equal(stats.lessons.a.ms, 106 * 5000)
+  })
+
+  it('still recognizes an offline retry after 1000 other pages upload', () => {
+    const data = recordListening(NO_DATA, 'a', [0, 1000], at(1))
+    const first = { id: crypto.randomUUID() + ':1', ...data }
+    let stats = applyDelta(NO_STATS, first)
+    for (let i = 0; i < 1000; i++)
+      stats = applyDelta(stats, { id: crypto.randomUUID() + ':1', ...data })
+    assert.equal(applyDelta(stats, first), stats)
+  })
+
   it('counts an upload once when it is retried', () => {
     const delta = statsDeltaSchema.parse({
       id: 'a',
@@ -89,7 +114,7 @@ describe('applyDelta', () => {
   })
 
   it('refuses an upload with too many stretches for one lesson', () => {
-    const heard = Array.from({ length: 2001 }, (_, i) => [
+    const heard: Interval[] = Array.from({ length: 2001 }, (_, i) => [
       i * 1000,
       i * 1000 + 100,
     ])
@@ -99,10 +124,32 @@ describe('applyDelta', () => {
       lessons: { l1: { ms: 1, heard, passes: 0 } },
     }
     assert.equal(statsDeltaSchema.safeParse(delta).success, false)
+    const [batch, rest] = splitBatch(delta)
+    assert.ok(statsDeltaSchema.safeParse({ id: 'b', ...batch }).success)
+    assert.deepEqual(mergeData(batch, rest).lessons, delta.lessons)
   })
 })
 
 describe('heardSentences', () => {
+  it('handles sparse intervals and overlapping or reordered sentence spans', () => {
+    assert.equal(
+      heardSentences(
+        [
+          [0, 500],
+          [1200, 1600],
+          [2100, 2300],
+        ],
+        [
+          { start: 1200, end: 1800 },
+          { start: 0, end: 1000 },
+          { start: 0, end: 1600 },
+          { start: 2000, end: 2500 },
+          { start: 0, end: 0 },
+        ],
+      ),
+      3,
+    )
+  })
   it('counts sentences heard at least halfway', () => {
     const spans = [
       { start: 0, end: 1000 },

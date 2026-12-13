@@ -1,16 +1,18 @@
 import { useSyncExternalStore } from 'react'
 import { createStore, useStore } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { persist } from 'zustand/middleware'
+import { localSnapshot } from '../storage.ts'
 import {
   fromV1,
   hasProgress,
+  localProgressSchema,
   mergeProgress,
   NO_PROGRESS,
+  progressV1Schema,
   sameFavoriteSpot,
   trimLessons,
   type FavoriteSpot,
   type ProgressData,
-  type ProgressV1,
 } from './model.ts'
 
 type Progress = ProgressData & {
@@ -95,21 +97,18 @@ export const progressStore = createStore<Progress>()(
     {
       name: 'astra.progress',
       version: 2,
-      storage: createJSONStorage(() => localStorage),
+      storage: localSnapshot(2, localProgressSchema, {
+        migrate(old) {
+          const migrated = fromV1(progressV1Schema.parse(old))
+          return { ...migrated, dirty: hasProgress(migrated) }
+        },
+      }),
       partialize: ({ lesson, lessons, favorites, dirty }) => ({
         lesson,
         lessons,
         favorites,
         dirty,
       }),
-      // Progress from before syncing is uploaded once syncing starts.
-      migrate: (old, version) => {
-        if (version >= 2) {
-          return old
-        }
-        const migrated = fromV1((old ?? {}) as ProgressV1)
-        return { ...migrated, dirty: hasProgress(migrated) }
-      },
       // Defer hydration to match the server render.
       skipHydration: true,
     },

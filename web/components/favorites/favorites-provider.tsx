@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { getSession } from '@/lib/access'
-import { isUnauthorized, isUnavailable } from '@/lib/api-client'
+import { isNotConfigured, isUnauthorized } from '@/lib/api-client'
 import {
   fetchFavoriteLessons,
   fetchFavorites,
@@ -19,11 +19,13 @@ import {
 import {
   applyChange,
   NO_FAVORITES,
+  placeFavorites,
   toggleChange,
   type FavoriteLesson,
   type Favorites,
   type FavoritesChange,
 } from '@/lib/favorites/model'
+import type { Sentence } from '@/lib/schema'
 
 export type FavoritesStatus = 'loading' | 'ready' | 'off' | 'error'
 
@@ -33,13 +35,16 @@ const RESOLVED = Promise.resolve()
 
 type FavoritesContextValue = {
   favorites: Favorites
+  groups: FavoriteLesson[] | null
+  playable: Map<string, number>
+  kept: Set<Sentence>
   status: FavoritesStatus
   toggle: (
     lesson: string,
     sentences: { id: number; text: string }[],
     ids: number[],
   ) => Promise<void>
-  loadLessons: (signal: AbortSignal) => Promise<FavoriteLesson[] | null>
+  loadLessons: (signal: AbortSignal) => Promise<void>
 }
 
 const Context = createContext<FavoritesContextValue | null>(null)
@@ -57,6 +62,20 @@ export function FavoritesProvider({
   const [status, setStatus] = useState<FavoritesStatus>(
     initialFavorites ? 'ready' : 'loading',
   )
+  const [groups, setGroups] = useState<FavoriteLesson[] | null>(null)
+  // Keep removed rows for undo, but never offer a sidebar jump to a missing track.
+  const playable = new Map<string, number>()
+  const kept = new Set<Sentence>()
+  for (const group of groups ?? []) {
+    const placed = placeFavorites(
+      favorites.lessons[group.id] ?? [],
+      group.sentences,
+    )
+    playable.set(group.id, placed.size)
+    for (const sentence of group.sentences) {
+      if (placed.has(sentence.id)) kept.add(sentence)
+    }
+  }
   const favoritesRef = useRef(favorites)
   const confirmed = useRef(favorites)
   const pending = useRef<PendingChange[]>([])
@@ -81,7 +100,7 @@ export function FavoritesProvider({
     setStatus('ready')
   })
   const onLoadError = useEffectEvent((error: unknown) => {
-    if (isUnavailable(error)) {
+    if (isNotConfigured(error)) {
       setStatus('off')
     } else {
       if (!isUnauthorized(error)) console.error(error)
@@ -94,19 +113,34 @@ export function FavoritesProvider({
     if (initialFavorites) return
     const controller = new AbortController()
     const { signal } = controller
-    fetchFavorites({ signal }).then(
-      (next) => {
-        if (!signal.aborted) {
-          onLoaded(next)
-        }
-      },
-      (error: unknown) => {
-        if (!signal.aborted) {
-          onLoadError(error)
-        }
-      },
-    )
-    return () => controller.abort()
+    let loading = false
+    let timer: ReturnType<typeof setTimeout>
+    const load = async () => {
+      if (loading) return
+      loading = true
+      clearTimeout(timer)
+      try {
+        const next = await fetchFavorites({ signal })
+        if (signal.aborted) return
+        window.removeEventListener('online', load)
+        onLoaded(next)
+      } catch (error) {
+        if (signal.aborted) return
+        onLoadError(error)
+        // Only an explicit configuration error or an expired session stops retries.
+        if (isNotConfigured(error)) window.removeEventListener('online', load)
+        else if (!isUnauthorized(error)) timer = setTimeout(load, 30000)
+      } finally {
+        loading = false
+      }
+    }
+    window.addEventListener('online', load)
+    void load()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      window.removeEventListener('online', load)
+    }
   }, [initialFavorites])
 
   const toggle: FavoritesContextValue['toggle'] = async (
@@ -160,16 +194,27 @@ export function FavoritesProvider({
   }
 
   const loadLessons: FavoritesContextValue['loadLessons'] = async (signal) => {
-    await queue.current
-    signal.throwIfAborted()
-    if (status !== 'ready') {
-      return null
+    if (status !== 'ready') return
+    // A retained player can still accept edits while the snapshot is loading.
+    // Retry if a write started after the read, even if it already completed.
+    for (;;) {
+      const writes = queue.current
+      await writes
+      signal.throwIfAborted()
+      const snapshot = await fetchFavoriteLessons(signal)
+      signal.throwIfAborted()
+      if (writes !== queue.current) continue
+      confirmed.current = snapshot.favorites
+      publishFavorites()
+      setGroups(snapshot.groups)
+      return
     }
-    return fetchFavoriteLessons(signal)
   }
 
   return (
-    <Context value={{ favorites, status, toggle, loadLessons }}>
+    <Context
+      value={{ favorites, groups, kept, playable, status, toggle, loadLessons }}
+    >
       {children}
     </Context>
   )

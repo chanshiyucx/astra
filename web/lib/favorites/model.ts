@@ -53,8 +53,10 @@ export function applyChange(
   let next: Favorite[]
   if (on) {
     const added = new Map(sentences.map((s) => [s.sentence, { ...s, at }]))
+    // A previous alignment may have used this id for a different sentence.
+    const keys = new Set([...added.values()].map(favoriteKey))
     next = [
-      ...current.filter((f) => !added.has(f.sentence)),
+      ...current.filter((f) => !keys.has(favoriteKey(f))),
       ...added.values(),
     ].sort((a, b) => a.sentence - b.sentence)
   } else {

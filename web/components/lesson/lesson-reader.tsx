@@ -107,13 +107,13 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
 
   // An explicit play or seek can reclaim focus from another device even
   // within the same sentence. The store skips writes when neither changed.
-  const rememberPosition = () => {
+  const rememberPosition = (position = sentence.current) => {
     if (!loaded) return
     const state = progressStore.getState()
-    if (sentence.current === undefined) {
+    if (position === undefined) {
       state.setLesson(lessonId)
     } else {
-      state.saveLesson(lessonId, sentence.current)
+      state.saveLesson(lessonId, position)
     }
   }
 
@@ -126,7 +126,8 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       source === 'seek' ||
       (source === 'playback' && changed && start !== undefined)
     ) {
-      rememberPosition()
+      // Seeking into the intro explicitly resets a previously saved sentence.
+      rememberPosition(start ?? 0)
     }
   }
 

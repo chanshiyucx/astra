@@ -3,7 +3,7 @@ import { z } from 'zod'
 /** A stretch of a lesson's audio in milliseconds, start before end. */
 export type Interval = [number, number]
 
-const intervalSchema = z
+export const intervalSchema = z
   .tuple([z.number().nonnegative(), z.number().nonnegative()])
   .refine(([start, end]) => start < end)
 
@@ -31,25 +31,30 @@ const dataShape = {
   lessons: z.record(z.string().min(1).max(200), lessonSchema),
 }
 
+export const statsDataSchema = z.object(dataShape)
+
 export const statsSchema = z.object({
   schema: z.literal(1),
   ...dataShape,
-  /** Ids of the latest uploads, so a retried upload counts once. */
+  /** Legacy ids and the latest acknowledged id per sequential uploader. */
   applied: z.array(z.string()),
 })
 
-/**
- * Limits apply to an upload only: the stored file grows by merging uploads, and
- * a limit it could outgrow would make it unreadable.
- */
-export const statsDeltaSchema = z
-  .object({ id: z.string().min(1).max(100), ...dataShape })
-  .refine(
-    ({ days, lessons }) =>
-      Object.keys(days).length <= 400 &&
-      Object.keys(lessons).length <= 500 &&
-      Object.values(lessons).every(({ heard }) => heard.length <= 2000),
-  )
+const MAX_DAYS = 400
+const MAX_LESSONS = 500
+const MAX_INTERVALS = 2000
+
+// A locally restored batch can exceed the server's per-request limits.
+export const batchSchema = z.object({
+  id: z.string().min(1).max(100),
+  ...dataShape,
+})
+export const statsDeltaSchema = batchSchema.refine(
+  ({ days, lessons }) =>
+    Object.keys(days).length <= MAX_DAYS &&
+    Object.keys(lessons).length <= MAX_LESSONS &&
+    Object.values(lessons).every(({ heard }) => heard.length <= MAX_INTERVALS),
+)
 
 export type Stats = z.infer<typeof statsSchema>
 export type StatsDelta = z.infer<typeof statsDeltaSchema>
@@ -62,7 +67,10 @@ export const NO_DATA: StatsData = { days: {}, lessons: {} }
 const NO_DAY: DayStats = { ms: 0, hours: {} }
 const NO_LESSON: LessonStats = { ms: 0, heard: [], passes: 0 }
 
-const KEEP_APPLIED = 100
+// Uploads from one page are serialized. A new page gets a fresh UUID,
+// so two tabs can never allocate the same sequence number.
+const sequencedId =
+  /^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}):([1-9]\d{0,14})$/
 /** Gaps this small come from timer jitter, not from skipped audio. */
 const MERGE_GAP_MS = 250
 
@@ -98,6 +106,36 @@ export function heardSentences(
   }).length
 }
 
+// Split long offline histories without counting a lesson's totals twice.
+// The day and lesson projections are additive and can be uploaded independently.
+export function splitBatch(data: StatsData): [StatsData, StatsData] {
+  const days = Object.entries(data.days)
+  const lessons = Object.entries(data.lessons)
+  const batch: StatsData = {
+    days: Object.fromEntries(days.slice(0, MAX_DAYS)),
+    lessons: {},
+  }
+  const rest: StatsData = {
+    days: Object.fromEntries(days.slice(MAX_DAYS)),
+    lessons: Object.fromEntries(lessons.slice(MAX_LESSONS)),
+  }
+  for (const [id, lesson] of lessons.slice(0, MAX_LESSONS)) {
+    batch.lessons[id] = lesson
+    if (lesson.heard.length > MAX_INTERVALS) {
+      batch.lessons[id] = {
+        ...lesson,
+        heard: lesson.heard.slice(0, MAX_INTERVALS),
+      }
+      rest.lessons[id] = {
+        ms: 0,
+        passes: 0,
+        heard: lesson.heard.slice(MAX_INTERVALS),
+      }
+    }
+  }
+  return [batch, rest]
+}
+
 export function isEmpty(data: StatsData): boolean {
   return (
     Object.keys(data.days).length === 0 &&
@@ -129,13 +167,26 @@ export function mergeData(a: StatsData, b: StatsData): StatsData {
 
 /** Adds an upload to the stored stats once, however often it is sent. */
 export function applyDelta(stats: Stats, { id, ...data }: StatsDelta): Stats {
-  if (stats.applied.includes(id)) {
-    return stats
+  const match = sequencedId.exec(id)
+  const applied = [...stats.applied]
+  if (match) {
+    const [, stream, sequence] = match
+    const index = applied.findIndex((entry) => entry.startsWith(stream + ':'))
+    if (index >= 0) {
+      if (Number(applied[index].slice(stream.length + 1)) >= Number(sequence))
+        return stats
+      applied[index] = id
+    } else {
+      applied.push(id)
+    }
+  } else {
+    if (applied.includes(id)) return stats
+    applied.push(id)
   }
   return {
     schema: 1,
     ...mergeData(stats, data),
-    applied: [...stats.applied, id].slice(-KEEP_APPLIED),
+    applied,
   }
 }
 

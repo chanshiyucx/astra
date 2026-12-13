@@ -3,11 +3,13 @@ import { expireSession, getSession } from './access.ts'
 export class HttpError extends Error {
   readonly url: string
   readonly status: number
+  readonly code?: string
 
-  constructor(url: string, status: number) {
+  constructor(url: string, status: number, code?: string) {
     super(`${url}: HTTP ${status}`)
     this.url = url
     this.status = status
+    this.code = code
   }
 }
 
@@ -15,8 +17,12 @@ export function isUnauthorized(error: unknown): boolean {
   return error instanceof HttpError && error.status === 401
 }
 
-export function isUnavailable(error: unknown): boolean {
-  return error instanceof HttpError && error.status === 503
+export function isNotConfigured(error: unknown): boolean {
+  return (
+    error instanceof HttpError &&
+    error.status === 503 &&
+    error.code === 'NOT_CONFIGURED'
+  )
 }
 
 /** Calls one of the site's own APIs with the stored token; throws HttpError on failure. */
@@ -43,7 +49,16 @@ export async function callApi(
     if (res.status === 401 && session && !requestInit.signal?.aborted) {
       expireSession(session)
     }
-    throw new HttpError(url, res.status)
+    // A proxy can return the same HTTP status without our application code.
+    const body: unknown = await res.json().catch(() => null)
+    const code =
+      body &&
+      typeof body === 'object' &&
+      'code' in body &&
+      typeof body.code === 'string'
+        ? body.code
+        : undefined
+    throw new HttpError(url, res.status, code)
   }
   return res.json()
 }

@@ -11,7 +11,11 @@ import { jsonNoStore } from '@/lib/user-data'
 import { commitWithRetry } from '@/lib/versioned'
 
 /** The stats, plus how many sentences of each lesson listened to were heard. */
-async function respond({ days, lessons }: Stats) {
+async function respond(request: Request, { days, lessons }: Stats) {
+  // Background sync needs only the committed snapshot. Older clients still
+  // request the full response, including sentence counts.
+  if (new URL(request.url).searchParams.has('compact'))
+    return jsonNoStore({ stats: { days, lessons }, lessons: [] })
   const catalog = await getCatalog()
   const summaries = await Promise.all(
     catalog.lessons
@@ -37,7 +41,7 @@ export async function GET(request: Request) {
   if (error) {
     return error
   }
-  return respond((await store.read()).value)
+  return respond(request, (await store.read()).value)
 }
 
 /** Adds one upload of listening; uploads carry an id, so a retry is not counted twice. */
@@ -46,11 +50,14 @@ export async function POST(request: Request) {
   if (error) {
     return error
   }
-  const delta = statsDeltaSchema.safeParse(
-    await request.json().catch(() => null),
-  )
+  const body: unknown = await request.json().catch(() => undefined)
+  if (body === undefined) return jsonNoStore({ error: 'bad request' }, 400)
+  const delta = statsDeltaSchema.safeParse(body)
   if (!delta.success) {
-    return jsonNoStore({ error: 'bad request' }, 400)
+    return jsonNoStore(
+      { error: 'bad request', code: 'INVALID_STATS_DELTA' },
+      400,
+    )
   }
   const next = await commitWithRetry(store, (stats) =>
     applyDelta(stats, delta.data),
@@ -58,5 +65,5 @@ export async function POST(request: Request) {
   if (!next) {
     return jsonNoStore({ error: 'stats kept changing, try again' }, 409)
   }
-  return respond(next)
+  return respond(request, next)
 }

@@ -15,9 +15,9 @@ import { cn } from '@/lib/cn'
 import {
   flushStats,
   refreshStats,
+  usePendingStats,
   useStats,
   useStatsData,
-  useSynced,
 } from '@/lib/stats/recorder'
 import {
   currentStreak,
@@ -98,15 +98,17 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
 }
 
 function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
+  const summaries = useStats((s) => s.lessons)
+  // A new snapshot without counts (after an upload) asks for them again.
+  const staleFor = useStats((s) => (s.summariesStale ? s.server : null))
   // Sentence counts are worked out on the server, so bring them up to date.
   useEffect(() => {
     const controller = new AbortController()
     void refreshStats(controller.signal)
     return () => controller.abort()
-  }, [])
+  }, [staleFor])
 
   const data = useStatsData()
-  const summaries = useStats((s) => s.lessons)
   const [today] = useState(() => new Date())
   const years = statsYears(data, today)
   const [year, setYear] = useState(today.getFullYear())
@@ -159,6 +161,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
         </div>
       }
     >
+      <RejectedBatches />
       <div className="grid grid-cols-2 gap-2.5 @min-[480px]:gap-3 @min-[590px]:grid-cols-4">
         <Tile label="累计听力">
           <Duration ms={summary.totalMs} />
@@ -227,7 +230,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
         </Card>
       </div>
 
-      <LessonTable catalog={catalog} data={data} summaries={summaries} />
+      <LessonTable catalog={catalog} data={data} summaries={summaries ?? []} />
     </StatsShell>
   )
 }
@@ -260,6 +263,35 @@ function Duration({ ms }: { ms: number }) {
   )
 }
 
+function RejectedBatches() {
+  const batches = useStats((s) => s.rejected)
+  if (!batches.length) return null
+  const download = () => {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(batches, null, 2)], {
+        type: 'application/json',
+      }),
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'astra-stats-rejected.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return (
+    <p role="status" className="text-sm text-subtle">
+      {batches.length} 批听力记录被服务器拒收，未计入统计。
+      <button
+        type="button"
+        className="ml-2 text-accent hover:underline"
+        onClick={download}
+      >
+        导出
+      </button>
+    </p>
+  )
+}
+
 function SyncButton() {
   const syncedAt = useStats((s) => s.syncedAt)
   const retry = useStats((s) => !!s.outbox)
@@ -267,8 +299,11 @@ function SyncButton() {
     syncedAt === null
       ? null
       : new Date(performance.timeOrigin + syncedAt).toLocaleTimeString('zh-CN')
-  const synced = useSynced()
+  const pending = usePendingStats()
+  const rejected = useStats((s) => s.rejected.length)
   const uploading = useStats((s) => s.uploading)
+  if (!pending && !uploading && rejected > 0) return null
+  const synced = !pending
   const label = uploading
     ? '同步中'
     : synced

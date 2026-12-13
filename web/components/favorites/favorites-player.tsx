@@ -301,6 +301,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         const next = nextAfter(i, loop.getLoop())
         go(next < items.length ? next : i)
       } else {
+        progressStore.getState().saveFavorite(spotOf(items[i]))
         playAudio(audio)
       }
     } else {

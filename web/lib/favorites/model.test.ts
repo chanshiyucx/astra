@@ -52,6 +52,40 @@ describe('applyChange', () => {
 })
 
 describe('placeFavorites', () => {
+  it('keeps moved and unmatched favorites when a new sentence reuses an id', () => {
+    const original: Favorites = {
+      schema: 1,
+      lessons: { l1: [{ sentence: 1, text: 'A', at: AT }] },
+    }
+    const sentences = [
+      { id: 1, text: 'B' },
+      { id: 2, text: 'A' },
+    ]
+    const added = applyChange(
+      original,
+      toggleChange('l1', original.lessons.l1, sentences, [1]),
+      AT,
+    )
+    assert.deepEqual(
+      [...placeFavorites(added.lessons.l1, sentences).keys()].sort(),
+      [1, 2],
+    )
+    const removed = applyChange(
+      added,
+      toggleChange('l1', added.lessons.l1, sentences, [2]),
+      AT,
+    )
+    assert.deepEqual(removed.lessons.l1, [{ sentence: 1, text: 'B', at: AT }])
+    assert.deepEqual(
+      applyChange(
+        added,
+        toggleChange('l1', added.lessons.l1, sentences, [1]),
+        AT,
+      ),
+      original,
+    )
+  })
+
   it('finds a favorite by its text when the sentence ids moved', () => {
     const placed = placeFavorites(
       [{ sentence: 1, text: 'b', at: AT }],

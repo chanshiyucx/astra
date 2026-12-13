@@ -3,7 +3,6 @@
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
 
 // Stop waiting on a slow network and fall back to this device's progress.
@@ -14,13 +13,12 @@ export function ResumeLesson({ lessons }: { lessons: string[] }) {
   const loaded = useProgressLoaded()
   const lesson = useProgress((s) => s.lesson?.id ?? null)
   const remoteChecked = useProgress((s) => s.remoteChecked)
-  const { status } = useFavoritesContext()
+
   const [timedOut, setTimedOut] = useState(false)
 
   // Opening a lesson makes it the newest, so resuming from stale local
   // progress before the server answers would overwrite other devices.
-  const settled =
-    timedOut || (status === 'ready' ? remoteChecked : status !== 'loading')
+  const settled = timedOut || remoteChecked
 
   useEffect(() => {
     const timer = setTimeout(() => setTimedOut(true), SYNC_WAIT_MS)

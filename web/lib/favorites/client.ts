@@ -1,8 +1,8 @@
+import { z } from 'zod'
 import { callApi } from '@/lib/api-client'
 import {
   favoriteLessonsSchema,
   favoritesSchema,
-  type FavoriteLesson,
   type Favorites,
   type FavoritesChange,
 } from '@/lib/favorites/model'
@@ -38,9 +38,12 @@ export async function saveFavoriteChange(
   return favoritesSchema.parse(body)
 }
 
-export async function fetchFavoriteLessons(
-  signal?: AbortSignal,
-): Promise<FavoriteLesson[]> {
-  const body = await callFavorites('/sentences', { signal })
-  return favoriteLessonsSchema.parse(body)
+const snapshotSchema = z.object({
+  favorites: favoritesSchema,
+  groups: favoriteLessonsSchema,
+})
+
+export async function fetchFavoriteLessons(signal?: AbortSignal) {
+  const body = await callFavorites('/sentences?snapshot', { signal })
+  return snapshotSchema.parse(body)
 }

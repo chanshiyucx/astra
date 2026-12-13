@@ -41,7 +41,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   const favoritesAt = useProgress((s) => s.displayedFavorite)
   const setLesson = useProgress((s) => s.setLesson)
   const jumpFavorites = useProgress((s) => s.jumpFavorites)
-  const { favorites, status } = useFavoritesContext()
+  const { favorites, groups, playable, status } = useFavoritesContext()
   const onFavorites = pathname === FAVORITES_PATH
   // The stats page sits outside both tabs.
   const onStats = pathname === STATS_PATH
@@ -109,13 +109,16 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           <ul className="space-y-0.5">
             {onFavorites
               ? lessons.map((lesson) => {
-                  const count = favorites.lessons[lesson.id]?.length ?? 0
+                  // Stored favorites stand in until the playable groups load.
+                  const count = groups
+                    ? (playable.get(lesson.id) ?? 0)
+                    : (favorites.lessons[lesson.id]?.length ?? 0)
                   const active = countsReady && lesson.id === favoritesAt
                   return (
                     <li key={lesson.id}>
                       <button
                         type="button"
-                        disabled={!countsReady || count === 0}
+                        disabled={!countsReady || !groups || count === 0}
                         aria-current={active ? 'location' : undefined}
                         onClick={(event) => {
                           setLesson(lesson.id)

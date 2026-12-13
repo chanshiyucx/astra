@@ -26,6 +26,11 @@ const dataShape = {
   favorites: z.object({ spot: favoriteSpotSchema.nullable(), at }).nullable(),
 }
 
+export const localProgressSchema = z.object({
+  ...dataShape,
+  dirty: z.boolean(),
+})
+
 export const progressSchema = z.object({ schema: z.literal(1), ...dataShape })
 
 /** Limits apply to an upload only, as for stats: merging already keeps the file small. */
@@ -127,11 +132,12 @@ export function mergeProgress(a: ProgressData, b: ProgressData): ProgressData {
 }
 
 /** Progress saved before syncing existed. Its changes count as oldest, so any synced progress wins. */
-export type ProgressV1 = {
-  lesson?: string | null
-  lessons?: Record<string, LessonSpot>
-  favorites?: FavoriteSpot | null
-}
+export const progressV1Schema = z.object({
+  lesson: z.string().nullish(),
+  lessons: dataShape.lessons.optional(),
+  favorites: favoriteSpotSchema.nullish(),
+})
+export type ProgressV1 = z.infer<typeof progressV1Schema>
 
 export function fromV1(old: ProgressV1): ProgressData {
   return {

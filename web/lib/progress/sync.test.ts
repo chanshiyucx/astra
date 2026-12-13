@@ -33,7 +33,7 @@ function session(
   const sync = createProgressSync({
     fetchProgress: async () => NO_PROGRESS,
     uploadProgress: async (data) => data,
-    isUnauthorized: () => false,
+    shouldStop: () => false,
     ...overrides,
   })
   t.after(sync.stop)
@@ -47,6 +47,38 @@ describe('progress sync', () => {
   })
 
   afterEach(() => mock.timers.reset())
+
+  it('finishes hydration with broken or malformed storage and preserves the bad copy', async () => {
+    for (const bad of [
+      '{',
+      JSON.stringify({ version: 2, state: { lessons: null } }),
+    ]) {
+      storage.set('astra.progress', bad)
+      await progressStore.persist.rehydrate()
+      assert.equal(progressStore.persist.hasHydrated(), true)
+      assert.deepEqual(progressStore.getState().lessons, {})
+      assert.equal(storage.get('astra.progress.invalid'), bad)
+    }
+  })
+
+  it('migrates legacy progress and never executes persisted store fields', async () => {
+    storage.set(
+      'astra.progress',
+      JSON.stringify({
+        version: 1,
+        state: {
+          lesson: 'a',
+          lessons: { a: { ms: 100, at: 1 } },
+          saveLesson: null,
+        },
+      }),
+    )
+    await progressStore.persist.rehydrate()
+    const state = progressStore.getState()
+    assert.equal(state.dirty, true)
+    assert.deepEqual(state.lessons.a, { ms: 100, at: 0 })
+    assert.equal(typeof state.saveLesson, 'function')
+  })
 
   it('persists pending edits until acknowledged and resends after a reload', async (t) => {
     const pending = Promise.withResolvers<ProgressData>()
@@ -154,7 +186,7 @@ describe('progress sync', () => {
     const uploadProgress = t.mock.fn(async () => {
       throw new Error('locked')
     })
-    const sync = session(t, { uploadProgress, isUnauthorized: () => true })
+    const sync = session(t, { uploadProgress, shouldStop: () => true })
     progressStore.getState().setLesson('a')
     await sync.refresh()
     progressStore.getState().setLesson('b')
@@ -248,4 +280,21 @@ describe('progress sync', () => {
     await sync.refresh()
     assert.equal(onChange.mock.callCount(), 0)
   })
+})
+
+it('continues in memory when the browser blocks storage', async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')!
+  t.after(() => {
+    Object.defineProperty(globalThis, 'localStorage', original)
+  })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('denied')
+    },
+  })
+  await progressStore.persist.rehydrate()
+  progressStore.getState().saveLesson('intro', 0)
+  assert.equal(progressStore.persist.hasHydrated(), true)
+  assert.equal(progressStore.getState().lessons.intro.ms, 0)
 })

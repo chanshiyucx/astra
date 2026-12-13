@@ -4,10 +4,8 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { FavoritesPlayer } from '@/components/favorites/favorites-player'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
-import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
 import { buildPlaylist, playlistSignature } from '@/lib/favorites/playlist'
 import { useProgressLoaded } from '@/lib/progress/local'
-import type { Sentence } from '@/lib/schema'
 
 export function FavoritesReader() {
   const { status } = useFavoritesContext()
@@ -20,14 +18,10 @@ export function FavoritesReader() {
   return status === 'ready' ? <FavoritesPlaylist /> : <ReaderSkeleton />
 }
 
-type PlaylistState =
-  | { status: 'loading' | 'failed' }
-  | { status: 'ready'; groups: FavoriteLesson[] }
-
 function FavoritesPlaylist() {
-  const { loadLessons, favorites, toggle } = useFavoritesContext()
+  const { loadLessons, groups, kept, toggle } = useFavoritesContext()
   const loaded = useProgressLoaded()
-  const [playlist, setPlaylist] = useState<PlaylistState>({ status: 'loading' })
+  const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const load = useEffectEvent(loadLessons)
 
@@ -35,30 +29,23 @@ function FavoritesPlaylist() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    load(signal).then(
-      (groups) => {
-        if (groups && !signal.aborted) {
-          setPlaylist({ status: 'ready', groups })
-        }
-      },
-      (error: unknown) => {
-        if (!signal.aborted) {
-          console.error(error)
-          setPlaylist({ status: 'failed' })
-        }
-      },
-    )
+    load(signal).catch((error: unknown) => {
+      if (!signal.aborted) {
+        console.error(error)
+        setFailed(true)
+      }
+    })
     return () => controller.abort()
   }, [attempt])
 
-  if (playlist.status === 'failed') {
+  if (failed) {
     return (
       <Notice>
         <p role="alert">收藏没有加载出来。</p>
         <button
           type="button"
           onClick={() => {
-            setPlaylist({ status: 'loading' })
+            setFailed(false)
             setAttempt((n) => n + 1)
           }}
           className="mt-3 rounded-lg px-3 py-1.5 font-medium text-accent hover:bg-overlay"
@@ -68,10 +55,9 @@ function FavoritesPlaylist() {
       </Notice>
     )
   }
-  if (playlist.status !== 'ready' || !loaded) {
+  if (!groups || !loaded) {
     return <ReaderSkeleton />
   }
-  const { groups } = playlist
   const { items, sections } = buildPlaylist(groups)
   if (items.length === 0) {
     return (
@@ -79,13 +65,6 @@ function FavoritesPlaylist() {
         还没有收藏的句子。在课文里选中句子点「收藏」，或在播放时按 F。
       </Notice>
     )
-  }
-
-  // Keep removed rows available for undo.
-  const kept = new Set<Sentence>()
-  for (const g of groups) {
-    const placed = placeFavorites(favorites.lessons[g.id] ?? [], g.sentences)
-    g.sentences.forEach((s) => placed.has(s.id) && kept.add(s))
   }
 
   return (

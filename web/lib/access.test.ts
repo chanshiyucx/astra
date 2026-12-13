@@ -6,7 +6,7 @@ import {
   startSession,
   subscribeSession,
 } from './access.ts'
-import { callApi, isUnauthorized, isUnavailable } from './api-client.ts'
+import { callApi, isNotConfigured, isUnauthorized } from './api-client.ts'
 import { NO_FAVORITES } from './favorites/model.ts'
 
 const key = 'astra.favorites-token'
@@ -90,8 +90,18 @@ describe('shared access token', () => {
       isUnauthorized,
     )
     status = 503
-    await assert.rejects(callApi('/api/favorites'), isUnavailable)
+    await assert.rejects(
+      callApi('/api/favorites'),
+      (error: unknown) => !isNotConfigured(error),
+    )
     assert.equal(getSession(), current)
+  })
+
+  it('only treats an explicit configuration response as disabled', async (t) => {
+    t.mock.method(globalThis, 'fetch', async () =>
+      Response.json({ code: 'NOT_CONFIGURED' }, { status: 503 }),
+    )
+    await assert.rejects(callApi('/api/progress'), isNotConfigured)
   })
 
   it('observes changes from other tabs, including clearing all storage', (t) => {

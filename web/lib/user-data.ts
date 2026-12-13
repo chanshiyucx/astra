@@ -1,6 +1,6 @@
 import 'server-only'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { AwsClient } from 'aws4fetch'
 import { NextResponse } from 'next/server'
@@ -33,7 +33,12 @@ export async function openUserFile<T>(
 > {
   const store = createStore(file)
   if (!store) {
-    return { error: jsonNoStore({ error: 'not configured' }, 503) }
+    return {
+      error: jsonNoStore(
+        { error: 'not configured', code: 'NOT_CONFIGURED' },
+        503,
+      ),
+    }
   }
   if (!(await checkToken(request))) {
     return { error: jsonNoStore({ error: 'wrong or missing token' }, 401) }
@@ -173,12 +178,28 @@ function localStore<T>({ key, parse, empty }: UserFile<T>): VersionedStore<T> {
       return { value: text === null ? empty : parse(JSON.parse(text)), version }
     },
     async write(value, version) {
-      if ((await load()).version !== version) {
-        return false
-      }
       await mkdir(dirname(file), { recursive: true })
-      await writeFile(file, serialize(value))
-      return true
+      // An exclusive staging file serializes local writers across dev workers.
+      // Readers always see a complete document, even during a write.
+      const staging = file + '.tmp'
+      const handle = await open(staging, 'wx').catch(
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === 'EEXIST') return null
+          throw error
+        },
+      )
+      if (!handle) return false
+      let committed = false
+      try {
+        if ((await load()).version !== version) return false
+        await handle.writeFile(serialize(value))
+        await rename(staging, file)
+        committed = true
+        return true
+      } finally {
+        await handle.close()
+        if (!committed) await rm(staging, { force: true })
+      }
     },
   }
 }

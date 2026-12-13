@@ -36,5 +36,10 @@ export async function GET(request: Request) {
         }
       }),
   )
-  return jsonNoStore(found.filter((l) => l !== null && l.sentences.length > 0))
+  const groups = found.filter((l) => l !== null && l.sentences.length > 0)
+  return jsonNoStore(
+    new URL(request.url).searchParams.has('snapshot')
+      ? { favorites, groups }
+      : groups,
+  )
 }
