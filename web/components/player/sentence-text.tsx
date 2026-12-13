@@ -87,7 +87,7 @@ export const SentenceText = memo(function SentenceText({
           className={cn(
             'cursor-pointer rounded-sm transition-[background-color,box-shadow] duration-100',
             current
-              ? 'bg-accent/20 shadow-underline ring-2 ring-accent/20 duration-75'
+              ? 'bg-accent/30 shadow-underline ring-2 ring-accent/30 duration-75'
               : 'hover:bg-accent/12 hover:ring-2 hover:ring-accent/12',
           )}
         >
@@ -110,7 +110,7 @@ export const SentenceText = memo(function SentenceText({
       }
       className={cn(
         '-mx-1 rounded-md box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
-        currentWord >= 0 && 'bg-accent/7 dark:bg-accent/10',
+        currentWord >= 0 && 'bg-overlay',
         focused && 'bg-iris/14 dark:bg-iris/18',
         dimmed && 'opacity-40 hover:opacity-75',
         favorite &&
