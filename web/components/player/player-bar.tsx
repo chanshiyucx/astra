@@ -46,7 +46,6 @@ export function PlayerBar({
   pendingA: number | null
   onSeek: (ms: number) => void
 }) {
-  const [remaining, setRemaining] = useState(false)
   const [preview, setPreview] = useState<number | null>(null)
   const [draft, setDraft] = useState<number | null>(null)
   const [time, setTime] = useState(0)
@@ -93,20 +92,11 @@ export function PlayerBar({
           : null
       }
       status={
-        <button
-          type="button"
-          className="-mr-2 h-10 min-w-11 rounded-lg px-2 whitespace-nowrap transition-colors hover:bg-overlay hover:text-text"
-          aria-label={remaining ? 'Show total time' : 'Show time left'}
-          onClick={() => setRemaining(!remaining)}
-        >
+        <span className="whitespace-nowrap">
           <span className="text-text">{formatTime(position)}</span>
           <span className="max-xs:hidden"> / </span>
-          <span className="max-xs:block">
-            {remaining
-              ? '−' + formatTime(Math.ceil(duration - position))
-              : formatTime(duration)}
-          </span>
-        </button>
+          <span className="max-xs:block">{formatTime(duration)}</span>
+        </span>
       }
       {...controls}
     >

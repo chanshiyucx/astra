@@ -1,5 +1,6 @@
 'use client'
 
+import { AIFilled } from '@mingcute/react/core-filled/ai'
 import { StarFilled } from '@mingcute/react/core-filled/star'
 import { RepeatRegular } from '@mingcute/react/core-regular/repeat'
 import { StarRegular } from '@mingcute/react/core-regular/star'
@@ -28,13 +29,18 @@ export function SelectionActions({
   allFavorited,
   onLoop,
   onFavorite,
+  onExplain = null,
 }: {
   menu: SelectionMenu
   allFavorited: boolean
   onLoop: () => void
   onFavorite: (() => void) | null
+  /** Offered for a single sentence only. */
+  onExplain?: (() => void) | null
 }) {
   const pillRef = useRef<HTMLDivElement>(null)
+  const hasFavorite = Boolean(onFavorite)
+  const hasExplain = Boolean(onExplain)
 
   // Clamp by the pill's rendered width, before paint, so it stays inside the text column.
   useLayoutEffect(() => {
@@ -43,7 +49,7 @@ export function SelectionActions({
     const pad = Math.min(el.offsetWidth / 2, menu.boxWidth / 2)
     const clamped = Math.min(Math.max(menu.x, pad), menu.boxWidth - pad)
     el.style.left = `${clamped}px`
-  }, [menu.x, menu.boxWidth, allFavorited, onFavorite])
+  }, [menu.x, menu.boxWidth, allFavorited, hasFavorite, hasExplain])
 
   return (
     <div
@@ -74,6 +80,12 @@ export function SelectionActions({
               Favorite
             </>
           )}
+        </SelectionButton>
+      )}
+      {onExplain && (
+        <SelectionButton onClick={onExplain}>
+          <AIFilled size={14} aria-hidden />
+          Explain
         </SelectionButton>
       )}
     </div>

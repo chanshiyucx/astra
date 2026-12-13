@@ -1,11 +1,14 @@
 'use client'
 
 import { Fragment, useRef, type MouseEvent } from 'react'
+import { ExplainMark } from '@/components/explain/explain-panel'
+import { phraseRanges } from '@/components/explain/phrase'
 import {
   SelectionActions,
   useSentenceSelection,
 } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
+import type { ExplanationEntry } from '@/lib/explain/model'
 import { loopMarks, type LoopState } from '@/lib/playback'
 import type { ReaderLesson } from '@/lib/schema'
 
@@ -19,6 +22,12 @@ type Props = {
   onWordClick: (ms: number) => void
   onLoopSelection: (firstId: number, lastId: number) => void
   onFavoriteSelection: ((ids: number[]) => void) | null
+  explained: ReadonlyMap<number, ExplanationEntry>
+  /** The sentence the explanation panel shows. */
+  explaining: number | null
+  /** Whether Explain is offered for a sentence: new or already explained. */
+  canExplain: (id: number) => boolean
+  onExplain: (id: number) => void
 }
 
 export function Transcript({
@@ -31,6 +40,10 @@ export function Transcript({
   onWordClick,
   onLoopSelection,
   onFavoriteSelection,
+  explained,
+  explaining,
+  canExplain,
+  onExplain,
 }: Props) {
   const sentences = new Map(lesson.sentences.map((s) => [s.id, s]))
   const boxRef = useRef<HTMLDivElement>(null)
@@ -76,8 +89,16 @@ export function Transcript({
                     sentence={sentences.get(id)!}
                     currentWord={id === currentSentence ? currentWord : -1}
                     favorite={favorites.has(id)}
+                    focused={id === explaining}
+                    phrases={phraseRanges(explained.get(id))}
                     {...loopMarks(loop, spanIndex.get(id) ?? -1)}
                   />
+                  {explained.has(id) && (
+                    <ExplainMark
+                      active={id === explaining}
+                      onClick={() => onExplain(id)}
+                    />
+                  )}
                 </Fragment>
               ))}
             </p>
@@ -93,6 +114,11 @@ export function Transcript({
           onFavorite={
             onFavoriteSelection
               ? () => onFavoriteSelection(selection.ids)
+              : null
+          }
+          onExplain={
+            selection.ids.length === 1 && canExplain(selection.first)
+              ? () => onExplain(selection.first)
               : null
           }
         />

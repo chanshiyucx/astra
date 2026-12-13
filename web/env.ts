@@ -11,6 +11,10 @@ export const env = createEnv({
     R2_BUCKET: z.string().default('astra'),
     // Leave token validation to the favorites API.
     FAVORITES_TOKEN: z.string().optional(),
+
+    // Sentence explanations; without a key the Explain action is hidden.
+    GEMINI_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().default('gemini-4-hydrogen'),
   },
   experimental__runtimeEnv: process.env,
   emptyStringAsUndefined: true,

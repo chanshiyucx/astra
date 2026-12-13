@@ -164,6 +164,7 @@ export function useLoop(count: number) {
     markB: (i: number | null) => commit(markLoopB(ref.current, i, count)),
     setRange: (first: number, last: number) =>
       commit(setRangeLoop(first, last, count)),
+    clear: () => commit(NO_LOOP),
     exitRange: () => commit(exitRangeLoop(ref.current)),
     follow: (i: number) => commit(followLoop(ref.current, i, count)),
   }
@@ -234,6 +235,7 @@ export type PlayerKeys = {
   markB: () => void
   toggleFavorite: () => void
   exitRange: () => void
+  explain?: () => void
 }
 
 export function usePlayerKeys(keys: PlayerKeys) {
@@ -250,7 +252,7 @@ export function usePlayerKeys(keys: PlayerKeys) {
     if (
       !playFromLesson &&
       (target?.closest(
-        'aside, input, select, textarea, [contenteditable], [role="slider"]',
+        '#lesson-sidebar, input, select, textarea, [contenteditable], [role="slider"]',
       ) ||
         (e.key === ' ' && target?.closest('button, a')))
     ) {
@@ -265,6 +267,7 @@ export function usePlayerKeys(keys: PlayerKeys) {
       b: keys.markB,
       f: keys.toggleFavorite,
       Escape: keys.exitRange,
+      ...(keys.explain && { e: keys.explain }),
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     const action = actions[key]

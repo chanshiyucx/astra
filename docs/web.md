@@ -8,7 +8,7 @@ pipeline ──▶ pipeline/library/ ──同步──▶ R2（自定义域名�
                          Vercel 上的 Next.js ──读取─┘   浏览器 <audio> 直接从 R2 播放
 ```
 
-- **收藏的句子**、**播放进度**和**学习统计**是仅有的由网页写入的数据：同一个桶里的 `user/favorites.json`、`user/progress.json` 和 `user/stats.json`，由 `/api/favorites`、`/api/progress`、`/api/stats` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5、6、9 节）。
+- **收藏的句子**、**播放进度**、**学习统计**和**句子解析**是仅有的由网页写入的数据：同一个桶里的 `user/favorites.json`、`user/progress.json`、`user/stats.json` 和 `user/explanations/<课程>.json`，由 `/api/favorites`、`/api/progress`、`/api/stats`、`/api/explain` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5、6、9、10 节）。
 - **代码和内容分开发布**。新增一课只需跑完流程，再运行 `./sync_r2.sh` 同步到 R2，不用改代码。
 - 页面在服务端读取 `catalog.json` 和 `alignment.json`，用 `"use cache"` 缓存：课程列表 `minutes`，单课 `days`。浏览器只直接请求音频，`<audio>` 播放跨域文件不需要 CORS，所以 R2 不用配置 CORS 规则。
 - 构建时 `generateStaticParams` 会把已有课程预渲染成静态页。之后新增的课程第一次访问时按需渲染并缓存，列表按缓存策略重新验证。想立即生效就在 Vercel 重新部署。读取 R2 的 `fetch` 都加了 `cache: "no-store"`，缓存只由 `"use cache"` 管理；否则 `fetch` 的结果会另外存进 `.next/cache`，而 Vercel 会在两次构建之间保留它，重新部署后仍可能读到旧内容。
@@ -27,6 +27,7 @@ lessons/<dir>/audio.mp3         与对齐时使用的音频为同一文件
 user/favorites.json             收藏，由网页写入，格式见第 5 节
 user/progress.json              播放进度，由网页写入，格式见第 6 节
 user/stats.json                 学习统计，由网页写入，格式见第 9 节
+user/explanations/<slug>.json   每课的句子解析，由网页写入，格式见第 10 节
 ```
 
 `user/` 只属于网页：`sync_r2.sh` 推送和拉取都排除它，镜像推送时也不会删掉它。
@@ -51,6 +52,7 @@ web/
     api/favorites/sentences/route.ts  收藏页的数据：每句的原文、单词时间和音频地址
     api/stats/route.ts       统计接口：GET 读全部，POST 加一次上传，都要口令。后台同步用 ?compact 跳过句数计算
     api/progress/route.ts    进度接口：GET 读，POST 合并一台设备的进度并返回结果，都要口令
+    api/explain/route.ts     解析接口：GET 读若干课的解析，POST 取一句的解析（没有就调用 Gemini 生成并保存），DELETE 删除一条，都要口令
     lessons/[id]/page.tsx    按 slug 查 catalog，读取数据并渲染 LessonReader
   components/
     shell/
@@ -71,9 +73,13 @@ web/
       favorites-reader.tsx  收藏页加载、重试和播放列表
       favorites-list.tsx    收藏句子、星标按钮和选中文字后的菜单
       favorites-player.tsx  跨课连续播放、循环、分段进度条和位置恢复
+    explain/
+      explain-panel.tsx      解析面板（宽屏在右侧，其他宽度停在播放栏上方）、解析内容和句末的 ✦ 标记
+      use-explanations.ts    读取解析、发起解析请求和面板状态
+      phrase.ts              词组底纹的样式和词组在原句中的位置
     lesson/
       lesson-reader.tsx      单课播放、循环和位置恢复
-      favorite-marks.tsx     正文右侧的收藏刻度
+      sentence-marks.tsx     正文右侧的收藏和解析标记，相近的合并
       transcript.tsx         正文段落、句子和选中文字后的菜单
     stats/
       stats-sync.tsx        读入统计、每分钟和页面隐藏时上传
@@ -98,6 +104,13 @@ web/
       model.ts               收藏格式、修改规则和按原文重新定位
       playlist.ts            收藏播放列表、句子时间和位置恢复
       store.ts               打开 user/favorites.json（server-only）
+    explain/
+      model.ts               解析格式、清理模型输出、按原文定位和高亮范围
+      prompt.ts              提示词、示例和结构化输出的 schema
+      gemini.ts              调用 Gemini generateContent（server-only）
+      retry.ts               判断 Gemini 请求是否重试、需要等待多久
+      client.ts              浏览器端解析 API
+      store.ts               定义解析文件 user/explanations/<slug>.json（server-only）
     stats/
       model.ts               统计格式、合并、区间和整遍判定
       summary.ts             按年汇总、连续天数、时长格式
@@ -111,6 +124,7 @@ web/
     api-client.ts            收藏、进度和统计共用的请求封装，统一处理口令和 HTTP 错误
     versioned.ts             带版本的读改写与冲突重试
     playback.ts              循环、预卷和切句规则
+    sentence-marks.ts        滚动条旁标记的合并与点击顺序
     progress/
       model.ts               进度格式和合并规则（逐项保留较新的）
       local.ts               本机的进度（zustand + persist）：当前课程、每课位置、收藏页位置
@@ -142,7 +156,8 @@ web/
   - 与单句循环互斥，开启一个会替换另一个。
 - 当前词离开视野中部时自动滚动；手动滚动后 4 秒内不自动跟随。
 - 收藏的句子在每行下半部画一道金色荧光笔底纹（背景图），可以和当前句的底色叠在一起。
-- 正文区最右侧有一列金色短刻度，一条对应一句收藏，高度百分比 = 这句的开始时间 / 整课时长（不是它在正文里的位置）。悬停显示原句；点刻度跳到这句并把正文滚过去，播放状态不变：在播放就从这句接着播，暂停着就只移过去。
+- 正文区最右侧有一列标记：收藏的句子是金色短刻度，有解析的句子是紫色 ✦（同时收藏和解析的显示 ✦）。高度百分比 = 这句的开始时间 / 整课时长（不是它在正文里的位置）。悬停显示完整的原句（超过约 18rem 宽就换行，不截断；靠近上下两端的标记，提示往远离边缘的方向展开）；点标记跳到这句并把正文滚过去，播放状态不变：在播放就从这句接着播，暂停着就只移过去。
+- 屏幕上相距不到 16px（一个点击区域）的标记合并成一个，放在其中第一句的位置；其中有解析的句子就显示 ✦。悬停显示下一次点击要去的句子，下面一行是「+N more nearby」（还有几句）；连续点击依次跳过组里的每一句，到最后一句后回到第一句。按窗口实际高度计算，窗口变矮时合并得更多（`lib/sentence-marks.ts`）。
 
 ## 5. 收藏
 
@@ -295,6 +310,8 @@ cd web && pnpm install && pnpm dev
   | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | R2 → 管理 API 令牌 → 创建令牌，权限选「对象读和写」，只限 `astra` 桶 |
   | `FAVORITES_TOKEN` | 自己定的口令，至少 16 个字符，例如 `openssl rand -base64 24` 的输出 |
   | `R2_BUCKET` | 可选，默认 `astra` |
+  | `GEMINI_KEY` | 可选，Gemini API key；不设置就不提供新的解析，已有的解析照常显示 |
+  | `GEMINI_MODEL` | 可选，默认 `gemini-4-hydrogen` |
 
   本地想直接读写线上的收藏，把同样的变量写进 `web/.env.local`（已被 git 忽略）。
 - 构建时会读取 `catalog.json`，所以要先运行 `./sync_r2.sh` 同步。同步后线上列表最多 1 小时内更新，重新部署可以立即生效。
@@ -347,3 +364,40 @@ cd web && pnpm install && pnpm dev
 - `lessons[].heard` 是听过的时间区间，合并重叠（间隔 250 毫秒以内也合并），所以一遍听完只剩一段。听过的句数由接口按当前的对齐结果现算，不存。
 - 长期离线时按每批 400 天、500 课、每课 2000 段拆分，多出的部分留给下一次同步。拆分同一课时，时长和遍数只在首批计入。数量上限只检查每次上传，不检查存下的文件：文件靠合并上传不断变大，给它设一个可能超过的上限，超过后整份文件就读不出来了。
 - 存在哪和收藏相同（第 5 节的表），开发时没有 R2 密钥就写本地 `pipeline/library/user/stats.json`。
+
+## 10. 句子解析
+
+**操作**：在正文中选中一句（或句中的几个词），浮出菜单里点「Explain」；或按 E 解析当前句。选中跨了几句时不出现这个按钮。首次解析成功后自动收藏，以便在收藏页复习。请求失败、打开已有解析或重新生成都不会改动收藏。取消收藏不删除解析，重新收藏后解析还在。
+
+**显示**：
+- 宽度 ≥ 1280px 时解析面板在阅读区右侧，否则停在播放栏上方（最高半屏），不遮挡播放栏，打开时把这句滚到可见处。面板里有原句（解析出的词组下半部有一道紫色底纹，和词组卡片里的一样）、播放这句（清除已有循环，播完停下；之后开了循环就按循环走）和循环这句，同一行右侧依次是收藏星标、重新生成和删除，悬停有提示，下面是译文、词组卡片和语法说明。重新生成和删除都要点两次：第一次按钮变成「Regenerate?」（紫色）或「Delete?」（红色），再点才执行；移开焦点、按 Esc 或等 4 秒都会取消。删除期间保留原解析，暂时禁用重新生成和删除。删除或重新生成失败时显示错误并保留原解析。删除成功后面板留在这句，可以重新解析。标题栏左边是关闭，右边的 ‹ › 在本课解析过的句子之间切换；切换时面板不动，只有内容淡入。
+- 解析过的句子末尾有紫色 ✦，点它打开面板；面板对应的句子加一层淡紫底色。
+- 解析过的句子在正文里也给词组加上和面板相同的紫色底纹（样式共用 `components/explain/phrase.ts`）；句子同时被收藏时，词组处的底纹换成不透明的紫色（和金色收藏底纹一样高），金色底纹在词组处变成紫色、过了词组再变回金色，两种颜色不会叠成混色。
+- 收藏页的句子有解析时同样显示 ✦，点开在句子下面展开解析，不带原句和播放按钮。卡片底部左边是解析日期，右边是重新生成和删除，和解析面板一样要点两次确认。收藏页选中一句时浮窗也有「Explain」：已有解析就展开，没有就在句子下面加载新的解析；若这句已被取消收藏（还留在列表里），会重新收藏。
+
+**请求**：`GET /api/explain` 在服务端按整课定位，每次最多返回 100 门课的 `[当前句子 id, 原始解析记录]` 列表，收藏页按当前 id 查找，避免重复原文串到另一句。`POST /api/explain` 只带课程 slug 和句子 id，原文和上下文由服务端从对齐结果读取。返回 `{ entry, created }`，仅首次生成成功时 `created` 为真。服务端用同一条规则（`placeFavorites`：先按 id，再按原文）找这句的解析，所以重新对齐后搬了 id 的解析也算已有：已有解析直接返回，不调用模型；`regenerate: true` 时重新生成，覆盖的正是页面上显示的那条，不会在旧 id 下留下一条隐藏的旧解析。`DELETE /api/explain` 带课程 slug 和解析保存时的句子 id 与原文，删除这一条，不改动收藏。没有 `GEMINI_KEY` 时新请求返回 503（`code: EXPLAIN_OFF`），选区菜单不出现「Explain」。
+
+**提示词**（`lib/explain/prompt.ts`）：系统指令说明读者（以中文为母语、B1–B2）、只解析目标句、挑什么样的词组、跳过什么，并要求宁缺毋滥；接着是一组完整的示例问答，再是本句：课程标题、前两句和后一句作为上下文、目标句。用结构化输出（`responseJsonSchema`）约束格式：词组最多 4 个，每个正好 2 个例句（`MAX_CHUNKS`、`EXAMPLES_PER_CHUNK`，清理时用的是同两个常量）；`note` 和 `grammar` 没有值得说的就是 `null`。thinking 设为 `low`，`temperature` 0.4。默认模型是 `gemini-4-hydrogen`：同样的提示词下，它比 `gemini-3.8-flash` 更少凑数（简单句会返回空列表），代价是偶尔要等十来秒；用 `GEMINI_MODEL` 可以换别的模型。
+
+Gemini 只强制数组长度，不强制字符串长度，所以服务端再清理一遍（`cleanExplanation`）：去掉首尾空白，词组最多 4 个、例句最多 2 个，`surface` 必须按单词边界匹配原句（大小写和弯直引号可以不同）。匹配不到或与已高亮的词组重叠时保留卡片，跳过该处高亮。
+
+读取解析遇到网络错误或临时服务端错误，在线时等 2 秒重试一次，离线时等恢复联网后重试一次。Gemini 请求每次最多等 25 秒，网络错误、5xx 或返回格式不合格时重试一次。429 按 `Retry-After` 等待，未指定时等 1 秒，超过 5 秒就放弃自动重试。其他 4xx 不重试。
+
+**格式**（`lib/explain/model.ts`）：
+
+```json
+{ "schema": 1, "items": [
+  { "sentence": 14, "text": "Now it’s back into the kitchen to grab my Thermos on the way out the door.",
+    "at": "2026-12-13T14:49:02.000Z", "model": "gemini-4-hydrogen", "prompt": 1,
+    "result": {
+      "translation": "现在得回厨房拿上保温杯，顺便就出门了。",
+      "chunks": [{ "phrase": "on the way out the door", "surface": "on the way out the door",
+                   "meaning": "在出门的时候", "note": "口语极常见……",
+                   "examples": [{ "en": "Grab your keys on the way out the door.", "zh": "出门顺便拿上钥匙。" }] }],
+      "grammar": null } }
+] }
+```
+
+- 每课一个文件，按句子 id 排序。和收藏一样以 `(sentence, text)` 识别，重新对齐后先看原 id 处的原文，不一致就找原文相同的另一句。
+- `prompt` 是提示词的版本号，改了提示词或格式的含义就加一，以后可以找出旧版本生成的解析。
+- 写入用 ETag 条件写入和重试，和收藏相同；存在哪也和收藏相同（第 5 节的表），开发时没有 R2 密钥就写本地 `pipeline/library/user/explanations/`。

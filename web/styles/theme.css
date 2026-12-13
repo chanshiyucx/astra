@@ -24,6 +24,9 @@
 
   --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
 
+  --shadow-sheet: 0 -10px 30px -14px
+    light-dark(hsl(248deg 19% 40% / 0.35), hsl(0deg 0% 0% / 0.6));
+
   --shadow-card:
     0 1px 2px light-dark(hsl(248deg 19% 40% / 0.06), hsl(0deg 0% 0% / 0.2)),
     0 6px 20px -10px

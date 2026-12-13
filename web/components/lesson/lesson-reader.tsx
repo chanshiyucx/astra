@@ -1,11 +1,10 @@
 'use client'
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { ExplainPanel } from '@/components/explain/explain-panel'
+import { useLessonExplain } from '@/components/explain/use-explanations'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
-import {
-  FavoriteMarks,
-  type FavoriteMark,
-} from '@/components/lesson/favorite-marks'
+import { SentenceMarks } from '@/components/lesson/sentence-marks'
 import { Transcript } from '@/components/lesson/transcript'
 import { PlayerBar } from '@/components/player/player-bar'
 import { ReturnToCurrent } from '@/components/player/return-to-current'
@@ -29,6 +28,7 @@ import {
   useProgressLoaded,
 } from '@/lib/progress/local'
 import type { ReaderLesson } from '@/lib/schema'
+import type { SentenceMark } from '@/lib/sentence-marks'
 import { buildTimeline, type TimedWord } from '@/lib/timeline'
 
 type PositionSource = 'playback' | 'seek' | 'passive'
@@ -63,7 +63,11 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const toggleFavorites = (ids: number[]) =>
     void toggle(lessonId, lesson.sentences, ids)
 
+  const explain = useLessonExplain(lessonId, lesson.sentences)
   const targetRef = useRef<number | null>(null)
+  // Set by the explain panel's Play: pause when this time (ms) is reached.
+  // Any seek or loop replaces it.
+  const stopAtRef = useRef<number | null>(null)
   const [active, setActive] = useState<TimedWord>()
   const current = active?.span ?? 0
 
@@ -128,6 +132,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       return
     }
     resetManualScroll()
+    stopAtRef.current = null
     const word = positionAudio(audio, ms, restore ? 'passive' : 'seek', exact)
     loop.follow(word?.span ?? 0)
     if (play) {
@@ -140,6 +145,18 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       return
     }
     const activeLoop = loop.getLoop()
+    const stopAt = activeLoop ? null : stopAtRef.current
+    stopAtRef.current = stopAt
+    if (
+      stopAt !== null &&
+      !audio.paused &&
+      !audio.seeking &&
+      audio.currentTime * 1000 >= stopAt
+    ) {
+      stopAtRef.current = null
+      audio.pause()
+      return
+    }
     if (
       activeLoop &&
       (ended ||
@@ -189,6 +206,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     if (!audio) {
       return
     }
+    stopAtRef.current = null
     if (audio.paused) {
       rememberPosition()
       playAudio(audio)
@@ -210,6 +228,17 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       loop.getLoop(),
     )
     seek(spans[target].start)
+  }
+
+  /** Plays one sentence and pauses at its end. */
+  const playSentence = (id: number) => {
+    const index = spanIndex.get(id)
+    if (index === undefined) {
+      return
+    }
+    loop.clear()
+    seek(spans[index].start, { play: true })
+    stopAtRef.current = spans[index].end
   }
 
   const loopSentences = (firstId: number, lastId: number) => {
@@ -235,14 +264,37 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       }
     },
     exitRange: loop.exitRange,
+    explain: () => {
+      const id = spans[current]?.id
+      if (id !== undefined && explain.canOpen(id)) {
+        explain.explain(id)
+      }
+    },
   })
 
-  const favoriteMarks: FavoriteMark[] = lesson.sentences.flatMap((s) =>
-    s.start !== null && favoriteIds.has(s.id)
-      ? [{ id: s.id, start: s.start, text: s.text }]
-      : [],
-  )
-  const pickFavorite = (mark: FavoriteMark) => {
+  // Keep the explained sentence in view beside, or above, the panel.
+  const { openSentence } = explain
+  const openId = openSentence?.id
+  // Runs after the panel is laid out, so the measured box is the one left over.
+  useEffect(() => {
+    if (openId === undefined) return
+    const root = scrollRef.current
+    const el = root?.querySelector(`[data-sentence="${openId}"]`)
+    if (!root || !el) return
+    const box = root.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    if (rect.top < box.top + 16 || rect.bottom > box.bottom - 16) {
+      el.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+    }
+  }, [openId])
+
+  const sentenceMarks: SentenceMark[] = lesson.sentences.flatMap((s) => {
+    const explained = explain.explained.has(s.id)
+    return s.start !== null && (explained || favoriteIds.has(s.id))
+      ? [{ id: s.id, start: s.start, text: s.text, explained }]
+      : []
+  })
+  const pickMark = (mark: SentenceMark) => {
     seek(mark.start)
     scrollRef.current
       ?.querySelector(`[data-sentence="${mark.id}"]`)
@@ -254,68 +306,98 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   return (
     <>
       <MobileHeader title={title} />
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
-          ref={scrollRef}
-          data-scroll-root
-          onWheel={onManualScroll}
-          onTouchMove={onManualScroll}
-          className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
-        >
-          <article className="mx-auto max-w-180 px-6 pt-6 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
-            <h1 className="mb-6 text-2xl/tight font-extrabold text-balance max-md:hidden lg:mb-8 lg:text-3xl/tight">
-              {title}
-            </h1>
-            <Transcript
-              lesson={lesson}
-              spanIndex={spanIndex}
-              currentSentence={active?.sentence ?? -1}
-              currentWord={active?.word ?? -1}
-              loop={loop.state}
-              favorites={favoriteIds}
-              onWordClick={(ms) => seek(ms, { play: true })}
-              onLoopSelection={loopSentences}
-              onFavoriteSelection={favoritesEnabled ? toggleFavorites : null}
-            />
-          </article>
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto] xl:grid-rows-[minmax(0,1fr)_auto]">
+        <div className="relative flex min-h-0 flex-col xl:col-start-1 xl:row-start-1">
+          <div
+            ref={scrollRef}
+            data-scroll-root
+            onWheel={onManualScroll}
+            onTouchMove={onManualScroll}
+            className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
+          >
+            <article className="mx-auto max-w-180 px-6 pt-6 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
+              <h1 className="mb-6 text-2xl/tight font-extrabold text-balance max-md:hidden lg:mb-8 lg:text-3xl/tight">
+                {title}
+              </h1>
+              <Transcript
+                lesson={lesson}
+                spanIndex={spanIndex}
+                currentSentence={active?.sentence ?? -1}
+                currentWord={active?.word ?? -1}
+                loop={loop.state}
+                favorites={favoriteIds}
+                onWordClick={(ms) => seek(ms, { play: true })}
+                onLoopSelection={loopSentences}
+                onFavoriteSelection={favoritesEnabled ? toggleFavorites : null}
+                explained={explain.explained}
+                explaining={openId ?? null}
+                canExplain={explain.canOpen}
+                onExplain={explain.explain}
+              />
+            </article>
+          </div>
+          <ReturnToCurrent
+            scrollRef={scrollRef}
+            position={active?.span ?? null}
+            find={findCurrent}
+            onReturn={resetManualScroll}
+          />
+          <SentenceMarks
+            marks={sentenceMarks}
+            duration={lesson.duration}
+            currentSentence={active?.sentence ?? -1}
+            onPick={pickMark}
+          />
         </div>
-        <ReturnToCurrent
-          scrollRef={scrollRef}
-          position={active?.span ?? null}
-          find={findCurrent}
-          onReturn={resetManualScroll}
-        />
-        <FavoriteMarks
-          marks={favoriteMarks}
-          duration={lesson.duration}
-          currentSentence={active?.sentence ?? -1}
-          onPick={pickFavorite}
-        />
+        {openSentence && (
+          <ExplainPanel
+            className="row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1"
+            sentence={openSentence}
+            entry={explain.explained.get(openSentence.id)}
+            request={explain.requestFor(openSentence.id)}
+            canExplain={explain.canExplain}
+            favorite={favoriteIds.has(openSentence.id)}
+            onFavorite={
+              favoritesEnabled ? () => toggleFavorites([openSentence.id]) : null
+            }
+            position={explain.position}
+            onPrev={() => explain.step(-1)}
+            onNext={() => explain.step(1)}
+            onClose={explain.close}
+            onExplain={() => explain.explain(openSentence.id)}
+            onRegenerate={() => explain.regenerate(openSentence.id)}
+            onDelete={() => explain.remove(openSentence.id)}
+            onPlay={() => playSentence(openSentence.id)}
+            onLoop={() => loopSentences(openSentence.id, openSentence.id)}
+          />
+        )}
+        <div className="row-start-3 xl:col-start-1 xl:row-start-2">
+          <PlayerBar
+            playing={playing}
+            audioRef={audioRef}
+            initialDuration={lesson.duration / 1000}
+            loop={activeLoop?.kind ?? null}
+            range={
+              activeLoop?.kind === 'range'
+                ? {
+                    start: spans[activeLoop.first].start,
+                    end: spans[activeLoop.last].end,
+                  }
+                : null
+            }
+            pendingA={pendingA === null ? null : spans[pendingA].start}
+            onSeek={(ms) => seek(ms, { exact: true })}
+            onTogglePlay={togglePlay}
+            onPrevSentence={() => jumpSentence(-1)}
+            onNextSentence={() => jumpSentence(1)}
+            onToggleLoop={() => loop.toggleSentence(current)}
+            awaitingEnd={loop.state.pendingA !== null}
+            onMarkA={() => loop.markA(current)}
+            onMarkB={() => loop.markB(current)}
+            onExitRange={loop.exitRange}
+          />
+        </div>
       </div>
-      <PlayerBar
-        playing={playing}
-        audioRef={audioRef}
-        initialDuration={lesson.duration / 1000}
-        loop={activeLoop?.kind ?? null}
-        range={
-          activeLoop?.kind === 'range'
-            ? {
-                start: spans[activeLoop.first].start,
-                end: spans[activeLoop.last].end,
-              }
-            : null
-        }
-        pendingA={pendingA === null ? null : spans[pendingA].start}
-        onSeek={(ms) => seek(ms, { exact: true })}
-        onTogglePlay={togglePlay}
-        onPrevSentence={() => jumpSentence(-1)}
-        onNextSentence={() => jumpSentence(1)}
-        onToggleLoop={() => loop.toggleSentence(current)}
-        awaitingEnd={loop.state.pendingA !== null}
-        onMarkA={() => loop.markA(current)}
-        onMarkB={() => loop.markB(current)}
-        onExitRange={loop.exitRange}
-      />
       <audio ref={audioRef} src={audioSrc} preload="metadata" />
     </>
   )

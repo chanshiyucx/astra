@@ -166,7 +166,7 @@
     position: absolute;
     z-index: 25;
     /* Measured from the button's center, so tips over buttons of different sizes line up. */
-    bottom: calc(50% + 44px);
+    bottom: calc(50% + var(--tip-gap, 44px));
     left: 50%;
     translate: -50% 3px;
     opacity: 0;
@@ -176,6 +176,11 @@
   }
   &[data-tip-align='start']::after {
     left: 0;
+    translate: 0 3px;
+  }
+  &[data-tip-align='end']::after {
+    left: auto;
+    right: 0;
     translate: 0 3px;
   }
   @media (hover: hover) {
@@ -224,6 +229,12 @@
   }
   .selection-menu {
     animation: lift-in 140ms var(--ease-snappy);
+  }
+  .explain-panel {
+    animation: lift-in 200ms var(--ease-snappy);
+  }
+  .explain-content {
+    animation: fade-in 160ms ease-out;
   }
   .toast-in {
     animation: lift-in 200ms var(--ease-snappy);

@@ -3,6 +3,7 @@
 import { ChartVerticalRegular } from '@mingcute/react/core-regular/chart-vertical'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useState } from 'react'
 import { useNav } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
 import { noun } from '@/lib/plural'
@@ -24,6 +25,7 @@ const EMPTY_WEEK = WEEK.map((label, i) => ({
 export function StatsEntry() {
   const pathname = usePathname()
   const { setOpen, markStatsEntry, exitStats } = useNav()
+  const [hovered, setHovered] = useState<number | null>(null)
   const status = useStats((s) => s.status)
   const data = useStatsData()
   if (status === 'off') {
@@ -34,11 +36,12 @@ export function StatsEntry() {
   // Until then the same layout shows placeholders, so the sidebar does not jump.
   const glance = status === 'ready' ? glanceOf(data) : null
   const week = glance?.week ?? EMPTY_WEEK
+  const tipDay = hovered !== null && glance ? week[hovered] : null
 
   return (
     <Link
       href={active ? '/' : '/stats'}
-      title={active ? 'Back to lessons' : undefined}
+      title={active && !tipDay ? 'Back to lessons' : undefined}
       onNavigate={(event) => {
         if (active) {
           event.preventDefault()
@@ -77,40 +80,56 @@ export function StatsEntry() {
           <span className="text-2xs text-subtle">Streak</span>
         </span>
       </span>
-      <span aria-hidden className="grid grid-cols-7 gap-1">
+      <span
+        aria-hidden
+        onPointerLeave={() => setHovered(null)}
+        className="relative grid grid-cols-7 gap-1"
+      >
         {week.map((d) => (
           <span
             key={d.key}
-            title={
-              d.date
-                ? `${d.date} · ${d.future ? 'Not yet' : formatDuration(d.ms)}`
-                : undefined
-            }
+            onPointerEnter={(e) => {
+              if (e.pointerType !== 'touch' && d.date) setHovered(d.key)
+            }}
             className="flex flex-col items-center gap-1"
           >
             <span
               className={cn(
-                'h-1.5 w-full rounded-full transition-colors duration-300',
+                'h-1.5 w-full rounded-full transition-[background-color,filter] duration-200',
                 d.ms >= 15 * 60000
                   ? 'bg-accent'
                   : d.ms > 0
                     ? 'bg-accent/45'
                     : 'bg-highlight-med',
                 d.future && 'opacity-50',
+                hovered === d.key && 'brightness-90 dark:brightness-125',
                 // An outline's offset stays transparent over any card background.
                 d.isToday && 'outline-1 outline-offset-1 outline-accent',
               )}
             />
             <span
               className={cn(
-                'text-3xs',
-                d.isToday ? 'font-bold text-accent' : 'text-subtle',
+                'text-3xs transition-colors',
+                d.isToday || hovered === d.key
+                  ? 'font-bold text-accent'
+                  : 'text-subtle',
               )}
             >
               {d.label}
             </span>
           </span>
         ))}
+        {tipDay && (
+          <span
+            className="stats-tip bottom-full mb-2"
+            style={{
+              left: `clamp(68px, ${((tipDay.key + 0.5) * 100) / 7}%, 100% - 68px)`,
+            }}
+          >
+            {tipDay.date} ·{' '}
+            {tipDay.future ? 'Not yet' : formatDuration(tipDay.ms)}
+          </span>
+        )}
       </span>
     </Link>
   )

@@ -54,14 +54,14 @@ export function applyChange(
   if (on) {
     const added = new Map(sentences.map((s) => [s.sentence, { ...s, at }]))
     // A previous alignment may have used this id for a different sentence.
-    const keys = new Set([...added.values()].map(favoriteKey))
+    const keys = new Set([...added.values()].map(recordKey))
     next = [
-      ...current.filter((f) => !keys.has(favoriteKey(f))),
+      ...current.filter((f) => !keys.has(recordKey(f))),
       ...added.values(),
     ].sort((a, b) => a.sentence - b.sentence)
   } else {
-    const gone = new Set(sentences.map((s) => favoriteKey(s)))
-    next = current.filter((f) => !gone.has(favoriteKey(f)))
+    const gone = new Set(sentences.map((s) => recordKey(s)))
+    next = current.filter((f) => !gone.has(recordKey(f)))
   }
   const lessons = { ...favorites.lessons, [lesson]: next }
   if (next.length === 0) {
@@ -70,17 +70,19 @@ export function applyChange(
   return { ...favorites, lessons }
 }
 
-function favoriteKey(f: Pick<Favorite, 'sentence' | 'text'>): string {
-  return `${f.sentence}\n${f.text}`
+/** Identifies a stored sentence record: the id and text it was saved with. */
+export function recordKey(r: { sentence: number; text: string }): string {
+  return `${r.sentence}\n${r.text}`
 }
 
-export function placeFavorites(
-  favorites: Favorite[],
+/** Maps each stored record to the sentence it belongs to now, by id and then by text. */
+export function placeFavorites<T extends { sentence: number; text: string }>(
+  favorites: T[],
   sentences: { id: number; text: string }[],
-): Map<number, Favorite> {
+): Map<number, T> {
   const byId = new Map(sentences.map((s) => [s.id, s.text]))
-  const placed = new Map<number, Favorite>()
-  const moved: Favorite[] = []
+  const placed = new Map<number, T>()
+  const moved: T[] = []
   for (const f of favorites) {
     if (byId.get(f.sentence) === f.text) {
       placed.set(f.sentence, f)
@@ -104,9 +106,10 @@ export function toggleChange(
   stored: Favorite[],
   sentences: { id: number; text: string }[],
   ids: number[],
+  mode: 'toggle' | 'add' = 'toggle',
 ): FavoritesChange {
   const current = placeFavorites(stored, sentences)
-  const on = !ids.every((id) => current.has(id))
+  const on = mode === 'add' || !ids.every((id) => current.has(id))
   const byId = new Map(sentences.map((s) => [s.id, s]))
   return {
     lesson,

@@ -104,6 +104,18 @@ describe('toggleChange', () => {
     { id: 2, text: 'b' },
   ]
 
+  it('auto-favoriting after a slow explanation never toggles off a manual favorite', () => {
+    const stored = [{ sentence: 1, text: 'a', at: AT }]
+    assert.deepEqual(toggleChange('l1', stored, sentences, [1], 'add'), {
+      lesson: 'l1',
+      on: true,
+      sentences: [],
+    })
+    assert.deepEqual(toggleChange('l1', [], sentences, [1], 'add').sentences, [
+      { sentence: 1, text: 'a' },
+    ])
+  })
+
   it('adds the missing ones unless all are favorites, then removes them', () => {
     const stored = [{ sentence: 1, text: 'a', at: AT }]
     assert.deepEqual(toggleChange('l1', stored, sentences, [1, 2]), {

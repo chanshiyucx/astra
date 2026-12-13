@@ -8,7 +8,7 @@ import { env } from '@/env'
 import type { VersionedStore } from '@/lib/versioned'
 
 /** A JSON document under user/ in the bucket, the only data the website writes (preserved by sync_r2.sh). */
-type UserFile<T> = {
+export type UserFile<T> = {
   key: `user/${string}.json`
   parse: (json: unknown) => T
   empty: T
@@ -31,8 +31,16 @@ export async function openUserFile<T>(
   | { store: VersionedStore<T>; error?: undefined }
   | { store?: undefined; error: NextResponse }
 > {
-  const store = createStore(file)
-  if (!store) {
+  const { open, error } = await authorize(request)
+  return error ? { error } : { store: open(file) }
+}
+
+/** Check the token once before opening one or more files for this request. */
+export async function authorize(request: Request) {
+  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env
+  const production = process.env.NODE_ENV === 'production'
+  const configured = R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY
+  if (production && (!env.FAVORITES_TOKEN || !configured)) {
     return {
       error: jsonNoStore(
         { error: 'not configured', code: 'NOT_CONFIGURED' },
@@ -43,19 +51,11 @@ export async function openUserFile<T>(
   if (!(await checkToken(request))) {
     return { error: jsonNoStore({ error: 'wrong or missing token' }, 401) }
   }
-  return { store }
-}
-
-function createStore<T>(file: UserFile<T>): VersionedStore<T> | null {
-  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env
-  const production = process.env.NODE_ENV === 'production'
-  if (production && !env.FAVORITES_TOKEN) {
-    return null
-  }
-  if (R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY) {
-    return r2Store(file, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)
-  }
-  return production ? null : localStore(file)
+  const open = <T>(file: UserFile<T>) =>
+    configured
+      ? r2Store(file, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)
+      : localStore(file)
+  return { open }
 }
 
 async function checkToken(request: Request): Promise<boolean> {

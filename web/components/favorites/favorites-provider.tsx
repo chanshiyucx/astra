@@ -44,6 +44,7 @@ type FavoritesContextValue = {
     lesson: string,
     sentences: { id: number; text: string }[],
     ids: number[],
+    mode?: 'toggle' | 'add',
   ) => Promise<void>
   loadLessons: (signal: AbortSignal) => Promise<void>
 }
@@ -165,6 +166,7 @@ export function FavoritesProvider({
     lesson,
     sentences,
     ids,
+    mode,
   ) => {
     if (status !== 'ready') {
       return
@@ -174,6 +176,7 @@ export function FavoritesProvider({
       favoritesRef.current.lessons[lesson] ?? [],
       sentences,
       ids,
+      mode,
     )
     if (next.sentences.length === 0) {
       return

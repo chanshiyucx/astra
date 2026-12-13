@@ -1,7 +1,12 @@
 'use client'
 
-import { memo, type ReactNode } from 'react'
+import { Fragment, memo, type ReactNode } from 'react'
+import {
+  PHRASE_UNDERLAY,
+  PHRASE_UNDERLAY_ON_FAVORITE,
+} from '@/components/explain/phrase'
 import { cn } from '@/lib/cn'
+import { splitRanges } from '@/lib/explain/model'
 import type { ReaderSentence } from '@/lib/schema'
 
 function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
@@ -28,6 +33,8 @@ export const SentenceText = memo(function SentenceText({
   currentWord,
   dimmed = false,
   favorite,
+  focused = false,
+  phrases,
   flagA,
   flagB,
 }: {
@@ -36,19 +43,43 @@ export const SentenceText = memo(function SentenceText({
   currentWord: number
   dimmed?: boolean
   favorite: boolean
+  /** The sentence the explanation panel shows. */
+  focused?: boolean
+  /** Explained phrases as [start, end) offsets in the text, underlaid in iris. */
+  phrases?: readonly (readonly [number, number])[]
   flagA: 'set' | 'pending' | null
   flagB: boolean
 }) {
   const { text, words } = sentence
+  // Text between `from` and `to`, with explained phrases underlaid.
+  const slice = (from: number, to: number): ReactNode =>
+    phrases?.length
+      ? splitRanges(from, to, phrases).map(([a, b, inside]) =>
+          inside ? (
+            <span
+              key={a}
+              className={
+                favorite ? PHRASE_UNDERLAY_ON_FAVORITE : PHRASE_UNDERLAY
+              }
+            >
+              {text.slice(a, b)}
+            </span>
+          ) : (
+            text.slice(a, b)
+          ),
+        )
+      : text.slice(from, to)
   const parts: ReactNode[] = []
   let cursor = 0
   words.forEach((w, i) => {
     if (w.charStart > cursor) {
-      parts.push(text.slice(cursor, w.charStart))
+      parts.push(
+        <Fragment key={`g${cursor}`}>{slice(cursor, w.charStart)}</Fragment>,
+      )
     }
-    const label = text.slice(w.charStart, w.charEnd)
+    const label = slice(w.charStart, w.charEnd)
     if (w.start === null) {
-      parts.push(label)
+      parts.push(<Fragment key={w.charStart}>{label}</Fragment>)
     } else {
       const current = i === currentWord
       parts.push(
@@ -70,7 +101,9 @@ export const SentenceText = memo(function SentenceText({
     cursor = w.charEnd
   })
   if (cursor < text.length) {
-    parts.push(text.slice(cursor))
+    parts.push(
+      <Fragment key={`g${cursor}`}>{slice(cursor, text.length)}</Fragment>,
+    )
   }
 
   return (
@@ -81,6 +114,7 @@ export const SentenceText = memo(function SentenceText({
       className={cn(
         '-mx-1 rounded-md box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
         currentWord >= 0 && 'bg-accent/7 dark:bg-accent/10',
+        focused && 'bg-iris/14 dark:bg-iris/18',
         dimmed && 'opacity-40 hover:opacity-75',
         favorite &&
           'bg-linear-to-b from-transparent from-55% to-gold/35 to-55% dark:to-gold/50',
