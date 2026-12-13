@@ -13,6 +13,7 @@
     "format:check": "prettier --check .",
     "type-check": "next typegen && tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test 'lib/**/*.test.ts'",
+    "test:e2e": "playwright test",
     "check": "pnpm run lint && pnpm run type-check && pnpm run format:check && pnpm run test"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@tailwindcss/typography": "^0.5.20",
     "@types/node": "^24.19.5",

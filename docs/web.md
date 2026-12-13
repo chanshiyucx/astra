@@ -54,6 +54,7 @@ web/
     api/progress/route.ts    进度接口：GET 读，POST 合并一台设备的进度并返回结果，都要口令
     api/explain/route.ts     解析接口：GET 读若干课的解析，POST 取一句的解析（没有就调用 Gemini 生成并保存），DELETE 删除一条，都要口令
     lessons/[id]/page.tsx    按 slug 查 catalog，读取数据并渲染 LessonReader
+    manifest.ts              添加到主屏幕用的 Web App 清单
   components/
     shell/
       access-gate.tsx        根据站点配置和本机会话显示口令框或阅读界面
@@ -74,9 +75,13 @@ web/
       favorites-list.tsx    收藏句子、星标按钮和选中文字后的菜单
       favorites-player.tsx  跨课连续播放、循环、分段进度条和位置恢复
     explain/
-      explain-panel.tsx      解析面板（宽屏在右侧，其他宽度停在播放栏上方）、解析内容和句末的 ✦ 标记
+      explain-panel.tsx      解析面板（宽屏在右侧，其他宽度停在播放栏上方）
+      explain-body.tsx       解析内容：译文、词组、语法和加载占位
+      explanation-actions.tsx 重新生成、二次确认删除等工具按钮
+      explanation-card.tsx   收藏页里展开的解析卡片
+      explain-mark.tsx       句末的 ✦ 标记
       use-explanations.ts    读取解析、发起解析请求和面板状态
-      phrase.ts              词组底纹的样式和词组在原句中的位置
+      phrase.tsx             词组底纹的样式、词组在原句中的位置和高亮渲染
     lesson/
       lesson-reader.tsx      单课播放、循环和位置恢复
       sentence-marks.tsx     正文右侧的收藏和解析标记，相近的合并
@@ -84,17 +89,23 @@ web/
     stats/
       stats-sync.tsx        读入统计、每分钟和页面隐藏时上传
       stats-view.tsx        统计页：同步状态、年份、数字卡片，组合下面几块
+      use-today.ts          跨过午夜和回到页面时更新「今天」
       heatmap.tsx           一年的每日热力图
       bars.tsx              每月和每日时段的柱状图
       lesson-table.tsx      课程投入表
       card.tsx              统计页的卡片
     player/
       player-bar.tsx        共用的播放控制栏、课文进度条和收藏分段进度条
+      reader-scroll.tsx     课文页和收藏页共用的滚动区和正文版心
       reader-skeleton.tsx   阅读区加载占位
-      selection-actions.tsx 文字选区和操作菜单
+      selection-actions.tsx 选中句子后的操作菜单
       sentence-text.tsx     逐词高亮、收藏底纹和 AB 标记
-      use-player.ts         共用的音频时钟、循环、自动滚动和快捷键
+      use-audio.ts          音频时钟、播放状态和加载后定位
+      use-player.ts         共用的控制类型、循环、自动滚动和快捷键
+      use-sentence-selection.ts 拖选和右键都扩成整句，并算出菜单位置
       use-listen-tracker.ts 记录真正播放过的音频片段，交给统计
+    ui/
+      spinner.tsx           跟随文字颜色的加载圈
   lib/
     content.ts               课程资源地址、读取和缓存（server-only）
     schema.ts                课程目录和对齐数据的格式、类型与校验
@@ -119,9 +130,11 @@ web/
       client.ts              浏览器端统计 API
       store.ts               打开 user/stats.json（server-only）
     user-data.ts             user/ 下 JSON 文件的 R2 与开发本地存储、请求口令校验（server-only）
-    storage.ts               本地快照的版本、结构校验和存储降级
+    http.ts                  路由共用的响应：不缓存的 JSON、错误、请求体校验（server-only）
+    api-codes.ts             接口错误码，服务端和浏览器端共用
+    storage.ts               本地快照的版本、结构校验和存储降级，以及不会抛错的 localStorage 读写
     access.ts                浏览器端口令存取、会话失效和跨标签页同步
-    api-client.ts            收藏、进度和统计共用的请求封装，统一处理口令和 HTTP 错误
+    api-client.ts            收藏、进度和统计共用的请求封装，统一处理口令、JSON 请求体和 HTTP 错误
     versioned.ts             带版本的读改写与冲突重试
     playback.ts              循环、预卷和切句规则
     sentence-marks.ts        滚动条旁标记的合并与点击顺序
@@ -132,16 +145,28 @@ web/
       client.ts              浏览器端进度 API
       store.ts               打开 user/progress.json（server-only）
     timeline.ts              时间轴与二分查找
+    dom.ts                   浏览器小工具：减少动画偏好、事件监听、提示气泡定位
+    routes.ts                页面路径和课程链接
+    site.ts                  站点名称和描述
+    plural.ts                英文单复数
     cn.ts                    用 clsx 和 tailwind-merge 合并 class
   styles/                    全局样式，由 layout.tsx 引入 tailwindcss.css
-    tailwindcss.css          入口：依次引入 tailwindcss、theme.css、base.css、utilities.css，加载 typography 插件
+    tailwindcss.css          入口：依次引入 tailwindcss、theme.css、base.css、utilities.css、motion.css，加载 typography 插件
     theme.css                Tailwind 主题：Rosé Pine 颜色、字体、dark 变体
-    base.css                 基础层：color-scheme、选中文字底色
-    utilities.css            自定义工具类：prose-rosepine
+    base.css                 基础层：color-scheme、焦点和选中样式、减少动画、主题切换的圆形展开
+    utilities.css            工具类和组件样式：prose-rosepine、进度条、提示气泡、滚动渐隐
+    motion.css               入场和循环动画，只在不要求减少动画时播放
   env.ts                     环境变量校验（@t3-oss/env-nextjs + zod）
   prettier.config.mjs        格式化配置，与 zero 项目一致
   scripts/
-    dev-local.mjs            pnpm dev:local：本地静态服务器（支持 Range）+ next dev
+    serve-assets.mjs         课程资源的本地静态服务器（支持 Range，音频可拖动）
+    dev-local.mjs            pnpm dev:local：用它提供 pipeline/library，再启动 next dev
+  e2e/                       Playwright 端到端测试，见「端到端测试」
+    fixtures.ts              两课假课程和静音音频
+    server.ts                提供假课程，构建并启动测试用的应用
+    backend.ts               在浏览器里模拟 /api 的内存后端
+    *.spec.ts                按流程分组的测试
+  playwright.config.ts       Playwright 配置
 ```
 
 ## 4. 高亮规则
@@ -278,12 +303,22 @@ cd web && pnpm install && pnpm dev
 | `pnpm format` / `pnpm format:check` | Prettier：单引号、无分号，自动排序 import 和 Tailwind class（含 `cn()` 里的） |
 | `pnpm type-check` | 生成路由类型后运行 `tsc --noEmit` |
 | `pnpm check` | 依次运行 ESLint、类型检查、格式检查和单元测试 |
+| `pnpm test:e2e` | Playwright 端到端测试，见下方「端到端测试」 |
 
 - 开启了 React Compiler（`reactCompiler`），组件会自动做记忆化，新代码不必手写 `useMemo` / `useCallback` / `memo`。
 - 开启了 `typedRoutes`：`<Link href>` 的字面量路径会做类型检查，拼接出来的路径用 `as Route`。
 - 图标用 `@mingcute/react`，按图标单独引入，如 `@mingcute/react/core-filled/play`。
 - 条件 class 用 `cn()`，不要手写模板字符串拼接。
 - `catalog.json` 和 `alignment.json` 读取后用 zod 校验，结构或 `schema` 版本不符时直接报错。
+
+### 端到端测试
+
+`pnpm test:e2e` 用 Playwright 驱动本机安装的 Google Chrome，覆盖播放、A–B 循环、拖选与右键整句、收藏、讲解、统计和导航这些核心流程。测试完全自给自足，不碰 R2、Gemini，也不碰任何真实数据：
+
+- `e2e/server.ts` 先把 `e2e/fixtures.ts` 里的两课假课程（文本、逐词时间和一段静音 WAV）写进临时目录并在 3101 端口提供，再以 `NEXT_DIST_DIR=.next/e2e` 构建并在 3100 端口启动应用。构建目录和平时的 `.next` 分开，`.env.local` 里的密钥全部置空。
+- `e2e/backend.ts` 在浏览器里拦截 `/api/**`，用内存状态模拟收藏、进度、统计和讲解接口，合并逻辑直接复用 `lib/` 里路由用的同一套函数。每个测试拿到全新的后端，可以在打开页面前预置数据，也可以断言页面发出的请求。
+- 第一次运行会先构建应用，之后在本地复用已启动的服务。失败时在 `test-results/` 留下 trace，用 `pnpm exec playwright show-trace <trace.zip>` 查看。
+- 想改用 Playwright 自带的 Chromium，先运行 `pnpm exec playwright install chromium`，再删掉 `playwright.config.ts` 里的 `channel: 'chrome'`。
 
 ### 数据源怎么选
 
