@@ -120,24 +120,30 @@
   }
 }
 
+/* The dark bubble shared by every tooltip and floating hint. */
+@utility tip {
+  pointer-events: none;
+  white-space: nowrap;
+  border-radius: var(--radius-lg);
+  background: var(--color-text);
+  color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  font:
+    400 var(--text-xs) / 1.5 system-ui,
+    sans-serif;
+  padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 2.5);
+}
+
 [data-tip] {
   position: relative;
   &::after {
+    @apply tip;
     content: attr(data-tip);
     position: absolute;
     z-index: 25;
     bottom: calc(100% + 24px);
     left: 50%;
     translate: -50% 3px;
-    pointer-events: none;
-    white-space: nowrap;
-    border-radius: var(--radius-lg);
-    background: var(--color-text);
-    color: var(--color-surface);
-    font:
-      400 var(--text-xs) / 1.5 system-ui,
-      sans-serif;
-    padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 2.5);
     opacity: 0;
     transition:
       opacity 150ms,
@@ -176,25 +182,30 @@
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .return-to-word {
     animation: lift-in 160ms ease-out 320ms backwards;
   }
+  .home-cta {
+    animation: lift-in 220ms ease-out;
+  }
+}
+
+/* A fast sync never flashes the waiting status. */
+.home-wait {
+  animation: fade-in 200ms ease-out 400ms backwards;
 }
 
 .stats-tip {
+  @apply tip;
   position: absolute;
   z-index: 10;
-  pointer-events: none;
-  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
-  border-radius: var(--radius-lg);
-  color: var(--color-surface);
-  background: var(--color-text);
-  box-shadow: var(--shadow-card);
-  white-space: nowrap;
-  font:
-    400 var(--text-xs) / 1.5 system-ui,
-    sans-serif;
   translate: -50% 0;
 }
 @keyframes stats-breathe {

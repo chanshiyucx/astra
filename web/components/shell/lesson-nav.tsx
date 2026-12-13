@@ -87,24 +87,24 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
           active={!onFavorites && !onStats}
           count={lessons.length}
         >
-          全部课程
+          Lessons
         </Tab>
         <Tab
           href={FAVORITES_PATH}
           active={onFavorites}
           count={countsReady ? totalFavorites : null}
         >
-          我的收藏
+          Favorites
         </Tab>
       </div>
 
       <nav
         ref={list}
-        aria-label="课程列表"
+        aria-label="Lessons"
         className="scroll-fade -mx-3 -mt-2 flex min-h-0 flex-1 scroll-py-4 flex-col overflow-y-auto overscroll-contain px-3 pb-1"
       >
         {lessons.length === 0 ? (
-          <p className="px-2 py-1 text-sm text-subtle">还没有课程</p>
+          <p className="px-2 py-1 text-sm text-subtle">No lessons yet</p>
         ) : (
           <ul className="space-y-0.5">
             {onFavorites
@@ -203,7 +203,7 @@ function LessonRow({
       >
         {playing ? (
           <span className="flex h-4 items-center justify-center gap-0.5">
-            <span className="sr-only">{lesson.number} 正在播放</span>
+            <span className="sr-only">{lesson.number}, playing</span>
             {[7, 13, 9, 5].map((height, i) => (
               <span
                 key={height}
@@ -219,10 +219,9 @@ function LessonRow({
       <span
         title={
           hasProgress
-            ? `${lesson.title} · 听至 ${position} / ${side}`
+            ? `${lesson.title} · at ${position} of ${side}`
             : lesson.title
         }
-        lang="en"
         className={cn(
           'min-w-0 flex-1 truncate text-sm decoration-accent underline-offset-4 group-focus-visible/lesson:underline',
           active && 'text-accent',

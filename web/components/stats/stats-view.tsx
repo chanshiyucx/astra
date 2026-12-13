@@ -1,9 +1,11 @@
 'use client'
 
+import { CheckRegular } from '@mingcute/react/core-regular/check'
 import { LeftRegular } from '@mingcute/react/core-regular/left'
 import { RightRegular } from '@mingcute/react/core-regular/right'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNav } from '@/components/shell/nav'
+import { Notice } from '@/components/shell/notice'
 import { Bars } from '@/components/stats/bars'
 import { Card } from '@/components/stats/card'
 import { Heatmap } from '@/components/stats/heatmap'
@@ -12,9 +14,12 @@ import {
   type CatalogLesson,
 } from '@/components/stats/lesson-table'
 import { cn } from '@/lib/cn'
+import { count, noun } from '@/lib/plural'
 import {
   flushStats,
+  loadStats,
   refreshStats,
+  statsStore,
   usePendingStats,
   useStats,
   useStatsData,
@@ -31,8 +36,8 @@ function StatsBack() {
   return (
     <button
       type="button"
-      aria-label="返回学习"
-      title="返回学习"
+      aria-label="Back to lessons"
+      title="Back to lessons"
       onClick={exitStats}
       className="group -ml-2 grid size-10 shrink-0 place-items-center rounded-xl text-subtle transition-colors hover:text-text"
     >
@@ -60,7 +65,7 @@ function StatsShell({
         <div className="flex flex-wrap items-center justify-between gap-3.5">
           <div className="flex items-center gap-1">
             <StatsBack />
-            <h1 className="text-2xl/tight font-bold max-md:hidden">学习统计</h1>
+            <h1 className="text-2xl/tight font-bold max-md:hidden">Stats</h1>
           </div>
           {header}
         </div>
@@ -87,12 +92,19 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
         <StatsBack />
       </div>
       {status === 'off' ? (
-        <Notice>这个网站没有开启学习统计。</Notice>
+        <Notice>Stats aren’t enabled on this site.</Notice>
       ) : (
-        <Notice>统计没有加载出来，请刷新再试。</Notice>
+        <Notice action={{ label: 'Try again', onClick: retryStats }}>
+          <p role="alert">Couldn’t load your stats.</p>
+        </Notice>
       )}
     </>
   )
+}
+
+function retryStats() {
+  statsStore.setState({ status: 'loading' })
+  void loadStats(new AbortController().signal, true)
 }
 
 function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
@@ -131,16 +143,16 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
           <SyncButton />
           {years.length === 1 ? (
             <span className="font-mono text-sm font-bold text-subtle">
-              {year} 年
+              {year}
             </span>
           ) : (
             <div
               role="group"
-              aria-label="选择年份"
+              aria-label="Year"
               className="flex items-center gap-0.5 rounded-xl bg-overlay p-1"
             >
               <YearButton
-                label="上一年"
+                label="Previous year"
                 year={prevYear}
                 onPick={chooseYear}
                 icon={<LeftRegular size={16} aria-hidden />}
@@ -149,7 +161,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
                 {year}
               </span>
               <YearButton
-                label="下一年"
+                label="Next year"
                 year={nextYear}
                 onPick={chooseYear}
                 icon={<RightRegular size={16} aria-hidden />}
@@ -161,22 +173,22 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
     >
       <RejectedBatches />
       <div className="grid grid-cols-2 gap-2.5 @lg:gap-3 @xl:grid-cols-4">
-        <Tile label="累计听力">
+        <Tile label="Total time">
           <Duration ms={summary.totalMs} />
         </Tile>
-        <Tile label="听力天数">
+        <Tile label="Active days">
           <Big>{summary.activeDays}</Big>
-          <Unit>天</Unit>
+          <Unit>{noun(summary.activeDays, 'day')}</Unit>
         </Tile>
         <Tile
-          label={year === today.getFullYear() ? '连续天数' : '最长连续'}
+          label={year === today.getFullYear() ? 'Streak' : 'Longest streak'}
           badge={
             year === today.getFullYear() && summary.longest > 0 ? (
               <span
-                title={`${year} 年最长连续 ${summary.longest} 天`}
+                title={`Longest streak in ${year}: ${count(summary.longest, 'day')}`}
                 className="rounded-full bg-accent/8 px-1.5 py-0.5 text-3xs whitespace-nowrap text-subtle"
               >
-                最长 {summary.longest} 天
+                Best {summary.longest}
               </span>
             ) : null
           }
@@ -184,9 +196,14 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
           <Big className="text-accent">
             {year === today.getFullYear() ? streak : summary.longest}
           </Big>
-          <Unit>天</Unit>
+          <Unit>
+            {noun(
+              year === today.getFullYear() ? streak : summary.longest,
+              'day',
+            )}
+          </Unit>
         </Tile>
-        <Tile label="日均听力">
+        <Tile label="Daily average">
           <Duration ms={summary.avgMs} />
         </Tile>
       </div>
@@ -197,15 +214,15 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
         today={today}
         month={month}
         onMonth={setMonth}
-        title={`${year} 年的每一天`}
-        meta={`${summary.activeDays} 天 · ${formatDuration(summary.totalMs)}`}
+        title="Daily listening"
+        meta={`${count(summary.activeDays, 'day')} · ${formatDuration(summary.totalMs)}`}
       />
 
       <div
         key={year}
         className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2"
       >
-        <Card title="每月时长" meta={hours ? '单位 · 小时' : '单位 · 分钟'}>
+        <Card title="By month" meta={hours ? 'In hours' : 'In minutes'}>
           <Bars
             values={summary.months}
             highlight={
@@ -217,11 +234,11 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
           />
         </Card>
         <Card
-          title="听力时段"
+          title="By hour"
           meta={
             peak === null
-              ? '按当地时间'
-              : `听得最多 · ${String(peak).padStart(2, '0')}:00–${String(peak + 1).padStart(2, '0')}:00`
+              ? 'Local time'
+              : `Peak · ${String(peak).padStart(2, '0')}:00–${String(peak + 1).padStart(2, '0')}:00`
           }
         >
           <Bars values={summary.hours} highlight={peak} />
@@ -240,7 +257,7 @@ function Duration({ ms }: { ms: number }) {
     return (
       <>
         <Big>{Math.max(1, Math.floor(ms / 1000))}</Big>
-        <Unit>秒</Unit>
+        <Unit>sec</Unit>
       </>
     )
   return (
@@ -248,13 +265,13 @@ function Duration({ ms }: { ms: number }) {
       {hours > 0 && (
         <span className="inline-flex items-baseline gap-1">
           <Big>{hours}</Big>
-          <Unit>小时</Unit>
+          <Unit>hr</Unit>
         </span>
       )}
       {(!hours || minutes % 60 > 0) && (
         <span className="inline-flex items-baseline gap-1">
           <Big>{minutes % 60}</Big>
-          <Unit>{hours ? '分' : '分钟'}</Unit>
+          <Unit>min</Unit>
         </span>
       )}
     </>
@@ -278,13 +295,14 @@ function RejectedBatches() {
   }
   return (
     <p role="status" className="text-sm text-subtle">
-      {batches.length} 批听力记录被服务器拒收，未计入统计。
+      The server turned down {count(batches.length, 'batch', 'batches')} of
+      listening, so they aren’t counted.
       <button
         type="button"
         className="ml-2 text-accent hover:underline"
         onClick={download}
       >
-        导出
+        Export
       </button>
     </p>
   )
@@ -296,19 +314,19 @@ function SyncButton() {
   const time =
     syncedAt === null
       ? null
-      : new Date(performance.timeOrigin + syncedAt).toLocaleTimeString('zh-CN')
+      : new Date(performance.timeOrigin + syncedAt).toLocaleTimeString('en-GB')
   const pending = usePendingStats()
   const rejected = useStats((s) => s.rejected.length)
   const uploading = useStats((s) => s.uploading)
   if (!pending && !uploading && rejected > 0) return null
   const synced = !pending
   const label = uploading
-    ? '同步中'
+    ? 'Syncing'
     : synced
-      ? '已同步'
+      ? 'Synced'
       : retry
-        ? '重试同步'
-        : '待同步'
+        ? 'Retry sync'
+        : 'Not synced'
   return (
     <button
       type="button"
@@ -316,10 +334,10 @@ function SyncButton() {
       disabled={synced || uploading}
       title={
         synced && time
-          ? `上次同步 · ${time}`
+          ? `Last synced ${time}`
           : uploading
             ? undefined
-            : '立即同步'
+            : 'Sync now'
       }
       className="inline-flex h-8 items-center gap-1.5 rounded-full px-1 text-xs text-subtle enabled:hover:text-text"
     >
@@ -329,20 +347,7 @@ function SyncButton() {
           className="size-3 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin"
         />
       ) : synced ? (
-        <svg
-          aria-hidden
-          className="text-accent"
-          width="15"
-          height="15"
-          viewBox="0 0 16 16"
-          stroke="currentColor"
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.8"
-        >
-          <path d="m3 8 3 3 7-7" />
-        </svg>
+        <CheckRegular size={15} aria-hidden className="text-accent" />
       ) : (
         <span aria-hidden className="size-2 rounded-full bg-gold" />
       )}
@@ -437,33 +442,27 @@ function Unit({
 function StatsSkeleton() {
   return (
     <div role="status" className="flex flex-col gap-5">
-      <span className="sr-only">正在加载学习统计</span>
+      <span className="sr-only">Loading stats</span>
       <div className="grid grid-cols-2 gap-2.5 @lg:gap-3 @xl:grid-cols-4">
-        {['累计听力', '听力天数', '连续天数', '日均听力'].map((label) => (
-          <Tile key={label} label={label}>
-            <span className="stats-placeholder my-0.5 h-4.5 w-14 rounded-md bg-overlay @sm:h-5 @3xl:h-6.5" />
-          </Tile>
-        ))}
+        {['Total time', 'Active days', 'Streak', 'Daily average'].map(
+          (label) => (
+            <Tile key={label} label={label}>
+              <span className="stats-placeholder my-0.5 h-4.5 w-14 rounded-md bg-overlay @sm:h-5 @3xl:h-6.5" />
+            </Tile>
+          ),
+        )}
       </div>
-      <Card title="每日听力">
+      <Card title="Daily listening">
         <div className="mt-4 mb-10 h-33 rounded-lg bg-overlay/40" />
       </Card>
       <div className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2">
-        {['每月时长', '听力时段'].map((title) => (
+        {['By month', 'By hour'].map((title) => (
           <Card key={title} title={title}>
             <div className="mt-5 h-35" />
           </Card>
         ))}
       </div>
-      <Card title="课程投入" />
-    </div>
-  )
-}
-
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-subtle">
-      <div>{children}</div>
+      <Card title="Lessons" />
     </div>
   )
 }

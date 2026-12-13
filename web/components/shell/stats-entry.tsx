@@ -5,12 +5,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useNav } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
+import { noun } from '@/lib/plural'
 import { localDay, type StatsData } from '@/lib/stats/model'
 import { useStats, useStatsData } from '@/lib/stats/recorder'
 import { currentStreak, formatDuration } from '@/lib/stats/summary'
 
-const WEEK = ['一', '二', '三', '四', '五', '六', '日']
-const EMPTY_WEEK = WEEK.map((label) => ({
+const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+const EMPTY_WEEK = WEEK.map((label, i) => ({
+  key: i,
   label,
   date: '',
   ms: 0,
@@ -36,7 +38,7 @@ export function StatsEntry() {
   return (
     <Link
       href={active ? '/' : '/stats'}
-      title={active ? '返回学习' : undefined}
+      title={active ? 'Back to lessons' : undefined}
       onNavigate={(event) => {
         if (active) {
           event.preventDefault()
@@ -55,28 +57,33 @@ export function StatsEntry() {
           <ChartVerticalRegular size={18} aria-hidden />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.75">
-          <span className="text-sm font-bold">学习统计</span>
+          <span className="text-sm font-bold">Stats</span>
           <span className="truncate text-xs text-subtle">
-            今天 {glance ? formatDuration(glance.todayMs) : '– 分钟'}
+            Today {glance ? formatDuration(glance.todayMs) : '– min'}
           </span>
         </span>
         <span className="flex flex-col items-end gap-0.5">
           <span
             key={glance?.streak}
-            className="stats-number font-mono text-md font-bold"
+            className="stats-number flex items-baseline gap-1"
           >
-            {glance ? glance.streak : '–'} 天
+            <span className="font-mono text-md font-bold">
+              {glance ? glance.streak : '–'}
+            </span>
+            <span className="text-xs text-subtle">
+              {noun(glance?.streak ?? 0, 'day')}
+            </span>
           </span>
-          <span className="text-2xs text-subtle">连续天数</span>
+          <span className="text-2xs text-subtle">Streak</span>
         </span>
       </span>
       <span aria-hidden className="grid grid-cols-7 gap-1">
         {week.map((d) => (
           <span
-            key={d.label}
+            key={d.key}
             title={
               d.date
-                ? `${d.date} · ${d.future ? '还没到这一天' : formatDuration(d.ms)}`
+                ? `${d.date} · ${d.future ? 'Not yet' : formatDuration(d.ms)}`
                 : undefined
             }
             className="flex flex-col items-center gap-1"
@@ -90,8 +97,8 @@ export function StatsEntry() {
                     ? 'bg-accent/45'
                     : 'bg-highlight-med',
                 d.future && 'opacity-50',
-                d.isToday &&
-                  'ring-1 ring-accent ring-offset-1 ring-offset-surface',
+                // An outline's offset stays transparent over any card background.
+                d.isToday && 'outline-1 outline-offset-1 outline-accent',
               )}
             />
             <span
@@ -120,8 +127,13 @@ function glanceOf(data: StatsData) {
       const date = new Date(today.getFullYear(), today.getMonth(), monday + i)
       const key = localDay(date)
       return {
+        key: i,
         label,
-        date: `${date.getMonth() + 1} 月 ${date.getDate()} 日`,
+        date: date.toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }),
         ms: data.days[key]?.ms ?? 0,
         isToday: key === todayKey,
         future: key > todayKey,

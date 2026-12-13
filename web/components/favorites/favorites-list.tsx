@@ -106,8 +106,8 @@ export function FavoritesList({
                 <button
                   type="button"
                   onClick={() => void onToggle(group, [sentence.id])}
-                  aria-label={isKept ? '取消收藏' : '重新收藏'}
-                  title={isKept ? '取消收藏' : '重新收藏'}
+                  aria-label={isKept ? 'Remove favorite' : 'Restore favorite'}
+                  title={isKept ? 'Remove favorite' : 'Restore favorite'}
                   className={cn(
                     '-ml-1.5 grid h-7.5 w-7 shrink-0 place-items-center rounded-lg text-gold hover:bg-overlay',
                     'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:transition-opacity md:duration-200 md:ease-out md:motion-reduce:transition-none',
@@ -125,10 +125,7 @@ export function FavoritesList({
                     <StarRegular size={16} aria-hidden />
                   )}
                 </button>
-                <div
-                  lang="en"
-                  className="prose max-w-none flex-1 prose-rosepine prose-p:my-0 prose-p:leading-reading"
-                >
+                <div className="prose max-w-none flex-1 prose-rosepine prose-p:my-0 prose-p:leading-reading">
                   <p>
                     <SentenceText
                       sentence={sentence}

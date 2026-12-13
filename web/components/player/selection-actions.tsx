@@ -26,7 +26,6 @@ export function SelectionActions({
 }) {
   return (
     <div
-      lang="zh-CN"
       // Preserve the text selection.
       onPointerDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
@@ -35,19 +34,19 @@ export function SelectionActions({
     >
       <SelectionButton onClick={onLoop}>
         <RepeatRegular size={14} aria-hidden />
-        循环播放
+        Loop
       </SelectionButton>
       {onFavorite && (
         <SelectionButton onClick={onFavorite}>
           {allFavorited ? (
             <>
               <StarFilled size={14} aria-hidden />
-              取消收藏
+              Unfavorite
             </>
           ) : (
             <>
               <StarRegular size={14} aria-hidden />
-              收藏
+              Favorite
             </>
           )}
         </SelectionButton>

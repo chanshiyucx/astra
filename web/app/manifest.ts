@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Astra',
     short_name: 'Astra',
-    description: '英语听力跟读',
+    description: 'English listening and shadowing',
     start_url: '/',
     scope: '/',
     display: 'standalone',

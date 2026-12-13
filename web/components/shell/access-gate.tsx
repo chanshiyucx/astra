@@ -36,7 +36,7 @@ export function AccessGate({ requiresToken, children }: Props) {
         {session === undefined ? (
           <div role="status">
             <Logo className="motion-safe:animate-pulse" />
-            <Suspense fallback={<span className="sr-only">正在加载</span>}>
+            <Suspense fallback={<span className="sr-only">Loading</span>}>
               <LoadingLabel />
             </Suspense>
           </div>
@@ -60,5 +60,5 @@ export function AccessGate({ requiresToken, children }: Props) {
 // generateMetadata is the only param-dependent work during prerendering.
 function LoadingLabel() {
   const { id } = useParams()
-  return <span className="sr-only">{id ? '正在加载课程' : '正在加载'}</span>
+  return <span className="sr-only">{id ? 'Loading lesson' : 'Loading'}</span>
 }

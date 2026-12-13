@@ -10,21 +10,23 @@ import {
 } from 'react'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
+import { count } from '@/lib/plural'
 import { localDay } from '@/lib/stats/model'
 import {
+  formatDay,
   formatDuration,
+  monthName,
   weekOffset,
   type YearSummary,
 } from '@/lib/stats/summary'
 
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 /** Minutes a day needs to reach each shade. */
 const LEVELS = [
-  { min: 0, className: 'bg-highlight-med/60', label: '没有记录' },
-  { min: 0, className: 'bg-accent/30', label: '不足 15 分钟' },
-  { min: 15, className: 'bg-accent/50', label: '15–29 分钟' },
-  { min: 30, className: 'bg-accent/75', label: '30–59 分钟' },
-  { min: 60, className: 'bg-accent', label: '60 分钟以上' },
+  { min: 0, className: 'bg-highlight-med/60', label: 'No listening' },
+  { min: 0, className: 'bg-accent/30', label: 'Under 15 min' },
+  { min: 15, className: 'bg-accent/50', label: '15–29 min' },
+  { min: 30, className: 'bg-accent/75', label: '30–59 min' },
+  { min: 60, className: 'bg-accent', label: '1 hr or more' },
 ]
 
 function shade(ms: number): string {
@@ -36,18 +38,12 @@ function shade(ms: number): string {
     .className
 }
 
-function describeDate(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  const day = new Date(y, m - 1, d).getDay()
-  return `${m} 月 ${d} 日 · 周${WEEKDAYS[day]}`
-}
-
 function describeDay({ ms, future }: { ms: number; future: boolean }) {
   return future
-    ? '还没到这一天'
+    ? 'Not yet'
     : ms > 0
-      ? `听了 ${formatDuration(ms)}`
-      : '没有听力记录'
+      ? `Listened ${formatDuration(ms)}`
+      : 'No listening'
 }
 
 export function Heatmap({
@@ -144,7 +140,7 @@ export function Heatmap({
     const first = summary.days.findIndex(
       (d) => Number(d.date.slice(5, 7)) === m + 1,
     )
-    return { label: `${m + 1}月`, column: Math.floor((offset + first) / 7) + 1 }
+    return { label: monthName(m), column: Math.floor((offset + first) / 7) + 1 }
   })
   const day = summary.days[pinned ?? firstInMonth]
   const monthDays =
@@ -156,7 +152,7 @@ export function Heatmap({
   const monthLabel =
     month === null
       ? null
-      : `${month + 1} 月 · ${monthDays.length} 天 · ${formatDuration(summary.months[month])}`
+      : `${monthName(month, 'long')} · ${count(monthDays.length, 'day')} · ${formatDuration(summary.months[month])}`
   const tip = hover && summary.days[hover.i]
 
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -192,7 +188,7 @@ export function Heatmap({
           className="grid grid-rows-[1rem_repeat(7,1fr)] items-center gap-y-0.75 pb-1.5 text-3xs/none text-subtle"
         >
           <span />
-          {['一', '', '三', '', '五', '', '日'].map((label, i) => (
+          {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((label, i) => (
             <span key={i}>{label}</span>
           ))}
         </div>
@@ -219,7 +215,7 @@ export function Heatmap({
             </div>
             <div
               role="group"
-              aria-label="每天的听力时长，方向键切换日期"
+              aria-label="Listening each day. Arrow keys move between days."
               onKeyDown={move}
               onMouseLeave={() => setHover(null)}
               className="grid grid-flow-col grid-rows-7 gap-0.75"
@@ -234,7 +230,7 @@ export function Heatmap({
                   type="button"
                   data-day={i}
                   tabIndex={i === selected ? 0 : -1}
-                  aria-label={`${describeDate(d.date)}，${describeDay(d)}`}
+                  aria-label={`${formatDay(d.date)}: ${describeDay(d)}`}
                   aria-pressed={i === pinned}
                   aria-current={i === todayIndex ? 'date' : undefined}
                   onClick={() => {
@@ -279,7 +275,7 @@ export function Heatmap({
               bottom: `calc(100% - ${hover.y}px + 6px)`,
             }}
           >
-            {describeDate(tip.date)} · {describeDay(tip)}
+            {formatDay(tip.date)} · {describeDay(tip)}
           </span>
         )}
       </div>
@@ -287,10 +283,10 @@ export function Heatmap({
         <div className="flex min-h-7 flex-wrap items-center gap-x-2 text-xs">
           <p aria-live="polite">
             {month !== null && pinned === null ? (
-              <b>{month + 1} 月听力记录</b>
+              <b>{monthName(month, 'long')}</b>
             ) : (
               <>
-                <b>{day.date === todayKey ? '今天' : describeDate(day.date)}</b>
+                <b>{day.date === todayKey ? 'Today' : formatDay(day.date)}</b>
                 <span className="text-subtle"> · {describeDay(day)}</span>
               </>
             )}
@@ -301,7 +297,7 @@ export function Heatmap({
               className="rounded-md px-1.5 py-1 text-accent hover:bg-accent/10"
               onClick={reset}
             >
-              {todayIndex >= 0 ? '回到今天' : '重置'}
+              {todayIndex >= 0 ? 'Back to today' : 'Reset'}
             </button>
           )}
         </div>
@@ -309,7 +305,7 @@ export function Heatmap({
           className="relative flex items-center text-2xs text-subtle"
           onMouseLeave={() => setLegend(null)}
         >
-          <span className="mr-1">少</span>
+          <span className="mr-1">Less</span>
           {LEVELS.map((level) => (
             <button
               type="button"
@@ -327,7 +323,7 @@ export function Heatmap({
               <span className={cn('size-3 rounded-xs', level.className)} />
             </button>
           ))}
-          <span className="ml-1">多</span>
+          <span className="ml-1">More</span>
           {legend && (
             <span className="stats-tip bottom-full left-1/2">{legend}</span>
           )}

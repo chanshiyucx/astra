@@ -31,7 +31,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: { default: 'Astra', template: '%s · Astra' },
-  description: '英语听力跟读',
+  description: 'English listening and shadowing',
 }
 
 // Blocks pinch zoom where the browser honors it; iOS Safari ignores
@@ -46,7 +46,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
-      lang="zh-CN"
+      lang="en"
       suppressHydrationWarning
       className={cn(
         merriweather.variable,

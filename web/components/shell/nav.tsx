@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseRegular } from '@mingcute/react/core-regular/close'
 import { MenuRegular } from '@mingcute/react/core-regular/menu'
 import { useRouter } from 'next/navigation'
 import {
@@ -114,7 +115,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         type="button"
         tabIndex={-1}
         aria-hidden={!open}
-        aria-label="关闭侧栏"
+        aria-label="Close navigation"
         onClick={() => setOpen(false)}
         className={cn(
           'fixed inset-0 z-30 bg-text/20 transition-opacity duration-300 md:hidden',
@@ -124,7 +125,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
       <aside
         id="lesson-sidebar"
         ref={panel}
-        aria-label="课程导航"
+        aria-label="Navigation"
         onTouchStart={(e) => {
           start.current = e.touches.length === 1 ? e.touches[0] : null
         }}
@@ -156,41 +157,42 @@ export function CloseSidebar() {
     <button
       type="button"
       onClick={() => setOpen(false)}
-      aria-label="收起课程导航"
-      className="grid size-10 place-items-center rounded-lg text-subtle hover:bg-overlay md:hidden"
+      aria-label="Close navigation"
+      className="grid size-10 place-items-center rounded-lg text-subtle transition-colors hover:bg-overlay hover:text-text md:hidden"
     >
-      <svg
-        aria-hidden
-        width="18"
-        height="18"
-        viewBox="0 0 18 18"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-      >
-        <path d="m4 4 10 10M14 4 4 14" />
-      </svg>
+      <CloseRegular size={18} aria-hidden />
     </button>
   )
 }
 
-export function MobileHeader({ title }: { title: string }) {
+/**
+ * The page's heading on phones. Pages repeat it as a desktop-only `h1`, so
+ * exactly one heading is rendered at any width. Without a title it holds a
+ * placeholder while the page loads.
+ */
+export function MobileHeader({ title }: { title?: string }) {
   const { open, setOpen } = useNav()
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-highlight-med px-1.5 md:hidden">
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="打开侧栏"
+        aria-label="Open navigation"
         aria-expanded={open}
         aria-controls="lesson-sidebar"
-        className="grid size-11 place-items-center rounded-lg text-text"
+        className="grid size-11 place-items-center rounded-lg text-text transition-colors hover:bg-overlay"
       >
         <MenuRegular size={20} aria-hidden />
       </button>
-      <span className="min-w-0 flex-1 py-2 text-center text-md/5 font-bold text-balance">
-        {title}
-      </span>
+      {title ? (
+        <h1 className="min-w-0 flex-1 py-2 text-center text-md/5 font-bold text-balance">
+          {title}
+        </h1>
+      ) : (
+        <span aria-hidden className="flex flex-1 justify-center">
+          <span className="h-4 w-1/2 rounded-sm bg-overlay motion-safe:animate-pulse" />
+        </span>
+      )}
       <ThemeToggle className="size-11" />
     </header>
   )

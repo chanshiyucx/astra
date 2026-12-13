@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/cn'
-import { formatDuration } from '@/lib/stats/summary'
+import { formatDuration, monthName } from '@/lib/stats/summary'
 
 type Props = {
   values: number[]
@@ -21,7 +21,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
     Math.max(unit === 'minutes' ? 15 : unit ? 1 : 5, Math.ceil(max / step)) *
     step
   const describe = (i: number) =>
-    `${unit ? `${i + 1} 月` : `${i}:00–${i + 1}:00`} · ${formatDuration(values[i])}`
+    `${unit ? monthName(i) : `${i}:00–${i + 1}:00`} · ${formatDuration(values[i])}`
   return (
     <div
       className="relative mt-5"
@@ -32,7 +32,9 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
       <div
         role="group"
         aria-label={
-          unit ? '方向键切换月份，点击月份查看日历' : '方向键切换时段'
+          unit
+            ? 'Listening by month. Arrow keys move between months; choose one to show it in the calendar.'
+            : 'Listening by hour of day. Arrow keys move between hours.'
         }
         className="relative flex h-29 items-end"
       >
@@ -114,17 +116,19 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
           !unit && 'justify-between',
         )}
       >
-        {(unit ? values.map((_, i) => i + 1) : [0, 6, 12, 18, 24]).map((n) => (
-          <span
-            key={n}
-            className={cn(
-              unit && 'flex-1 text-center',
-              unit && n - 1 === highlight && 'font-bold text-accent',
-            )}
-          >
-            {n}
-          </span>
-        ))}
+        {unit
+          ? values.map((_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  'flex-1 text-center',
+                  i === highlight && 'font-bold text-accent',
+                )}
+              >
+                {monthName(i, 'narrow')}
+              </span>
+            ))
+          : [0, 6, 12, 18, 24].map((n) => <span key={n}>{n}</span>)}
       </div>
       {active !== null && (
         <span

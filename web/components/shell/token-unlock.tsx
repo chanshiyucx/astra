@@ -40,9 +40,9 @@ const FIELD: Record<Status, string> = {
 }
 
 const MESSAGES = {
-  locked: '错太多次了，稍后再试',
-  'wrong-token': '口令不对',
-  unavailable: '暂时无法验证口令，请稍后再试',
+  locked: 'Too many tries. Try again later.',
+  'wrong-token': 'Wrong access code',
+  unavailable: 'Can’t check the code right now. Try again later.',
 }
 
 const SHAKE: Keyframe[] = [
@@ -101,7 +101,7 @@ function SubmitButton({
   blocked: boolean
   ringRef: RefObject<SVGCircleElement | null>
 }) {
-  const label = locked ? '稍后再试' : pending ? '正在验证' : '确定'
+  const label = locked ? 'Try again later' : pending ? 'Checking' : 'Unlock'
   return (
     <button
       type="submit"
@@ -213,7 +213,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
         )}
       >
         <label htmlFor={inputId} className="sr-only">
-          访问口令
+          Access code
         </label>
         <input
           ref={inputRef}
@@ -222,7 +222,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
           value={value}
           autoFocus
           autoComplete="off"
-          placeholder="访问口令"
+          placeholder="Access code"
           readOnly={locked || pending}
           aria-invalid={error === 'wrong-token' || undefined}
           aria-describedby={message ? messageId : undefined}
@@ -237,7 +237,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
           disabled={locked}
           onClick={() => setVisible((v) => !v)}
           aria-controls={inputId}
-          aria-label={visible ? '隐藏口令' : '显示口令'}
+          aria-label={visible ? 'Hide code' : 'Show code'}
           className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition enabled:hover:bg-overlay enabled:hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
         >
           {visible ? (

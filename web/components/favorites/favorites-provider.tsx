@@ -174,7 +174,7 @@ export function FavoritesProvider({
       } catch (error) {
         if (isUnauthorized(error) || session !== getSession()) return
         console.error(error)
-        window.alert('收藏没有保存，请稍后再试')
+        window.alert('Couldn’t save your favorites. Please try again later.')
         // Re-read in case the write reached the server.
         try {
           confirmed.current = await fetchFavorites()

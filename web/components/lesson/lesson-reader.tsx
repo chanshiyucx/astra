@@ -1,5 +1,6 @@
 'use client'
 
+import { ArrowUpRegular } from '@mingcute/react/core-regular/arrow-up'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import {
@@ -288,10 +289,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
           className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
         >
           <article className="mx-auto max-w-180 px-6 pt-6 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
-            <h1
-              lang="en"
-              className="mb-6 text-2xl/tight font-extrabold text-balance max-md:hidden lg:mb-8 lg:text-3xl/tight"
-            >
+            <h1 className="mb-6 text-2xl/tight font-extrabold text-balance max-md:hidden lg:mb-8 lg:text-3xl/tight">
               {title}
             </h1>
             <Transcript
@@ -313,21 +311,12 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             onClick={returnToWord}
             className="return-to-word absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-highlight-med bg-surface px-4 py-2.5 text-xs font-bold whitespace-nowrap text-text shadow-card transition-colors hover:border-accent hover:text-accent"
           >
-            <svg
+            <ArrowUpRegular
+              size={14}
               aria-hidden
-              className={outside === 'below' ? 'rotate-180' : ''}
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              stroke="currentColor"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.7"
-            >
-              <path d="M8 14V2m-5 5 5-5 5 5" />
-            </svg>
-            回到当前句
+              className={outside === 'below' ? 'rotate-180' : undefined}
+            />
+            Back to current
           </button>
         )}
         <FavoriteMarks

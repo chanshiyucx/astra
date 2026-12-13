@@ -50,8 +50,8 @@ export function ThemeToggle({ className }: { className?: string }) {
         'grid size-9 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-overlay hover:text-text',
         className,
       )}
-      aria-label="切换明暗主题"
-      title="切换浅色 / 深色"
+      aria-label="Switch theme"
+      title="Light / dark"
     >
       <MoonStarsRegular
         size={18}

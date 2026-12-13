@@ -198,11 +198,11 @@ describe('summaries', () => {
   })
 
   it('formats short listening sessions, minutes and hours', () => {
-    assert.equal(formatDuration(0), '0 分钟')
-    assert.equal(formatDuration(350), '1 秒')
-    assert.equal(formatDuration(59999), '59 秒')
-    assert.equal(formatDuration(3600000), '1 小时')
-    assert.equal(formatDuration(25 * 60000), '25 分钟')
-    assert.equal(formatDuration(125 * 60000), '2 小时 5 分')
+    assert.equal(formatDuration(0), '0 min')
+    assert.equal(formatDuration(350), '1 sec')
+    assert.equal(formatDuration(59999), '59 sec')
+    assert.equal(formatDuration(3600000), '1 hr')
+    assert.equal(formatDuration(25 * 60000), '25 min')
+    assert.equal(formatDuration(125 * 60000), '2 hr 5 min')
   })
 })

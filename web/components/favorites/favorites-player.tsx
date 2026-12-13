@@ -35,6 +35,7 @@ import {
   resolvePreroll,
   stepSentence,
 } from '@/lib/playback'
+import { count } from '@/lib/plural'
 import { progressStore } from '@/lib/progress/local'
 import type { Sentence } from '@/lib/schema'
 import { indexAt } from '@/lib/timeline'
@@ -356,7 +357,13 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         onTouchMove={onManualScroll}
         className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
       >
-        <article className="mx-auto max-w-180 px-6 pt-2 pb-10 md:px-10 md:pt-6">
+        <article className="mx-auto max-w-180 px-6 pt-2 pb-10 md:px-10 md:pt-10 lg:pt-16">
+          <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold max-md:hidden lg:text-3xl/tight">
+            Favorites
+            <span className="font-mono text-sm font-normal text-subtle">
+              {count(kept.size, 'sentence')}
+            </span>
+          </h1>
           <FavoritesList
             listRef={listRef}
             sections={sections}

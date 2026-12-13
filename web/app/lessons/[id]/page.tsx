@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { LessonReader } from '@/components/lesson/lesson-reader'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
+import { MobileHeader } from '@/components/shell/nav'
 import { audioUrl, findLesson, getCatalog, getLesson } from '@/lib/content'
 import { toReaderLesson } from '@/lib/schema'
 
@@ -22,12 +23,20 @@ export async function generateMetadata({
   params,
 }: PageProps<'/lessons/[id]'>): Promise<Metadata> {
   const entry = await findLesson((await params).id)
-  return { title: entry?.title ?? '未找到课程' }
+  return { title: entry?.title ?? 'Lesson not found' }
 }
 
 export default function LessonPage({ params }: PageProps<'/lessons/[id]'>) {
   return (
-    <Suspense fallback={<ReaderSkeleton withTitle />}>
+    <Suspense
+      fallback={
+        // Keep the phone header, and with it the menu, while the lesson loads.
+        <>
+          <MobileHeader />
+          <ReaderSkeleton withTitle />
+        </>
+      }
+    >
       <LessonContent params={params} />
     </Suspense>
   )

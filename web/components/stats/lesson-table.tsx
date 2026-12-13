@@ -5,13 +5,14 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
+import { count } from '@/lib/plural'
 import type { LessonSummary } from '@/lib/stats/client'
 import type { StatsData } from '@/lib/stats/model'
 import { formatDuration } from '@/lib/stats/summary'
 
 export type CatalogLesson = { id: string; number: string | null; title: string }
 
-const sorts = { ms: '时长', share: '听过的句子', passes: '完整听完' }
+const sorts = { ms: 'Time', share: 'Heard', passes: 'Full plays' }
 type Sort = keyof typeof sorts
 const COLLAPSED_ROWS = 6
 
@@ -53,23 +54,25 @@ export function LessonTable({
   }
   return (
     <Card
-      title="课程投入"
+      title="Lessons"
       meta={
         <>
-          全部时间
-          {rows.length > 0 && <span className="ml-1">· {rows.length} 课</span>}
+          All time
+          {rows.length > 0 && (
+            <span className="ml-1">· {count(rows.length, 'lesson')}</span>
+          )}
         </>
       }
     >
       {rows.length === 0 ? (
         <p className="mt-4 text-sm text-subtle">
-          还没有听力记录。
+          Nothing heard yet.{' '}
           {catalog[0] && (
             <Link
               className="text-accent hover:underline"
               href={`/lessons/${catalog[0].id}` as Route}
             >
-              从第一课开始 →
+              Start the first lesson →
             </Link>
           )}
         </p>
@@ -77,7 +80,7 @@ export function LessonTable({
         <>
           <div className="mt-3 flex items-center justify-between text-xs text-subtle @xl:hidden">
             <label>
-              排序
+              Sort by
               <select
                 className="ml-1 rounded-md bg-overlay px-2 py-1.5 text-text"
                 value={sort}
@@ -95,14 +98,14 @@ export function LessonTable({
               className="h-9 px-1 hover:text-text"
               onClick={() => setAscending(!ascending)}
             >
-              {ascending ? '升序 ↑' : '降序 ↓'}
+              {ascending ? 'Ascending ↑' : 'Descending ↓'}
             </button>
           </div>
           <table className="mt-2 block w-full text-left @xl:table @xl:table-fixed">
             <thead className="hidden @xl:table-header-group">
               <tr className="border-b border-highlight-med text-xs text-subtle">
                 <th scope="col" className="w-5/12 font-normal">
-                  课程
+                  Lesson
                 </th>
                 {(['share', 'passes', 'ms'] as const).map((key) => (
                   <th
@@ -140,7 +143,7 @@ export function LessonTable({
             <tbody className="block divide-y divide-highlight-med/70 @xl:table-row-group">
               {shown.map((row) => {
                 const detail = row.summary
-                  ? `听过 ${row.summary.heard} / ${row.summary.sentences} 句`
+                  ? `Heard ${row.summary.heard} of ${count(row.summary.sentences, 'sentence')}`
                   : undefined
                 const complete = row.share !== null && row.share >= 1
                 return (
@@ -162,14 +165,12 @@ export function LessonTable({
                         <span className="font-mono text-2xs text-subtle">
                           {row.number}
                         </span>
-                        <span lang="en" className="text-sm text-pretty">
-                          {row.title}
-                        </span>
+                        <span className="text-sm text-pretty">{row.title}</span>
                       </Link>
                     </th>
                     <td className="col-start-1 row-start-2 text-xs">
                       {row.share === null ? (
-                        <span className="text-subtle">待统计</span>
+                        <span className="text-subtle">Counting…</span>
                       ) : (
                         <div className="pointer-events-none relative">
                           <div className="flex items-center gap-2">
@@ -214,11 +215,13 @@ export function LessonTable({
                       )}
                     >
                       {row.passes > 0 ? (
-                        `✓ ${row.passes} 遍`
+                        `✓ ${row.passes}×`
                       ) : (
                         <>
-                          <span className="text-2xs @xl:hidden">完整听完 </span>
-                          0 遍
+                          <span className="text-2xs @xl:hidden">
+                            Full plays{' '}
+                          </span>
+                          0×
                         </>
                       )}
                     </td>
@@ -239,7 +242,7 @@ export function LessonTable({
             onClick={() => setExpanded(!expanded)}
             className="h-10 rounded-full px-4 text-sm text-subtle hover:bg-overlay hover:text-text"
           >
-            {expanded ? '收起' : `查看全部 ${rows.length} 课`}
+            {expanded ? 'Show less' : `Show all ${rows.length} lessons`}
           </button>
         </div>
       )}

@@ -96,7 +96,7 @@ export function PlayerBar({
         <button
           type="button"
           className="h-10 min-w-11 whitespace-nowrap transition-colors hover:text-text"
-          aria-label={remaining ? '显示总时长' : '显示剩余时间'}
+          aria-label={remaining ? 'Show total time' : 'Show time left'}
           onClick={() => setRemaining(!remaining)}
         >
           <span className="text-text">{formatTime(position)}</span>
@@ -148,13 +148,13 @@ export function PlayerBar({
         }}
         style={{ '--progress': `${progress}%` } as CSSProperties}
         className="absolute inset-x-0 top-0 z-10 range-edge -translate-y-1/2"
-        aria-label="播放进度"
+        aria-label="Playback position"
         aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
       />
       {(draft ?? preview) !== null && (
         <span
           aria-hidden
-          className="pointer-events-none absolute bottom-full z-30 mb-3 -translate-x-1/2 rounded-lg bg-text px-2.5 py-1 font-mono text-xs text-surface shadow-card"
+          className="tip absolute bottom-full z-30 mb-3 -translate-x-1/2 font-mono"
           style={{
             left: `clamp(36px, ${at((draft ?? preview ?? 0) * 1000)}, 100% - 36px)`,
           }}
@@ -221,7 +221,6 @@ export function SegmentedPlayerBar({
   return (
     <PlayerShell
       playing={playing}
-
       band={
         range && total > 0
           ? {
@@ -243,12 +242,14 @@ export function SegmentedPlayerBar({
       <div
         role="slider"
         tabIndex={0}
-        aria-label="播放进度"
+        aria-label="Playback position"
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={current === null ? 0 : current + 1}
         aria-valuetext={
-          current === null ? '尚未选择句子' : `${current + 1} / ${total}`
+          current === null
+            ? 'No sentence selected'
+            : `${current + 1} / ${total}`
         }
         onClick={onBarClick}
         onKeyDown={onBarKeyDown}
@@ -299,18 +300,18 @@ function PlayerShell({
 }) {
   const rangeActive = loop === 'range'
   const abLabel = rangeActive
-    ? '退出 AB 循环'
+    ? 'Exit A–B loop'
     : awaitingEnd
-      ? '设置终点 B'
-      : '设置起点 A'
+      ? 'Set loop end B'
+      : 'Set loop start A'
   return (
     <div className="relative shrink-0 bg-base px-4 pt-3.5 pb-[max(--spacing(3.5),env(safe-area-inset-bottom))] transition-colors max-xs:px-2 md:bg-transparent md:px-10 md:py-3">
       {awaitingEnd && (
         <span
           role="status"
-          className="loop-hint pointer-events-none absolute bottom-full left-3 z-20 mb-3 rounded-lg bg-text px-3 py-1.5 text-xs text-surface shadow-card"
+          className="loop-hint tip absolute bottom-full left-3 z-20 mb-3"
         >
-          已标记 A · 点击 B 设置终点
+          A is set · press B to set the end
         </span>
       )}
       {children}
@@ -334,8 +335,8 @@ function PlayerShell({
               awaitingEnd
                 ? undefined
                 : rangeActive
-                  ? '退出 AB 循环 · Esc'
-                  : 'AB 循环 · 设置起点 A'
+                  ? 'Exit A–B loop · Esc'
+                  : 'A–B loop · Set start A'
             }
             className={cn(
               'grid size-10 place-items-center rounded-lg font-mono text-xs font-bold transition motion-safe:active:scale-90 md:size-8',
@@ -350,8 +351,8 @@ function PlayerShell({
             type="button"
             onClick={onToggleLoop}
             aria-pressed={loop === 'sentence'}
-            aria-label="单句循环"
-            data-tip="单句循环 · R"
+            aria-label="Loop sentence"
+            data-tip="Loop sentence · R"
             className={cn(
               'grid size-10 place-items-center rounded-lg transition motion-safe:active:scale-90 md:size-8',
               loop === 'sentence'
@@ -365,8 +366,9 @@ function PlayerShell({
 
         <div className="flex items-center gap-1 max-xs:gap-0 md:gap-3.5">
           <IconButton
-            label="上一句"
+            label="Previous sentence"
             shortcut="←"
+            nudge="left"
             icon={SkipPreviousFilled}
             onClick={onPrevSentence}
           />
@@ -374,8 +376,8 @@ function PlayerShell({
             type="button"
             onClick={onTogglePlay}
             className="grid size-12 place-items-center rounded-full bg-accent text-surface shadow-card transition-transform duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95 md:size-10 dark:text-base"
-            aria-label={playing ? '暂停' : '播放'}
-            data-tip={`${playing ? '暂停' : '播放'} · 空格`}
+            aria-label={playing ? 'Pause' : 'Play'}
+            data-tip={`${playing ? 'Pause' : 'Play'} · Space`}
           >
             <PlayFilled
               size={20}
@@ -395,8 +397,9 @@ function PlayerShell({
             />
           </button>
           <IconButton
-            label="下一句"
+            label="Next sentence"
             shortcut="→"
+            nudge="right"
             icon={SkipForwardFilled}
             onClick={onNextSentence}
           />
@@ -413,11 +416,14 @@ function PlayerShell({
 function IconButton({
   label,
   shortcut,
+  nudge,
   icon: Icon,
   onClick,
 }: {
   label: string
   shortcut: string
+  /** The way the icon leans on hover, toward where the button moves. */
+  nudge: 'left' | 'right'
   icon: ComponentType<IconProps>
   onClick: () => void
 }) {
@@ -434,7 +440,7 @@ function IconButton({
         aria-hidden
         className={cn(
           'transition-transform motion-safe:group-active:scale-90',
-          shortcut === '←'
+          nudge === 'left'
             ? 'motion-safe:group-hover:-translate-x-0.5'
             : 'motion-safe:group-hover:translate-x-0.5',
         )}

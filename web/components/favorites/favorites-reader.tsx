@@ -1,21 +1,26 @@
 'use client'
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { FavoritesPlayer } from '@/components/favorites/favorites-player'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { ReaderSkeleton } from '@/components/player/reader-skeleton'
+import { Notice } from '@/components/shell/notice'
 import { buildPlaylist, playlistSignature } from '@/lib/favorites/playlist'
 import { useProgressLoaded } from '@/lib/progress/local'
 
 export function FavoritesReader() {
   const { status } = useFavoritesContext()
   if (status === 'off') {
-    return <Notice>这个网站没有开启收藏。</Notice>
+    return <Notice>Favorites aren’t enabled on this site.</Notice>
   }
   if (status === 'error') {
-    return <Notice>收藏没有加载出来，请刷新再试。</Notice>
+    return <Notice>Couldn’t load your favorites. Refresh to try again.</Notice>
   }
-  return status === 'ready' ? <FavoritesPlaylist /> : <ReaderSkeleton />
+  return status === 'ready' ? (
+    <FavoritesPlaylist />
+  ) : (
+    <ReaderSkeleton withTitle />
+  )
 }
 
 function FavoritesPlaylist() {
@@ -40,29 +45,28 @@ function FavoritesPlaylist() {
 
   if (failed) {
     return (
-      <Notice>
-        <p role="alert">收藏没有加载出来。</p>
-        <button
-          type="button"
-          onClick={() => {
+      <Notice
+        action={{
+          label: 'Try again',
+          onClick: () => {
             setFailed(false)
             setAttempt((n) => n + 1)
-          }}
-          className="mt-3 rounded-lg px-3 py-1.5 font-medium text-accent hover:bg-overlay"
-        >
-          重试
-        </button>
+          },
+        }}
+      >
+        <p role="alert">Couldn’t load your favorites.</p>
       </Notice>
     )
   }
   if (!groups || !loaded) {
-    return <ReaderSkeleton />
+    return <ReaderSkeleton withTitle />
   }
   const { items, sections } = buildPlaylist(groups)
   if (items.length === 0) {
     return (
       <Notice>
-        还没有收藏的句子。在课文里选中句子点「收藏」，或在播放时按 F。
+        No favorites yet. Select a sentence in a lesson and choose Favorite, or
+        press F while it plays.
       </Notice>
     )
   }
@@ -75,13 +79,5 @@ function FavoritesPlaylist() {
       kept={kept}
       onToggle={(lesson, ids) => toggle(lesson.id, lesson.sentences, ids)}
     />
-  )
-}
-
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-subtle">
-      <div>{children}</div>
-    </div>
   )
 }

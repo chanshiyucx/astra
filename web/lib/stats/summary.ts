@@ -92,12 +92,30 @@ export function weekOffset(year: number): number {
 
 export function formatDuration(ms: number): string {
   if (ms > 0 && ms < 60000)
-    return `${Math.min(59, Math.max(1, Math.floor(ms / 1000)))} 秒`
+    return `${Math.min(59, Math.max(1, Math.floor(ms / 1000)))} sec`
   const minutes = Math.round(ms / 60000)
   if (minutes < 60) {
-    return `${minutes} 分钟`
+    return `${minutes} min`
   }
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  return m ? `${h} 小时 ${m} 分` : `${h} 小时`
+  return m ? `${h} hr ${m} min` : `${h} hr`
+}
+
+/** The English name of a month, counted from 0: "Jan", "January" or "J". */
+export function monthName(
+  month: number,
+  width: 'short' | 'long' | 'narrow' = 'short',
+): string {
+  return new Date(2000, month, 1).toLocaleString('en-US', { month: width })
+}
+
+/** A calendar day as "Mon, Dec 7", from a "YYYY-MM-DD" key. */
+export function formatDay(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
 }

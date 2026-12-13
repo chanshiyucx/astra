@@ -52,7 +52,6 @@ export function Transcript({
   return (
     <div ref={boxRef} className="relative">
       <div
-        lang="en"
         onClick={onClick}
         className="prose max-w-none prose-rosepine prose-p:leading-reading prose-p:text-pretty"
       >
