@@ -133,19 +133,17 @@ export function useExplanations(lessonIds: string[]) {
   }
 
   // One request per sentence at a time; a second one while it runs is dropped.
-  const exclusive = async (
+  const exclusive = (
     lesson: string,
     id: number,
     run: () => Promise<void>,
-  ) => {
+  ): Promise<void> => {
     const k = requestKey(lesson, id)
-    if (inFlightRef.current.has(k)) return
+    if (inFlightRef.current.has(k)) return Promise.resolve()
     inFlightRef.current.add(k)
-    try {
-      await run()
-    } finally {
+    return run().finally(() => {
       inFlightRef.current.delete(k)
-    }
+    })
   }
 
   const explain = (

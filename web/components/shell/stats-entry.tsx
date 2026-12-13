@@ -29,7 +29,6 @@ const EMPTY_WEEK = WEEK.map((label, i) => ({
 export function StatsEntry() {
   const pathname = usePathname()
   const { setOpen, markStatsEntry, exitStats } = useNav()
-  const [hovered, setHovered] = useState<number | null>(null)
   const today = useToday()
   const status = useStats((s) => s.status)
   const data = useStatsData()
@@ -38,13 +37,11 @@ export function StatsEntry() {
   // Only once loaded and in the browser: the server render has no "today".
   // Until then the same layout shows placeholders, so the sidebar does not jump.
   const glance = status === 'ready' && today ? glanceOf(data, today) : null
-  const week = glance?.week ?? EMPTY_WEEK
-  const tipDay = hovered !== null && glance ? week[hovered] : null
 
   return (
     <Link
       href={active ? '/' : STATS_PATH}
-      title={active && !tipDay ? 'Back to lessons' : undefined}
+      title={active ? 'Back to lessons' : undefined}
       onNavigate={(event) => {
         if (active) {
           event.preventDefault()
@@ -85,58 +82,74 @@ export function StatsEntry() {
           <span className="text-2xs text-subtle">Streak</span>
         </span>
       </span>
-      <span
-        aria-hidden
-        onPointerLeave={() => setHovered(null)}
-        className="relative grid grid-cols-7 gap-1"
-      >
-        {week.map((d) => (
-          <span
-            key={d.key}
-            onPointerEnter={(e) => {
-              if (e.pointerType !== 'touch' && d.date) setHovered(d.key)
-            }}
-            className="flex flex-col items-center gap-1"
-          >
-            <span
-              className={cn(
-                'h-1.5 w-full rounded-full transition-[background-color,filter] duration-200',
-                d.ms >= FULL_DAY_MS
-                  ? 'bg-accent'
-                  : d.ms > 0
-                    ? 'bg-accent/45'
-                    : 'bg-highlight-med',
-                d.future && 'opacity-50',
-                hovered === d.key && 'brightness-90 dark:brightness-125',
-                // An outline's offset stays transparent over any card background.
-                d.isToday && 'outline-1 outline-offset-1 outline-accent',
-              )}
-            />
-            <span
-              className={cn(
-                'text-3xs transition-colors',
-                d.isToday || hovered === d.key
-                  ? 'font-bold text-accent'
-                  : 'text-subtle',
-              )}
-            >
-              {d.label}
-            </span>
-          </span>
-        ))}
-        {tipDay && (
-          <span
-            className="stats-tip bottom-full mb-2"
-            style={{
-              left: insetLeft(percent((tipDay.key + 0.5) / 7), 68),
-            }}
-          >
-            {tipDay.date} ·{' '}
-            {tipDay.future ? 'Not yet' : formatDuration(tipDay.ms)}
-          </span>
-        )}
-      </span>
+      <WeekStrip week={glance?.week ?? EMPTY_WEEK} ready={glance !== null} />
     </Link>
+  )
+}
+
+function WeekStrip({
+  week,
+  ready,
+}: {
+  week: typeof EMPTY_WEEK
+  ready: boolean
+}) {
+  const [hovered, setHovered] = useState<number | null>(null)
+  const tipDay = hovered !== null && ready ? week[hovered] : null
+  return (
+    <span
+      aria-hidden
+      // Empty title suppresses the parent Link's native tooltip while our day tip is visible.
+      title={tipDay ? '' : undefined}
+      onPointerLeave={() => setHovered(null)}
+      className="relative grid grid-cols-7 gap-1"
+    >
+      {week.map((d) => (
+        <span
+          key={d.key}
+          onPointerEnter={(e) => {
+            if (e.pointerType !== 'touch' && d.date) setHovered(d.key)
+          }}
+          className="flex flex-col items-center gap-1"
+        >
+          <span
+            className={cn(
+              'h-1.5 w-full rounded-full transition-[background-color,filter] duration-200',
+              d.ms >= FULL_DAY_MS
+                ? 'bg-accent'
+                : d.ms > 0
+                  ? 'bg-accent/45'
+                  : 'bg-highlight-med',
+              d.future && 'opacity-50',
+              hovered === d.key && 'brightness-90 dark:brightness-125',
+              // An outline's offset stays transparent over any card background.
+              d.isToday && 'outline-1 outline-offset-1 outline-accent',
+            )}
+          />
+          <span
+            className={cn(
+              'text-3xs transition-colors',
+              d.isToday || hovered === d.key
+                ? 'font-bold text-accent'
+                : 'text-subtle',
+            )}
+          >
+            {d.label}
+          </span>
+        </span>
+      ))}
+      {tipDay && (
+        <span
+          className="stats-tip bottom-full mb-2"
+          style={{
+            left: insetLeft(percent((tipDay.key + 0.5) / 7), 68),
+          }}
+        >
+          {tipDay.date} ·{' '}
+          {tipDay.future ? 'Not yet' : formatDuration(tipDay.ms)}
+        </span>
+      )}
+    </span>
   )
 }
 

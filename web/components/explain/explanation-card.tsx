@@ -1,14 +1,19 @@
 'use client'
 
-import {
-  ExplainBody,
-  ExplainLoading,
-  savedLabel,
-} from '@/components/explain/explain-body'
+import { ExplainBody, ExplainLoading } from '@/components/explain/explain-body'
 import { ExplanationActions } from '@/components/explain/explanation-actions'
 import type { ExplainRequestState } from '@/components/explain/use-explanations'
 import { cn } from '@/lib/cn'
 import type { ExplanationEntry } from '@/lib/explain/model'
+
+const SAVED_DATE = new Intl.DateTimeFormat('en', {
+  month: 'short',
+  day: 'numeric',
+})
+
+function savedLabel(entry: ExplanationEntry) {
+  return `Explained ${SAVED_DATE.format(new Date(entry.at))}`
+}
 
 /** An explanation shown inline, under its sentence in a list. */
 export function ExplanationCard({

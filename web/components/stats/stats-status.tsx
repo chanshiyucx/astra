@@ -35,47 +35,61 @@ export function RejectedBatches() {
   )
 }
 
+const SYNC_TIME = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+
+const SYNC_LABELS = {
+  uploading: 'Syncing',
+  synced: 'Synced',
+  retry: 'Retry sync',
+  pending: 'Not synced',
+}
+
 export function SyncButton() {
   const syncedAt = useStats((s) => s.syncedAt)
   const retry = useStats((s) => !!s.outbox)
-  const time =
-    syncedAt === null
-      ? null
-      : new Date(performance.timeOrigin + syncedAt).toLocaleTimeString('en-GB')
   const pending = usePendingStats()
   const rejected = useStats((s) => s.rejected.length)
   const uploading = useStats((s) => s.uploading)
   if (!pending && !uploading && rejected > 0) return null
-  const synced = !pending
-  const label = uploading
-    ? 'Syncing'
-    : synced
-      ? 'Synced'
+
+  const state = uploading
+    ? 'uploading'
+    : !pending
+      ? 'synced'
       : retry
-        ? 'Retry sync'
-        : 'Not synced'
+        ? 'retry'
+        : 'pending'
+  const title =
+    state === 'synced'
+      ? syncedAt === null
+        ? undefined
+        : `Last synced ${SYNC_TIME.format(new Date(performance.timeOrigin + syncedAt))}`
+      : state === 'uploading'
+        ? undefined
+        : 'Sync now'
+
   return (
     <button
       type="button"
       onClick={() => void flushStats()}
-      disabled={synced || uploading}
-      title={
-        synced && time
-          ? `Last synced ${time}`
-          : uploading
-            ? undefined
-            : 'Sync now'
-      }
+      disabled={state === 'synced' || state === 'uploading'}
+      title={title}
       className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs text-subtle transition-colors enabled:hover:bg-overlay enabled:hover:text-text"
     >
-      {uploading ? (
-        <Spinner className="text-accent" />
-      ) : synced ? (
-        <CheckRegular size={15} aria-hidden className="text-accent" />
-      ) : (
-        <span aria-hidden className="size-2 rounded-full bg-gold" />
-      )}
-      {label}
+      <SyncIcon state={state} />
+      {SYNC_LABELS[state]}
     </button>
   )
+}
+
+function SyncIcon({ state }: { state: keyof typeof SYNC_LABELS }) {
+  if (state === 'uploading') return <Spinner className="text-accent" />
+  if (state === 'synced') {
+    return <CheckRegular size={15} aria-hidden className="text-accent" />
+  }
+  return <span aria-hidden className="size-2 rounded-full bg-gold" />
 }

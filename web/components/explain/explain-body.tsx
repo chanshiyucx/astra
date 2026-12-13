@@ -1,16 +1,7 @@
 import { AIFilled } from '@mingcute/react/core-filled/ai'
 import type { ReactNode } from 'react'
 import { PHRASE_UNDERLAY } from '@/components/explain/phrase'
-import type { Explanation, ExplanationEntry } from '@/lib/explain/model'
-
-const SAVED_DATE = new Intl.DateTimeFormat('en', {
-  month: 'short',
-  day: 'numeric',
-})
-
-export function savedLabel(entry: ExplanationEntry) {
-  return `Explained ${SAVED_DATE.format(new Date(entry.at))}`
-}
+import type { Explanation } from '@/lib/explain/model'
 
 export function ExplainBody({ result }: { result: Explanation }) {
   return (

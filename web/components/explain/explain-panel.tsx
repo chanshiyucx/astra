@@ -130,38 +130,45 @@ export function ExplainPanel({
         </div>
 
         <div className="mt-6 space-y-4">
-          {request?.status === 'error' && (
-            <div role="alert" className="flex flex-col items-start gap-3">
-              <p className="text-sm text-subtle">{request.message}</p>
-              {!request.deleting && (
-                <PillButton
-                  onClick={entry ? explain.regenerate : explain.explain}
-                >
-                  Try again
-                </PillButton>
-              )}
-            </div>
-          )}
-          {loading ? (
-            <ExplainLoading />
-          ) : entry ? (
-            <ExplainBody result={entry.result} />
-          ) : (
-            !request &&
-            (canExplain ? (
-              <PillButton onClick={explain.explain}>
-                <AIFilled size={13} aria-hidden className="text-iris" />
-                Explain this sentence
-              </PillButton>
-            ) : (
-              <p className="text-sm text-subtle">
-                Explanations aren’t available right now.
-              </p>
-            ))
-          )}
+          <ExplainPanelBody explain={explain} />
         </div>
       </div>
     </aside>
+  )
+}
+
+function ExplainPanelBody({ explain }: { explain: ExplainPanelModel }) {
+  const { entry, request, canExplain } = explain
+  const loading = request?.status === 'loading'
+  return (
+    <>
+      {request?.status === 'error' && (
+        <div role="alert" className="flex flex-col items-start gap-3">
+          <p className="text-sm text-subtle">{request.message}</p>
+          {!request.deleting && (
+            <PillButton onClick={entry ? explain.regenerate : explain.explain}>
+              Try again
+            </PillButton>
+          )}
+        </div>
+      )}
+      {loading ? (
+        <ExplainLoading />
+      ) : entry ? (
+        <ExplainBody result={entry.result} />
+      ) : !request ? (
+        canExplain ? (
+          <PillButton onClick={explain.explain}>
+            <AIFilled size={13} aria-hidden className="text-iris" />
+            Explain this sentence
+          </PillButton>
+        ) : (
+          <p className="text-sm text-subtle">
+            Explanations aren’t available right now.
+          </p>
+        )
+      ) : null}
+    </>
   )
 }
 
