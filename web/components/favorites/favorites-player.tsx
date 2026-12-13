@@ -364,7 +364,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
           className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
         >
           <article className="mx-auto max-w-180 px-6 pt-2 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
-            <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold max-md:hidden lg:text-3xl/tight">
+            <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold select-none max-md:hidden lg:text-3xl/tight">
               Favorites
               <span className="font-mono text-sm font-normal text-subtle">
                 {count(kept.size, 'sentence')}

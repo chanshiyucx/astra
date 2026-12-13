@@ -123,7 +123,7 @@ export function FavoritesList({
             id={favoriteGroupId(group.id)}
             className="scroll-mt-2"
           >
-            <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-sm font-normal text-subtle">
+            <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-sm font-normal text-subtle select-none">
               <Link
                 href={`/lessons/${group.id}` as Route}
                 className="group/heading flex min-w-0 items-baseline gap-2.5 rounded-sm transition-colors hover:text-accent"
@@ -150,7 +150,7 @@ export function FavoritesList({
                   <div
                     data-row={index}
                     className={cn(
-                      'group relative -mx-3 flex cursor-pointer items-start gap-1.5 rounded-xl px-3 py-1.5 transition-[background-color,opacity] duration-200 hover:bg-highlight-low/70',
+                      'group relative -mx-3 flex cursor-pointer items-start gap-1.5 px-3 py-1.5 transition-opacity duration-200',
                       !isKept && 'opacity-45',
                     )}
                   >

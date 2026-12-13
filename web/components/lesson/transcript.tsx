@@ -72,7 +72,7 @@ export function Transcript({
           p.marker ? (
             <p
               key={p.id}
-              className="flex items-center gap-3.5 text-xs text-subtle italic before:h-px before:flex-1 before:bg-linear-to-l before:from-highlight-med before:to-transparent after:h-px after:flex-1 after:bg-linear-to-r after:from-highlight-med after:to-transparent"
+              className="flex items-center gap-3.5 text-xs text-subtle italic select-none before:h-px before:flex-1 before:bg-linear-to-l before:from-highlight-med before:to-transparent after:h-px after:flex-1 after:bg-linear-to-r after:from-highlight-med after:to-transparent"
             >
               {p.sentenceIds
                 .map((id) =>

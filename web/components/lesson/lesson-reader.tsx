@@ -316,7 +316,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
           >
             <article className="mx-auto max-w-180 px-6 pt-6 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
-              <h1 className="mb-6 text-2xl/tight font-extrabold text-balance max-md:hidden lg:mb-8 lg:text-3xl/tight">
+              <h1 className="mb-6 text-2xl/tight font-extrabold text-balance select-none max-md:hidden lg:mb-8 lg:text-3xl/tight">
                 {title}
               </h1>
               <Transcript

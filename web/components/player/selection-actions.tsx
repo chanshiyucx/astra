@@ -59,7 +59,7 @@ export function SelectionActions({
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: menu.x, top: menu.y }}
       className={cn(
-        'selection-menu absolute z-20 flex h-9 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card md:h-8 dark:divide-base/30 dark:text-base',
+        'selection-menu absolute z-20 flex h-9 -translate-x-1/2 items-center divide-x divide-surface/30 overflow-hidden rounded-full bg-accent text-xs font-medium whitespace-nowrap text-surface shadow-card select-none md:h-8 dark:divide-base/30 dark:text-base',
         menu.above && '-translate-y-full',
       )}
     >
@@ -118,100 +118,196 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
 
   useEffect(() => {
     let timer = 0
+    let dragging = false
+    const box = boxRef.current
+    if (!box) return
+    // Listen on the scroll container too so drags starting in the margins work.
+    const scope = box.closest<HTMLElement>('[data-scroll-root]') ?? box
     const update = () => {
-      const box = boxRef.current
       const sel = document.getSelection()
-      if (!box || !sel || sel.isCollapsed || sel.rangeCount === 0) {
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         setMenu(null)
         return
       }
-      const range = sel.getRangeAt(0)
-      if (!box.contains(range.commonAncestorContainer)) {
+      let range = sel.getRangeAt(0)
+      if (!scope.contains(range.commonAncestorContainer)) {
         setMenu(null)
         return
       }
-      const ids = [...box.querySelectorAll<HTMLElement>('[data-sentence]')]
-        .filter((el) => hasSelectedText(range, el))
-        .map((el) => Number(el.dataset.sentence))
-      if (ids.length === 0) {
+      const elements = [
+        ...box.querySelectorAll<HTMLElement>('[data-sentence]'),
+      ].filter((el) => hasSelectedText(range, el))
+      if (elements.length === 0) {
         setMenu(null)
         return
       }
+      // Snap partial selections to the complete sentence(s) the menu acts on.
+      const snapped = sentenceRange(elements[0], elements[elements.length - 1])
+      if (
+        range.compareBoundaryPoints(Range.START_TO_START, snapped) !== 0 ||
+        range.compareBoundaryPoints(Range.END_TO_END, snapped) !== 0
+      ) {
+        sel.removeAllRanges()
+        sel.addRange(snapped)
+        range = snapped
+      }
+      const ids = elements.map((el) => Number(el.dataset.sentence))
       const rects = range.getClientRects()
       const start = rects[0] ?? range.getBoundingClientRect()
       const end = rects[rects.length - 1] ?? start
       const b = box.getBoundingClientRect()
-      // Flip above the selection when the menu would fall below the reader.
-      const view = box.closest('[data-scroll-root]')?.getBoundingClientRect()
-      const room = 48
+      const view = scope.getBoundingClientRect()
+      const gap = 8
+      const room = 36 + 16 // Tallest menu plus the scroll fade.
+      const below = end.bottom + gap
       const above =
-        end.bottom + room > (view?.bottom ?? window.innerHeight) &&
-        start.top - room > (view?.top ?? 0)
-      setMenu({
+        below > view.bottom - room && start.top - gap >= view.top + room
+      // A long selection can fill the reader, leaving neither side free.
+      const y = above ? start.top - gap : Math.min(below, view.bottom - room)
+      const next: SelectionMenu = {
         ids,
         first: ids[0],
         last: ids[ids.length - 1],
         x: end.right - b.left,
-        y: above ? start.top - b.top - 8 : end.bottom - b.top + 8,
+        y: y - b.top,
         boxWidth: b.width,
         above,
-      })
+      }
+      setMenu((prev) => (sameMenu(prev, next) ? prev : next))
     }
     const onChange = () => {
       window.clearTimeout(timer)
       if (document.getSelection()?.isCollapsed) {
         setMenu(null)
-      } else {
+      } else if (!dragging) {
         timer = window.setTimeout(update, 200)
       }
     }
-    const box = boxRef.current
+    // Wait until a mouse drag ends so snapping never fights the cursor.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' || event.button !== 0) return
+      if (
+        event.target instanceof Element &&
+        event.target.closest('a, button, .selection-menu')
+      ) {
+        return
+      }
+      dragging = true
+      window.clearTimeout(timer)
+    }
+    const onPointerEnd = () => {
+      if (!dragging) return
+      dragging = false
+      update()
+    }
     const onContextMenu = (event: MouseEvent) => {
-      const target = event.target
-      if (!(target instanceof Element) || !target.closest('[data-sentence]')) {
+      const sentence =
+        event.target instanceof Element
+          ? event.target.closest('[data-sentence]')
+          : null
+      if (!sentence) {
         return
       }
       event.preventDefault()
 
-      // Chrome on macOS selects the word as part of the default menu action.
-      // Restore that selection only when there isn't already a selected range.
+      // Keep an existing multi-sentence selection that includes this sentence;
+      // otherwise select the whole sentence, since every menu action is per-sentence.
       const sel = document.getSelection()
-      const word = target.closest('[data-start]')
-      if (sel?.isCollapsed && word) {
-        const range = document.createRange()
-        range.selectNodeContents(word)
-        sel.removeAllRanges()
-        sel.addRange(range)
+      if (!sel) {
+        return
       }
+      const existing =
+        !sel.isCollapsed && sel.rangeCount > 0 ? sel.getRangeAt(0) : null
+      if (
+        existing &&
+        scope.contains(existing.commonAncestorContainer) &&
+        !sentence.contains(existing.commonAncestorContainer) &&
+        hasSelectedText(existing, sentence)
+      ) {
+        return
+      }
+      const range = sentenceRange(sentence, sentence)
+      sel.removeAllRanges()
+      sel.addRange(range)
+      window.clearTimeout(timer)
+      update()
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      const currentBox = boxRef.current
       const sel = document.getSelection()
       if (
-        currentBox &&
         sel &&
         !sel.isCollapsed &&
         sel.rangeCount > 0 &&
-        currentBox.contains(sel.getRangeAt(0).commonAncestorContainer)
+        scope.contains(sel.getRangeAt(0).commonAncestorContainer)
       ) {
         event.preventDefault()
         sel.removeAllRanges()
         setMenu(null)
       }
     }
-    box?.addEventListener('contextmenu', onContextMenu)
+    scope.addEventListener('pointerdown', onPointerDown)
+    box.addEventListener('contextmenu', onContextMenu)
+    window.addEventListener('pointerup', onPointerEnd)
+    window.addEventListener('pointercancel', onPointerEnd)
     document.addEventListener('selectionchange', onChange)
     document.addEventListener('keydown', onKeyDown)
     return () => {
       window.clearTimeout(timer)
-      box?.removeEventListener('contextmenu', onContextMenu)
+      scope.removeEventListener('pointerdown', onPointerDown)
+      box.removeEventListener('contextmenu', onContextMenu)
+      window.removeEventListener('pointerup', onPointerEnd)
+      window.removeEventListener('pointercancel', onPointerEnd)
       document.removeEventListener('selectionchange', onChange)
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [boxRef])
 
   return menu
+}
+
+/** Range covering the selectable text from `firstEl` through `lastEl` (excluding aria-hidden flags). */
+function sentenceRange(firstEl: Element, lastEl: Element): Range {
+  const range = document.createRange()
+  const start = edgeTexts(firstEl)
+  const end = firstEl === lastEl ? start : edgeTexts(lastEl)
+  if (start && end) {
+    range.setStart(start.first, 0)
+    range.setEnd(end.last, end.last.data.length)
+  } else {
+    range.setStart(firstEl, 0)
+    range.setEnd(lastEl, lastEl.childNodes.length)
+  }
+  return range
+}
+
+function edgeTexts(root: Element): { first: Text; last: Text } | null {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let first: Text | null = null
+  let last: Text | null = null
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (
+      !node.nodeValue ||
+      node.parentElement?.closest('[aria-hidden="true"]')
+    ) {
+      continue
+    }
+    first ??= node as Text
+    last = node as Text
+  }
+  return first && last ? { first, last } : null
+}
+
+function sameMenu(a: SelectionMenu | null, b: SelectionMenu): boolean {
+  return (
+    a !== null &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.boxWidth === b.boxWidth &&
+    a.above === b.above &&
+    a.ids.length === b.ids.length &&
+    a.ids.every((id, i) => id === b.ids[i])
+  )
 }
 
 function hasSelectedText(range: Range, el: Element): boolean {
