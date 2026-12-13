@@ -8,15 +8,16 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { scrollBehavior } from '@/components/player/use-player'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
+import { insetLeft, scrollBehavior } from '@/lib/dom'
 import { count } from '@/lib/plural'
 import { localDay } from '@/lib/stats/model'
 import {
   formatDay,
   formatDuration,
   monthName,
+  monthOf,
   weekOffset,
   type YearSummary,
 } from '@/lib/stats/summary'
@@ -37,6 +38,22 @@ function shade(ms: number): string {
   const minutes = ms / 60000
   return (LEVELS.findLast((level) => minutes >= level.min) ?? LEVELS[1])
     .className
+}
+
+// A chosen month starts this far in, showing the end of the one before.
+const MONTH_INSET = 24
+
+const dayCell = (scroller: HTMLElement, i: number) =>
+  scroller.querySelector<HTMLElement>(`[data-day="${i}"]`)
+
+function scrollToDay(scroller: HTMLElement, i: number, monthStart: boolean) {
+  const cell = dayCell(scroller, i)
+  if (!cell) return
+  const inset = monthStart ? MONTH_INSET : scroller.clientWidth / 2
+  scroller.scrollTo({
+    left: Math.max(0, cell.offsetLeft - inset),
+    behavior: scrollBehavior(),
+  })
 }
 
 function describeDay({ ms, future }: { ms: number; future: boolean }) {
@@ -86,19 +103,20 @@ export function Heatmap({
   const firstInMonth =
     month === null
       ? initial
-      : summary.days.findIndex((d) => Number(d.date.slice(5, 7)) === month + 1)
+      : summary.days.findIndex((d) => monthOf(d.date) === month)
   const selected = pinned ?? firstInMonth
   const centerDay = useEffectEvent((el: HTMLDivElement) => {
-    const cell = el.querySelector<HTMLElement>(`[data-day="${selected}"]`)
-    if (cell)
+    const cell = dayCell(el, selected)
+    if (cell) {
       el.scrollLeft =
         cell.offsetLeft -
-        (month !== null && pinned === null ? 24 : el.clientWidth / 2)
+        (month !== null && pinned === null ? MONTH_INSET : el.clientWidth / 2)
+    }
   })
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    const home = el.querySelector<HTMLElement>(`[data-day="${initial}"]`)
+    const home = dayCell(el, initial)
     const update = () => {
       const left = el.scrollLeft > 1
       const right = el.scrollWidth - el.scrollLeft - el.clientWidth > 1
@@ -125,16 +143,8 @@ export function Heatmap({
   useEffect(() => {
     if (prevMonth.current === month) return
     prevMonth.current = month
-    const el = scroller.current
-    const cell = el?.querySelector<HTMLElement>(`[data-day="${firstInMonth}"]`)
-    if (el && cell) {
-      el.scrollTo({
-        left: Math.max(
-          0,
-          cell.offsetLeft - (month !== null ? 24 : el.clientWidth / 2),
-        ),
-        behavior: scrollBehavior(),
-      })
+    if (scroller.current) {
+      scrollToDay(scroller.current, firstInMonth, month !== null)
     }
     if (month !== null) {
       card.current?.scrollIntoView({
@@ -147,13 +157,8 @@ export function Heatmap({
     pin(null)
     setHover(null)
     onMonth(null)
-    const el = scroller.current
-    const cell = el?.querySelector<HTMLElement>(`[data-day="${initial}"]`)
-    if (el && cell) {
-      el.scrollTo({
-        left: Math.max(0, cell.offsetLeft - el.clientWidth / 2),
-        behavior: scrollBehavior(),
-      })
+    if (scroller.current) {
+      scrollToDay(scroller.current, initial, false)
     }
   }
   const offset = weekOffset(summary.year)
@@ -162,18 +167,14 @@ export function Heatmap({
     gridTemplateColumns: `repeat(${columns}, minmax(var(--cell), 1fr))`,
   }
   const months = Array.from({ length: 12 }, (_, m) => {
-    const first = summary.days.findIndex(
-      (d) => Number(d.date.slice(5, 7)) === m + 1,
-    )
+    const first = summary.days.findIndex((d) => monthOf(d.date) === m)
     return { label: monthName(m), column: Math.floor((offset + first) / 7) + 1 }
   })
-  const day = summary.days[pinned ?? firstInMonth]
+  const day = summary.days[selected]
   const monthDays =
     month === null
       ? []
-      : summary.days.filter(
-          (d) => Number(d.date.slice(5, 7)) === month + 1 && d.ms > 0,
-        )
+      : summary.days.filter((d) => monthOf(d.date) === month && d.ms > 0)
   const monthLabel =
     month === null
       ? null
@@ -196,7 +197,7 @@ export function Heatmap({
     const next = Math.min(Math.max(current + step, 0), summary.days.length - 1)
     setHover(null)
     pin(next)
-    e.currentTarget.querySelector<HTMLElement>(`[data-day="${next}"]`)?.focus()
+    dayCell(e.currentTarget, next)?.focus()
   }
 
   return (
@@ -280,7 +281,7 @@ export function Heatmap({
                       : shade(d.ms),
                     month !== null &&
                       i !== pinned &&
-                      Number(d.date.slice(5, 7)) !== month + 1 &&
+                      monthOf(d.date) !== month &&
                       'opacity-40',
                     i === todayIndex
                       ? 'ring-1 inset-ring-1 ring-accent inset-ring-accent'
@@ -296,7 +297,7 @@ export function Heatmap({
           <span
             className="stats-tip"
             style={{
-              left: `clamp(105px, ${hover.x}px, 100% - 105px)`,
+              left: insetLeft(`${hover.x}px`, 105),
               bottom: `calc(100% - ${hover.y}px + 6px)`,
             }}
           >

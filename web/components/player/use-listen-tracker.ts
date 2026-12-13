@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { listen } from '@/lib/dom'
 import { recordStretch, trackOpenStretch } from '@/lib/stats/recorder'
 
 const COMMIT_EVERY_MS = 15_000
@@ -78,27 +79,25 @@ export function useListenTracker(
         commit()
       }
     }
-    // The playhead has already jumped when these fire: close the stretch where it was.
-    const cut = () => {
-      end()
-    }
     const finish = () => {
       extend(lessonOf())
       end()
     }
 
-    const listeners = {
-      playing: advance,
-      timeupdate: advance,
-      pause: finish,
-      ended: finish,
-      seeking: cut,
-      emptied: cut,
-    }
     const ac = new AbortController()
-    for (const [name, listener] of Object.entries(listeners)) {
-      audio.addEventListener(name, listener, { signal: ac.signal })
-    }
+    listen(
+      audio,
+      {
+        playing: advance,
+        timeupdate: advance,
+        pause: finish,
+        ended: finish,
+        // The playhead has already jumped: close the stretch where it was.
+        seeking: end,
+        emptied: end,
+      },
+      ac.signal,
+    )
     const untrack = trackOpenStretch(commit)
     return () => {
       ac.abort()

@@ -1,19 +1,20 @@
 'use client'
 
-import type { Route } from 'next'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { Card } from '@/components/stats/card'
 import { cn } from '@/lib/cn'
 import { count } from '@/lib/plural'
+import { lessonHref } from '@/lib/routes'
 import type { LessonSummary } from '@/lib/stats/client'
 import type { StatsData } from '@/lib/stats/model'
 import { formatDuration } from '@/lib/stats/summary'
 
 export type CatalogLesson = { id: string; number: string | null; title: string }
 
-const sorts = { ms: 'Time', share: 'Heard', passes: 'Full plays' }
-type Sort = keyof typeof sorts
+const SORTS = { ms: 'Time', share: 'Heard', passes: 'Full plays' }
+type Sort = keyof typeof SORTS
+const COLUMNS = ['share', 'passes', 'ms'] as const
 const COLLAPSED_ROWS = 6
 
 export function LessonTable({
@@ -40,10 +41,12 @@ export function LessonTable({
         return { ...lesson, ...data.lessons[lesson.id], summary, share }
       })
       .sort((a, b) => {
-        const x = a[sort],
-          y = b[sort]
-        if (x === null || y === null)
+        const x = a[sort]
+        const y = b[sort]
+        // Rows still counting their sentences go last either way.
+        if (x === null || y === null) {
           return Number(x === null) - Number(y === null)
+        }
         return (ascending ? x - y : y - x) || b.ms - a.ms
       })
   }, [catalog, data.lessons, summaries, sort, ascending])
@@ -70,7 +73,7 @@ export function LessonTable({
           {catalog[0] && (
             <Link
               className="text-accent hover:underline"
-              href={`/lessons/${catalog[0].id}` as Route}
+              href={lessonHref(catalog[0].id)}
             >
               Start the first lesson →
             </Link>
@@ -86,7 +89,7 @@ export function LessonTable({
                 value={sort}
                 onChange={(e) => changeSort(e.target.value as Sort)}
               >
-                {Object.entries(sorts).map(([key, label]) => (
+                {Object.entries(SORTS).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
                   </option>
@@ -107,7 +110,7 @@ export function LessonTable({
                 <th scope="col" className="w-5/12 pl-2 font-normal">
                   Lesson
                 </th>
-                {(['share', 'passes', 'ms'] as const).map((key) => (
+                {COLUMNS.map((key) => (
                   <th
                     key={key}
                     scope="col"
@@ -131,7 +134,7 @@ export function LessonTable({
                       )}
                       onClick={() => changeSort(key)}
                     >
-                      {sorts[key]}
+                      {SORTS[key]}
                       <span aria-hidden className="ml-1 text-accent">
                         {sort === key ? (ascending ? '↑' : '↓') : ''}
                       </span>
@@ -159,7 +162,7 @@ export function LessonTable({
                         aria-describedby={
                           row.share !== null ? `heard-${row.id}` : undefined
                         }
-                        href={`/lessons/${row.id}` as Route}
+                        href={lessonHref(row.id)}
                         className="flex items-baseline gap-2 after:absolute after:inset-0"
                       >
                         <span className="font-mono text-2xs text-subtle">
@@ -175,7 +178,7 @@ export function LessonTable({
                         <div className="pointer-events-none relative">
                           <div className="flex items-center gap-2">
                             <Link
-                              href={`/lessons/${row.id}` as Route}
+                              href={lessonHref(row.id)}
                               tabIndex={-1}
                               aria-label={`${row.title} · ${detail}`}
                               className="group/progress pointer-events-auto relative h-1.5 flex-1 rounded-full bg-highlight-med @xl:before:absolute @xl:before:inset-x-0 @xl:before:-inset-y-2.5"

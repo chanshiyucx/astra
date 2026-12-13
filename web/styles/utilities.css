@@ -26,8 +26,10 @@
   }
 }
 
-/* --progress is the percentage played. */
+/* A thin seek track; --progress is the percentage played. */
 @utility range-edge {
+  --thumb-scale: 0;
+  --thumb-ring: 0 0 0 0 transparent;
   height: 12px;
   touch-action: pan-y;
   cursor: pointer;
@@ -47,70 +49,40 @@
   &:hover,
   &:active,
   &:focus-visible {
+    --thumb-scale: 1;
     background-size: 100% 5px;
     outline: none;
   }
 
+  &:focus-visible {
+    --thumb-ring: 0 0 0 3px
+      color-mix(in srgb, var(--color-accent) 28%, transparent);
+  }
+
+  /* A browser drops a whole rule that names another engine's pseudo-element,
+     so each thumb gets its own rule. */
   &::-webkit-slider-thumb {
-    width: 12px;
-    height: 12px;
-    appearance: none;
-    border-radius: 9999px;
-    background: var(--color-accent);
-    scale: 0;
-    transition:
-      scale 150ms,
-      box-shadow 150ms;
+    @apply range-thumb;
   }
 
   &::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
-    border: 0;
-    border-radius: 9999px;
-    background: var(--color-accent);
-    scale: 0;
-    transition:
-      scale 150ms,
-      box-shadow 150ms;
-  }
-
-  &:hover::-webkit-slider-thumb,
-  &:active::-webkit-slider-thumb,
-  &:focus-visible::-webkit-slider-thumb {
-    scale: 1;
-  }
-
-  &:hover::-moz-range-thumb,
-  &:active::-moz-range-thumb,
-  &:focus-visible::-moz-range-thumb {
-    scale: 1;
-  }
-
-  &:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--color-accent) 28%, transparent);
-  }
-
-  &:focus-visible::-moz-range-thumb {
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--color-accent) 28%, transparent);
+    @apply range-thumb;
   }
 }
 
-@keyframes pulse-bar {
-  from {
-    transform: scaleY(0.35);
-  }
-  to {
-    transform: scaleY(1.1);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .wave-bar {
-    animation: pulse-bar 480ms ease-in-out infinite alternate;
-  }
+/* Driven by the --thumb-* variables its range-edge sets. */
+@utility range-thumb {
+  width: 12px;
+  height: 12px;
+  appearance: none;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  scale: var(--thumb-scale);
+  box-shadow: var(--thumb-ring);
+  transition:
+    scale 150ms,
+    box-shadow 150ms;
 }
 
 /* Move each fade off the edge when the first or last item is visible. */
@@ -133,11 +105,13 @@
         0 0;
     }
   }
+
   .scroll-fade {
+    --fade: 16px;
     mask-image:
-      linear-gradient(transparent, black 16px),
-      linear-gradient(to top, transparent, black 16px);
-    mask-size: 100% calc(100% + 16px);
+      linear-gradient(transparent, black var(--fade)),
+      linear-gradient(to top, transparent, black var(--fade));
+    mask-size: 100% calc(100% + var(--fade));
     mask-composite: intersect;
     animation: reveal-edges linear both;
     animation-timeline: scroll(self);
@@ -160,6 +134,7 @@
 
 [data-tip] {
   position: relative;
+
   &::after {
     @apply tip;
     content: attr(data-tip);
@@ -174,15 +149,18 @@
       opacity 150ms,
       transform 150ms;
   }
+
   &[data-tip-align='start']::after {
     left: 0;
     translate: 0 3px;
   }
+
   &[data-tip-align='end']::after {
     left: auto;
     right: 0;
     translate: 0 3px;
   }
+
   @media (hover: hover) {
     &:hover::after {
       opacity: 1;
@@ -190,12 +168,14 @@
       transform: translateY(-3px);
     }
   }
+
   &:focus-visible::after {
     opacity: 1;
     transform: translateY(-3px);
   }
 }
 
+/* The loop hint steps aside for any tip shown over the player bar. */
 @media (hover: hover) {
   .loop-hint:has(
     ~ .range-edge:hover,
@@ -206,80 +186,9 @@
   }
 }
 
-@keyframes lift-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .return-to-word {
-    animation: lift-in 160ms ease-out 320ms backwards;
-  }
-  .selection-menu {
-    animation: lift-in 140ms var(--ease-snappy);
-  }
-  .explain-panel {
-    animation: lift-in 200ms var(--ease-snappy);
-  }
-  .explain-content {
-    animation: fade-in 160ms ease-out;
-  }
-  .toast-in {
-    animation: lift-in 200ms var(--ease-snappy);
-  }
-  .home-cta {
-    animation: lift-in 220ms ease-out;
-  }
-}
-
-/* A fast sync never flashes the waiting status. */
-.home-wait {
-  animation: fade-in 200ms ease-out 400ms backwards;
-}
-
 .stats-tip {
   @apply tip;
   position: absolute;
   z-index: 10;
   translate: -50% 0;
-}
-@keyframes stats-breathe {
-  50% {
-    opacity: 0.65;
-  }
-}
-@keyframes grow-bar {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .stats-placeholder {
-    animation: stats-breathe 2s ease-in-out infinite;
-  }
-  .stats-tip {
-    animation: lift-in 120ms ease-out;
-  }
-  .stats-number {
-    animation: lift-in 280ms ease-out;
-  }
-  .stats-bar {
-    transform-origin: bottom;
-    animation: grow-bar 350ms var(--ease-snappy);
-  }
 }

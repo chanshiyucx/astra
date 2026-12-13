@@ -1,0 +1,90 @@
+@keyframes lift-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
+
+@keyframes grow-bar {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Player */
+  .wave-bar {
+    animation: pulse-bar 480ms ease-in-out infinite alternate;
+  }
+  .return-to-word {
+    animation: lift-in 160ms ease-out 320ms backwards;
+  }
+  .selection-menu {
+    animation: lift-in 140ms var(--ease-snappy);
+  }
+
+  /* Explanations */
+  .explain-panel {
+    animation: lift-in 200ms var(--ease-snappy);
+  }
+  .explain-content {
+    animation: fade-in 160ms ease-out;
+  }
+
+  /* Shell */
+  .toast-in {
+    animation: lift-in 200ms var(--ease-snappy);
+  }
+  .home-cta {
+    animation: lift-in 220ms ease-out;
+  }
+
+  /* Stats */
+  .stats-placeholder {
+    animation: breathe 2s ease-in-out infinite;
+  }
+  .stats-tip {
+    animation: lift-in 120ms ease-out;
+  }
+  .stats-number {
+    animation: lift-in 280ms ease-out;
+  }
+  .stats-bar {
+    transform-origin: bottom;
+    animation: grow-bar 350ms var(--ease-snappy);
+  }
+}
+
+/* Not motion but a delay: a fast sync never flashes the waiting status,
+   so this one stays on under reduced motion. */
+.home-wait {
+  animation: fade-in 200ms ease-out 400ms backwards;
+}

@@ -5,7 +5,9 @@ export const RESTART_SENTENCE_MS = 1000
 export const MANUAL_SCROLL_HOLD_MS = 4000
 export const GAP_MS = 800
 
-export const prerollStart = (ms: number) => Math.max(0, ms - PREROLL_MS)
+export function prerollStart(ms: number): number {
+  return Math.max(0, ms - PREROLL_MS)
+}
 
 export function resolvePreroll(
   ms: number,
@@ -24,8 +26,9 @@ export type LoopState = { loop: Loop | null; pendingA: number | null }
 
 export const NO_LOOP: LoopState = { loop: null, pendingA: null }
 
-const inList = (i: number | null, count: number): i is number =>
-  i !== null && i >= 0 && i < count
+function inList(i: number | null, count: number): i is number {
+  return i !== null && i >= 0 && i < count
+}
 
 export function toggleSentenceLoop(
   state: LoopState,
@@ -76,10 +79,12 @@ export function setRangeLoop(
     : NO_LOOP
 }
 
-export const exitRangeLoop = (state: LoopState): LoopState => ({
-  loop: state.loop?.kind === 'range' ? null : state.loop,
-  pendingA: null,
-})
+export function exitRangeLoop(state: LoopState): LoopState {
+  return {
+    loop: state.loop?.kind === 'range' ? null : state.loop,
+    pendingA: null,
+  }
+}
 
 export function followLoop(
   state: LoopState,

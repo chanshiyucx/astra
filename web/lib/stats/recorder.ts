@@ -1,6 +1,7 @@
 import { createStore, useStore } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { HttpError, isNotConfigured, isUnauthorized } from '../api-client.ts'
+import { isHttpError, isNotConfigured, isUnauthorized } from '../api-client.ts'
+import { ApiCode } from '../api-codes.ts'
 import { fetchStats, uploadStats, type LessonSummary } from './client.ts'
 import {
   advancePass,
@@ -159,11 +160,7 @@ function send(delta: StatsDelta, keepalive: boolean) {
     })
     .catch((error: unknown) => {
       if (current !== session) return
-      if (
-        error instanceof HttpError &&
-        error.status === 400 &&
-        error.code === 'INVALID_STATS_DELTA'
-      ) {
+      if (isHttpError(error, 400, ApiCode.InvalidStatsDelta)) {
         const { outbox, rejected } = statsStore.getState()
         if (outbox?.id === delta.id) {
           console.error('Stats batch rejected', delta.id, error.code)

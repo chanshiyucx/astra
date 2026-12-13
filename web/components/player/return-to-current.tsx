@@ -2,8 +2,8 @@
 
 import { ArrowUpRegular } from '@mingcute/react/core-regular/arrow-up'
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
-import { scrollBehavior } from '@/components/player/use-player'
 import { cn } from '@/lib/cn'
+import { scrollBehavior } from '@/lib/dom'
 
 /** Floating pill shown while the current spot is scrolled out of view. */
 export function ReturnToCurrent({

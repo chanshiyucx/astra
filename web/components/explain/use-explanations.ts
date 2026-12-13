@@ -118,57 +118,61 @@ export function useExplanations(lessonIds: string[]) {
     })
   }
 
-  const explain = async (
+  // One request per sentence at a time; a second one while it runs is dropped.
+  const exclusive = async (
     lesson: string,
-    sentences: { id: number; text: string }[],
     id: number,
-    regenerate = false,
+    run: () => Promise<void>,
   ) => {
     const k = requestKey(lesson, id)
     if (inFlightRef.current.has(k)) return
     inFlightRef.current.add(k)
-    const session = getSession()
-    setRequest(lesson, id, { status: 'loading' })
     try {
-      const { entry, created } = await requestExplanation(
-        lesson,
-        id,
-        regenerate,
-      )
-      update(lesson, id, entry)
-      setRequest(lesson, id, null)
-      if (!created || session !== getSession()) return
-      // Respect an unfavorite while waiting. 'add' also checks the latest state.
-      const before = favorites.lessons[lesson] ?? []
-      if (!placeFavorites(before, sentences).has(id)) {
-        void toggle(lesson, sentences, [id], 'add')
-      }
-    } catch (error) {
-      failed(lesson, id, error, false)
+      await run()
     } finally {
       inFlightRef.current.delete(k)
     }
   }
 
-  const remove = async (
+  const explain = (
     lesson: string,
+    sentences: { id: number; text: string }[],
     id: number,
-    entry: ExplanationEntry,
-  ) => {
-    const k = requestKey(lesson, id)
-    if (inFlightRef.current.has(k)) return
-    inFlightRef.current.add(k)
-    setRequest(lesson, id, { status: 'deleting' })
-    try {
-      await deleteExplanation(lesson, entry)
-      update(lesson, id)
-      setRequest(lesson, id, null)
-    } catch (error) {
-      failed(lesson, id, error, true)
-    } finally {
-      inFlightRef.current.delete(k)
-    }
-  }
+    regenerate = false,
+  ) =>
+    exclusive(lesson, id, async () => {
+      const session = getSession()
+      setRequest(lesson, id, { status: 'loading' })
+      try {
+        const { entry, created } = await requestExplanation(
+          lesson,
+          id,
+          regenerate,
+        )
+        update(lesson, id, entry)
+        setRequest(lesson, id, null)
+        if (!created || session !== getSession()) return
+        // Respect an unfavorite while waiting. 'add' also checks the latest state.
+        const before = favorites.lessons[lesson] ?? []
+        if (!placeFavorites(before, sentences).has(id)) {
+          void toggle(lesson, sentences, [id], 'add')
+        }
+      } catch (error) {
+        failed(lesson, id, error, false)
+      }
+    })
+
+  const remove = (lesson: string, id: number, entry: ExplanationEntry) =>
+    exclusive(lesson, id, async () => {
+      setRequest(lesson, id, { status: 'deleting' })
+      try {
+        await deleteExplanation(lesson, entry)
+        update(lesson, id)
+        setRequest(lesson, id, null)
+      } catch (error) {
+        failed(lesson, id, error, true)
+      }
+    })
 
   return {
     canExplain: Boolean(loaded?.enabled && status === 'ready'),

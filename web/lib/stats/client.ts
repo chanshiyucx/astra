@@ -3,6 +3,8 @@ import { callApi } from '../api-client.ts'
 import { statsDataSchema, type StatsDelta } from './model.ts'
 
 const API = '/api/stats'
+/** Skips the per-lesson sentence counts. */
+const COMPACT = `${API}?compact`
 
 const lessonSummarySchema = z.object({
   id: z.string(),
@@ -25,7 +27,7 @@ export async function fetchStats(
   summaries = false,
 ): Promise<StatsResponse> {
   return responseSchema.parse(
-    await callApi(summaries ? API : API + '?compact', { signal }),
+    await callApi(summaries ? API : COMPACT, { signal }),
   )
 }
 
@@ -33,9 +35,9 @@ export async function uploadStats(
   delta: StatsDelta,
   keepalive = false,
 ): Promise<StatsResponse> {
-  const body = await callApi(API + '?compact', {
+  const body = await callApi(COMPACT, {
     method: 'POST',
-    body: JSON.stringify(delta),
+    json: delta,
     keepalive,
   })
   return responseSchema.parse(body)

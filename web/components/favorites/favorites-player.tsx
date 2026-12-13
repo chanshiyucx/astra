@@ -9,19 +9,23 @@ import {
 } from 'react'
 import { FavoritesList } from '@/components/favorites/favorites-list'
 import { SegmentedPlayerBar } from '@/components/player/player-bar'
+import { ReaderScroll } from '@/components/player/reader-scroll'
 import { ReturnToCurrent } from '@/components/player/return-to-current'
-import { useListenTracker } from '@/components/player/use-listen-tracker'
 import {
   playAudio,
-  scrollBehavior,
   useAudioClock,
+  useMetadataSeek,
+  usePlaying,
+} from '@/components/player/use-audio'
+import { useListenTracker } from '@/components/player/use-listen-tracker'
+import {
   useAutoScroll,
   useLoop,
-  useMetadataSeek,
   usePlayerKeys,
-  usePlaying,
+  type PlayerControls,
 } from '@/components/player/use-player'
 import { usePlayingLesson } from '@/components/shell/nav'
+import { scrollBehavior } from '@/lib/dom'
 import type { FavoriteLesson } from '@/lib/favorites/model'
 import {
   favoriteGroupId,
@@ -81,6 +85,12 @@ function useGapTimer() {
     schedule,
     cancel,
   }
+}
+
+/** The word of `item` playing at `ms`, as an index into its sentence. */
+function wordAt(item: FavoriteItem, ms: number): number {
+  const k = indexAt(item.starts, ms)
+  return k < 0 ? -1 : item.words[k]
 }
 
 function savedPlace(items: FavoriteItem[]) {
@@ -172,13 +182,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
 
   const go = (
     i: number,
-    {
-      play = true,
-      targetMs,
-    }: {
-      play?: boolean
-      targetMs?: number
-    } = {},
+    { play = true, targetMs }: { play?: boolean; targetMs?: number } = {},
   ) => {
     const audio = audioRef.current
     const item = items[i]
@@ -193,8 +197,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     curRef.current = i
     setCur(i)
     progressStore.getState().saveFavorite(spotOf(item))
-    const k = indexAt(item.starts, target)
-    setWord(k < 0 ? -1 : item.words[k])
+    setWord(wordAt(item, target))
     resetManualScroll()
     if (srcRef.current !== item.lesson.audio) {
       // Start buffering near the seek target.
@@ -263,11 +266,16 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     ) {
       finished(audio, i)
     } else {
-      const k = indexAt(item.starts, time)
-      setWord(k < 0 ? -1 : item.words[k])
+      setWord(wordAt(item, time))
     }
   })
 
+  const isPlaying = () => {
+    const audio = audioRef.current
+    return (audio !== null && !audio.paused) || gap.isActive()
+  }
+
+  // Both hold auto-scroll briefly so it doesn't yank the section heading off-screen.
   useFavoritesReveal(
     items,
     listRef,
@@ -279,14 +287,10 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       setCur(i)
       setWord(-1)
       if (i !== null) loop.follow(i)
-      // Hold auto-scroll briefly so it doesn't yank the section heading off-screen.
       onManualScroll()
     },
     (first) => {
-      const audio = audioRef.current
-      const playingNow = (audio !== null && !audio.paused) || gap.isActive()
-      go(first, { play: playingNow })
-      // Hold auto-scroll briefly so it doesn't yank the section heading off-screen.
+      go(first, { play: isPlaying() })
       onManualScroll()
     },
   )
@@ -332,61 +336,59 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       items.length,
       loop.getLoop(),
     )
-    go(target, { play: !audio.paused || gap.isActive() })
+    go(target, { play: isPlaying() })
   }
 
-  usePlayerKeys({
+  const controls: PlayerControls = {
     togglePlay,
     prev: () => step(-1),
     next: () => step(1),
     toggleSentenceLoop: () => loop.toggleSentence(curRef.current),
     markA: () => loop.markA(curRef.current),
     markB: () => loop.markB(curRef.current),
+    exitRange: loop.exitRange,
+  }
+
+  usePlayerKeys({
+    ...controls,
     toggleFavorite: () => {
       const i = curRef.current
       if (i !== null) {
         void onToggle(items[i].lesson, [items[i].sentence.id])
       }
     },
-    exitRange: loop.exitRange,
   })
-
-  const { loop: activeLoop, pendingA } = loop.state
 
   return (
     <>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
+        <ReaderScroll
           ref={scrollRef}
-          data-scroll-root
-          onWheel={onManualScroll}
-          onTouchMove={onManualScroll}
-          className="scroll-fade min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
+          onManualScroll={onManualScroll}
+          className="pt-2"
         >
-          <article className="mx-auto max-w-180 px-6 pt-2 pb-[40dvh] md:px-10 md:pt-10 lg:pt-16">
-            <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold select-none max-md:hidden lg:text-3xl/tight">
-              Favorites
-              <span className="font-mono text-sm font-normal text-subtle">
-                {count(kept.size, 'sentence')}
-              </span>
-            </h1>
-            <FavoritesList
-              listRef={listRef}
-              sections={sections}
-              items={items}
-              kept={kept}
-              cur={cur}
-              word={word}
-              loopState={loop.state}
-              onPick={(i, targetMs) => go(i, { targetMs })}
-              onToggle={onToggle}
-              onLoopSelection={(first, last) => {
-                loop.setRange(first, last)
-                go(first)
-              }}
-            />
-          </article>
-        </div>
+          <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold select-none max-md:hidden lg:text-3xl/tight">
+            Favorites
+            <span className="font-mono text-sm font-normal text-subtle">
+              {count(kept.size, 'sentence')}
+            </span>
+          </h1>
+          <FavoritesList
+            listRef={listRef}
+            sections={sections}
+            items={items}
+            kept={kept}
+            cur={cur}
+            word={word}
+            loopState={loop.state}
+            onPick={(i, targetMs) => go(i, { targetMs })}
+            onToggle={onToggle}
+            onLoopSelection={(first, last) => {
+              loop.setRange(first, last)
+              go(first)
+            }}
+          />
+        </ReaderScroll>
         <ReturnToCurrent
           scrollRef={scrollRef}
           position={position}
@@ -396,21 +398,12 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       </div>
 
       <SegmentedPlayerBar
-        playing={playing}
         total={items.length}
         current={cur}
-        loop={activeLoop?.kind ?? null}
-        range={activeLoop?.kind === 'range' ? activeLoop : null}
-        pendingA={pendingA}
+        playing={playing}
+        loopState={loop.state}
+        controls={controls}
         onPick={go}
-        onTogglePlay={togglePlay}
-        onPrevSentence={() => step(-1)}
-        onNextSentence={() => step(1)}
-        onToggleLoop={() => loop.toggleSentence(curRef.current)}
-        awaitingEnd={pendingA !== null}
-        onMarkA={() => loop.markA(curRef.current)}
-        onMarkB={() => loop.markB(curRef.current)}
-        onExitRange={loop.exitRange}
       />
       <audio ref={audioRef} preload="none" />
     </>

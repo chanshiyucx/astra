@@ -1,13 +1,12 @@
 'use client'
 
 import { Fragment, useRef, type MouseEvent } from 'react'
-import { ExplainMark } from '@/components/explain/explain-panel'
+import { ExplainMark } from '@/components/explain/explain-mark'
 import { phraseRanges } from '@/components/explain/phrase'
-import {
-  SelectionActions,
-  useSentenceSelection,
-} from '@/components/player/selection-actions'
+import { SelectionActions } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
+import { useSentenceSelection } from '@/components/player/use-sentence-selection'
+import { closestTarget } from '@/lib/dom'
 import type { ExplanationEntry } from '@/lib/explain/model'
 import { loopMarks, type LoopState } from '@/lib/playback'
 import type { ReaderLesson } from '@/lib/schema'
@@ -17,7 +16,7 @@ type Props = {
   spanIndex: Map<number, number>
   currentSentence: number
   currentWord: number
-  loop: LoopState
+  loopState: LoopState
   favorites: Set<number>
   onWordClick: (ms: number) => void
   onLoopSelection: (firstId: number, lastId: number) => void
@@ -33,7 +32,7 @@ export function Transcript({
   spanIndex,
   currentSentence,
   currentWord,
-  loop,
+  loopState,
   favorites,
   onWordClick,
   onLoopSelection,
@@ -51,10 +50,7 @@ export function Transcript({
     if (!document.getSelection()?.isCollapsed) {
       return
     }
-    const word =
-      e.target instanceof Element
-        ? e.target.closest<HTMLElement>('[data-start]')
-        : null
+    const word = closestTarget(e.target, '[data-start]')
     if (word) {
       onWordClick(Number(word.dataset.start))
     }
@@ -73,9 +69,7 @@ export function Transcript({
               className="flex items-center gap-3.5 text-xs text-subtle italic select-none before:h-px before:flex-1 before:bg-linear-to-l before:from-highlight-med before:to-transparent after:h-px after:flex-1 after:bg-linear-to-r after:from-highlight-med after:to-transparent"
             >
               {p.sentenceIds
-                .map((id) =>
-                  sentences.get(id)!.text.replace(/^\[\s*|\s*\]$/g, ''),
-                )
+                .map((id) => unbracket(sentences.get(id)!.text))
                 .join(' ')}
             </p>
           ) : (
@@ -89,7 +83,7 @@ export function Transcript({
                     favorite={favorites.has(id)}
                     focused={id === explaining}
                     phrases={phraseRanges(explained.get(id))}
-                    {...loopMarks(loop, spanIndex.get(id) ?? -1)}
+                    {...loopMarks(loopState, spanIndex.get(id) ?? -1)}
                   />
                   {explained.has(id) && (
                     <ExplainMark
@@ -123,4 +117,9 @@ export function Transcript({
       )}
     </div>
   )
+}
+
+/** `[Start of story]` reads as `Start of story` in a marker line. */
+function unbracket(text: string): string {
+  return text.replace(/^\[\s*|\s*\]$/g, '')
 }

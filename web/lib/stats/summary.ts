@@ -13,8 +13,15 @@ export type YearSummary = {
   days: DayCell[]
 }
 
+const MINUTE_MS = 60_000
+
 function dayMs(data: StatsData, date: Date): number {
   return data.days[localDay(date)]?.ms ?? 0
+}
+
+/** Local midnight `days` after `date`'s day, across DST changes. */
+function addDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 }
 
 export function summarizeYear(
@@ -30,7 +37,11 @@ export function summarizeYear(
   let activeDays = 0
   let longest = 0
   let run = 0
-  for (let d = new Date(year, 0, 1); d.getFullYear() === year;) {
+  for (
+    let d = new Date(year, 0, 1);
+    d.getFullYear() === year;
+    d = addDays(d, 1)
+  ) {
     const date = localDay(d)
     const day = data.days[date]
     const ms = day?.ms ?? 0
@@ -45,7 +56,6 @@ export function summarizeYear(
     }
     run = ms > 0 ? run + 1 : 0
     longest = Math.max(longest, run)
-    d = new Date(year, d.getMonth(), d.getDate() + 1)
   }
   return {
     year,
@@ -61,14 +71,11 @@ export function summarizeYear(
 
 /** Consecutive listening days up to today, or up to yesterday while today has none yet. */
 export function currentStreak(data: StatsData, today: Date): number {
-  let d = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  if (dayMs(data, d) === 0) {
-    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1)
-  }
+  let d = dayMs(data, today) > 0 ? today : addDays(today, -1)
   let streak = 0
   while (dayMs(data, d) > 0) {
     streak += 1
-    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1)
+    d = addDays(d, -1)
   }
   return streak
 }
@@ -87,12 +94,11 @@ export function weekOffset(year: number): number {
 }
 
 export function formatDuration(ms: number): string {
-  if (ms > 0 && ms < 60000)
+  if (ms > 0 && ms < MINUTE_MS) {
     return `${Math.min(59, Math.max(1, Math.floor(ms / 1000)))} sec`
-  const minutes = Math.round(ms / 60000)
-  if (minutes < 60) {
-    return `${minutes} min`
   }
+  const minutes = Math.round(ms / MINUTE_MS)
+  if (minutes < 60) return `${minutes} min`
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   return m ? `${h} hr ${m} min` : `${h} hr`
@@ -115,6 +121,17 @@ export function monthName(
   width: 'short' | 'long' | 'narrow' = 'short',
 ): string {
   return MONTH_FORMATS[width].format(new Date(2000, month, 1))
+}
+
+/** Zero-based month of a `YYYY-MM-DD` day key. */
+export function monthOf(date: string): number {
+  return Number(date.slice(5, 7)) - 1
+}
+
+/** `09:00–10:00` for hour 9. */
+export function formatHourRange(hour: number): string {
+  const pad = (h: number) => `${String(h).padStart(2, '0')}:00`
+  return `${pad(hour)}–${pad(hour + 1)}`
 }
 
 export function formatDay(date: string): string {

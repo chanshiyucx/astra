@@ -6,12 +6,16 @@ import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { useNav } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
+import { insetLeft, percent } from '@/lib/dom'
 import { noun } from '@/lib/plural'
+import { STATS_PATH } from '@/lib/routes'
 import { localDay, type StatsData } from '@/lib/stats/model'
 import { useStats, useStatsData } from '@/lib/stats/recorder'
 import { currentStreak, formatDay, formatDuration } from '@/lib/stats/summary'
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+// A day at or past this many minutes fills its bar.
+const FULL_DAY_MS = 15 * 60_000
 const EMPTY_WEEK = WEEK.map((label, i) => ({
   key: i,
   label,
@@ -30,7 +34,7 @@ export function StatsEntry() {
   if (status === 'off') {
     return null
   }
-  const active = pathname === '/stats'
+  const active = pathname === STATS_PATH
   // Only once loaded, which is always in the browser: the server render has no "today".
   // Until then the same layout shows placeholders, so the sidebar does not jump.
   const glance = status === 'ready' ? glanceOf(data) : null
@@ -39,13 +43,15 @@ export function StatsEntry() {
 
   return (
     <Link
-      href={active ? '/' : '/stats'}
+      href={active ? '/' : STATS_PATH}
       title={active && !tipDay ? 'Back to lessons' : undefined}
       onNavigate={(event) => {
         if (active) {
           event.preventDefault()
           exitStats()
-        } else markStatsEntry()
+        } else {
+          markStatsEntry()
+        }
       }}
       aria-current={active ? 'page' : undefined}
       onClick={() => setOpen(false)}
@@ -95,7 +101,7 @@ export function StatsEntry() {
             <span
               className={cn(
                 'h-1.5 w-full rounded-full transition-[background-color,filter] duration-200',
-                d.ms >= 15 * 60000
+                d.ms >= FULL_DAY_MS
                   ? 'bg-accent'
                   : d.ms > 0
                     ? 'bg-accent/45'
@@ -122,7 +128,7 @@ export function StatsEntry() {
           <span
             className="stats-tip bottom-full mb-2"
             style={{
-              left: `clamp(68px, ${((tipDay.key + 0.5) * 100) / 7}%, 100% - 68px)`,
+              left: insetLeft(percent((tipDay.key + 0.5) / 7), 68),
             }}
           >
             {tipDay.date} ·{' '}

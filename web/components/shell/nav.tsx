@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type TouchEvent,
 } from 'react'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
 import { cn } from '@/lib/cn'
@@ -75,7 +76,7 @@ export function usePlayingLesson(lessonId: string | null) {
 export function Sidebar({ children }: { children: ReactNode }) {
   const { open, setOpen } = useNav()
   const panel = useRef<HTMLElement>(null)
-  const start = useRef<{ clientX: number; clientY: number } | null>(null)
+  const swipe = useSwipeLeft(() => setOpen(false))
 
   useEffect(() => {
     if (!open) {
@@ -126,17 +127,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         id="lesson-sidebar"
         ref={panel}
         aria-label="Navigation"
-        onTouchStart={(e) => {
-          start.current = e.touches.length === 1 ? e.touches[0] : null
-        }}
-        onTouchEnd={(e) => {
-          if (!open || !start.current) return
-          const end = e.changedTouches[0]
-          const dx = start.current.clientX - end.clientX
-          if (dx > 60 && dx > 2 * Math.abs(end.clientY - start.current.clientY))
-            setOpen(false)
-          start.current = null
-        }}
+        {...swipe}
         className={cn(
           'fixed inset-y-0 left-0 z-40 flex w-72 flex-col gap-5 bg-base px-3 py-5 duration-300 ease-snappy',
           'md:visible md:static md:z-auto md:w-68 md:shrink-0 md:translate-x-0 md:transition-colors',
@@ -149,6 +140,24 @@ export function Sidebar({ children }: { children: ReactNode }) {
       </aside>
     </>
   )
+}
+
+/** A mostly horizontal leftward swipe of at least 60px. */
+function useSwipeLeft(onSwipe: () => void) {
+  const start = useRef<{ clientX: number; clientY: number } | null>(null)
+  return {
+    onTouchStart: (e: TouchEvent<HTMLElement>) => {
+      start.current = e.touches.length === 1 ? e.touches[0] : null
+    },
+    onTouchEnd: (e: TouchEvent<HTMLElement>) => {
+      const from = start.current
+      start.current = null
+      if (!from) return
+      const to = e.changedTouches[0]
+      const dx = from.clientX - to.clientX
+      if (dx > 60 && dx > 2 * Math.abs(to.clientY - from.clientY)) onSwipe()
+    },
+  }
 }
 
 export function CloseSidebar() {

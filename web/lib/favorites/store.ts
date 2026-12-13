@@ -1,5 +1,4 @@
 import 'server-only'
-import type { NextResponse } from 'next/server'
 import {
   commitFavoriteChange,
   favoritesSchema,
@@ -7,6 +6,7 @@ import {
   type Favorites,
   type FavoritesChange,
 } from '@/lib/favorites/model'
+import type { OrResponse } from '@/lib/http'
 import { openUserFile } from '@/lib/user-data'
 
 export type FavoritesRepository = {
@@ -17,18 +17,13 @@ export type FavoritesRepository = {
 
 export async function openFavorites(
   request: Request,
-): Promise<
-  | { store: FavoritesRepository; error?: undefined }
-  | { store?: undefined; error: NextResponse }
-> {
+): Promise<OrResponse<{ store: FavoritesRepository }>> {
   const { store, error } = await openUserFile(request, {
     key: 'user/favorites.json',
     parse: (json) => favoritesSchema.parse(json),
     empty: NO_FAVORITES,
   })
-  if (error) {
-    return { error }
-  }
+  if (error) return { error }
   return {
     store: {
       read: async () => (await store.read()).value,

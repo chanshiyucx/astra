@@ -1,4 +1,5 @@
 import { LessonNav, type LessonItem } from '@/components/shell/lesson-nav'
+import { cn } from '@/lib/cn'
 import { getCatalog } from '@/lib/content'
 import { lessonNumber } from '@/lib/schema'
 
@@ -24,7 +25,7 @@ export function LessonListSkeleton() {
         {SKELETON_TITLES.map((width, i) => (
           <li key={i} className="flex h-9 items-center gap-2.5 px-2.5">
             <span className="h-2.5 w-[4ch] rounded-xs bg-overlay" />
-            <span className={`h-3.5 rounded-sm bg-overlay ${width}`} />
+            <span className={cn('h-3.5 rounded-sm bg-overlay', width)} />
           </li>
         ))}
       </ul>

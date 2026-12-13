@@ -3,8 +3,9 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { AwsClient } from 'aws4fetch'
-import { NextResponse } from 'next/server'
 import { env } from '@/env'
+import { ApiCode } from '@/lib/api-codes'
+import { apiError, type OrResponse } from '@/lib/http'
 import type { VersionedStore } from '@/lib/versioned'
 
 /** A JSON document under user/ in the bucket, the only data the website writes (preserved by sync_r2.sh). */
@@ -14,45 +15,34 @@ export type UserFile<T> = {
   empty: T
 }
 
+type OpenUserFile = <T>(file: UserFile<T>) => VersionedStore<T>
+
 const WRONG_TOKEN_DELAY_MS = 1000
 const R2_TIMEOUT_MS = 10_000
 
-export function jsonNoStore(body: unknown, status = 200) {
-  return NextResponse.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
-}
-
-/** Opens a user file after checking the request's token; the error is the response to send instead. */
+/** Opens a user file after checking the request's token. */
 export async function openUserFile<T>(
   request: Request,
   file: UserFile<T>,
-): Promise<
-  | { store: VersionedStore<T>; error?: undefined }
-  | { store?: undefined; error: NextResponse }
-> {
+): Promise<OrResponse<{ store: VersionedStore<T> }>> {
   const { open, error } = await authorize(request)
   return error ? { error } : { store: open(file) }
 }
 
 /** Check the token once before opening one or more files for this request. */
-export async function authorize(request: Request) {
+export async function authorize(
+  request: Request,
+): Promise<OrResponse<{ open: OpenUserFile }>> {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env
   const production = process.env.NODE_ENV === 'production'
   const configured = R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY
   if (production && (!env.FAVORITES_TOKEN || !configured)) {
-    return {
-      error: jsonNoStore(
-        { error: 'not configured', code: 'NOT_CONFIGURED' },
-        503,
-      ),
-    }
+    return { error: apiError(503, 'not configured', ApiCode.NotConfigured) }
   }
   if (!(await checkToken(request))) {
-    return { error: jsonNoStore({ error: 'wrong or missing token' }, 401) }
+    return { error: apiError(401, 'wrong or missing token') }
   }
-  const open = <T>(file: UserFile<T>) =>
+  const open: OpenUserFile = (file) =>
     configured
       ? r2Store(file, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)
       : localStore(file)

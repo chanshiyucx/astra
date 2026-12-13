@@ -1,6 +1,7 @@
 import { cn } from '@/lib/cn'
 
-const paragraphs = [
+// Line widths, in percent, cycled through the skeleton's paragraphs.
+const PARAGRAPHS = [
   [98, 94, 100, 62],
   [95, 99, 48],
   [100, 96, 93, 98, 74],
@@ -21,7 +22,7 @@ export function ReaderSkeleton({ withTitle = false }: { withTitle?: boolean }) {
         )}
         {Array.from({ length: 18 }, (_, i) => (
           <div key={i} className="space-y-3">
-            {paragraphs[i % paragraphs.length].map((width, line) => (
+            {PARAGRAPHS[i % PARAGRAPHS.length].map((width, line) => (
               <div
                 key={line}
                 className="h-4 rounded-sm bg-overlay"

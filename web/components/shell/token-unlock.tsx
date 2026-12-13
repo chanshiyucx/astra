@@ -14,7 +14,9 @@ import {
   type FormEvent,
   type RefObject,
 } from 'react'
+import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/cn'
+import { prefersReducedMotion } from '@/lib/dom'
 import {
   clearLockout,
   getLockout,
@@ -135,10 +137,7 @@ function SubmitButton({
         </svg>
       )}
       {pending ? (
-        <span
-          className="size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"
-          aria-hidden
-        />
+        <Spinner className="size-4" />
       ) : (
         <ArrowRightRegular size={16} aria-hidden />
       )}
@@ -192,7 +191,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
     setError('wrong-token')
     setValue('')
     inputRef.current?.focus()
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!prefersReducedMotion()) {
       fieldRef.current?.animate(SHAKE, { duration: 320, easing: 'ease-out' })
     }
   }

@@ -13,9 +13,10 @@ import {
   LessonTable,
   type CatalogLesson,
 } from '@/components/stats/lesson-table'
+import { useToday } from '@/components/stats/use-today'
+import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/cn'
 import { count, noun } from '@/lib/plural'
-import { localDay } from '@/lib/stats/model'
 import {
   flushStats,
   loadStats,
@@ -28,9 +29,19 @@ import {
 import {
   currentStreak,
   formatDuration,
+  formatHourRange,
   statsYears,
   summarizeYear,
 } from '@/lib/stats/summary'
+
+function StatsTitle() {
+  return (
+    <div className="flex items-center gap-1">
+      <StatsBack />
+      <h1 className="text-2xl/tight font-bold max-md:hidden">Stats</h1>
+    </div>
+  )
+}
 
 function StatsBack() {
   const { exitStats } = useNav()
@@ -64,10 +75,7 @@ function StatsShell({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 pb-12 md:px-10 md:pt-9 md:pb-16">
         <div className="flex flex-wrap items-center justify-between gap-3.5">
-          <div className="flex items-center gap-1">
-            <StatsBack />
-            <h1 className="text-2xl/tight font-bold max-md:hidden">Stats</h1>
-          </div>
+          <StatsTitle />
           {header}
         </div>
         {children}
@@ -89,9 +97,8 @@ export function StatsView({ catalog }: { catalog: CatalogLesson[] }) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-auto flex w-full max-w-240 items-center gap-1 px-4 pt-5 md:px-10 md:pt-9">
-        <StatsBack />
-        <h1 className="text-2xl/tight font-bold max-md:hidden">Stats</h1>
+      <div className="mx-auto w-full max-w-240 px-4 pt-5 md:px-10 md:pt-9">
+        <StatsTitle />
       </div>
       {status === 'off' ? (
         <Notice>Stats aren’t enabled on this site.</Notice>
@@ -121,46 +128,20 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
   }, [staleFor])
 
   const data = useStatsData()
-  const [today, setToday] = useState(() => new Date())
-  useEffect(() => {
-    let timer: number
-    const syncDay = () => {
-      const now = new Date()
-      setToday((prev) => (localDay(prev) === localDay(now) ? prev : now))
-      const nextMidnight = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() + 1,
-      )
-      timer = window.setTimeout(
-        syncDay,
-        nextMidnight.getTime() - now.getTime() + 1000,
-      )
-    }
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        window.clearTimeout(timer)
-        syncDay()
-      }
-    }
-    timer = window.setTimeout(syncDay, 0)
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', onVisible)
-    }
-  }, [])
+  const today = useToday()
   const years = statsYears(data, today)
   const [year, setYear] = useState(today.getFullYear())
-  const summary = summarizeYear(data, year, today)
-  const streak = currentStreak(data, today)
-  const peak = peakOf(summary.hours)
   const [month, setMonth] = useState<number | null>(null)
   const chooseYear = (value: number) => {
     setMonth(null)
     setYear(value)
   }
-  const hours = Math.max(...summary.months) >= 3600000
+  const summary = summarizeYear(data, year, today)
+  const thisYear = year === today.getFullYear()
+  // Past years have no running streak, so show their longest instead.
+  const streak = thisYear ? currentStreak(data, today) : summary.longest
+  const peak = peakOf(summary.hours)
+  const hours = Math.max(...summary.months) >= 3_600_000
 
   const index = years.indexOf(year)
   const prevYear = index > 0 ? years[index - 1] : null
@@ -211,9 +192,9 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
           <Unit>{noun(summary.activeDays, 'day')}</Unit>
         </Tile>
         <Tile
-          label={year === today.getFullYear() ? 'Streak' : 'Longest streak'}
+          label={thisYear ? 'Streak' : 'Longest streak'}
           badge={
-            year === today.getFullYear() && summary.longest > 0 ? (
+            thisYear && summary.longest > 0 ? (
               <span
                 title={`Longest streak in ${year}: ${count(summary.longest, 'day')}`}
                 className="rounded-full bg-accent/8 px-1.5 py-0.5 text-3xs whitespace-nowrap text-subtle"
@@ -223,23 +204,17 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
             ) : null
           }
         >
-          <Big className="text-accent">
-            {year === today.getFullYear() ? streak : summary.longest}
-          </Big>
-          <Unit>
-            {noun(
-              year === today.getFullYear() ? streak : summary.longest,
-              'day',
-            )}
-          </Unit>
+          <Big className="text-accent">{streak}</Big>
+          <Unit>{noun(streak, 'day')}</Unit>
         </Tile>
         <Tile label="Daily average">
           <Duration ms={summary.avgMs} />
         </Tile>
       </div>
 
+      {/* Each chart remounts per year, resetting its pins, hover and scroll. */}
       <Heatmap
-        key={year}
+        key={`heatmap-${year}`}
         summary={summary}
         today={today}
         month={month}
@@ -249,15 +224,13 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
       />
 
       <div
-        key={year}
+        key={`bars-${year}`}
         className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2"
       >
         <Card title="By month" meta={hours ? 'In hours' : 'In minutes'}>
           <Bars
             values={summary.months}
-            highlight={
-              month ?? (year === today.getFullYear() ? today.getMonth() : null)
-            }
+            highlight={month ?? (thisYear ? today.getMonth() : null)}
             unit={hours ? 'hours' : 'minutes'}
             selected={month}
             onPick={(m) => setMonth(m === month ? null : m)}
@@ -266,9 +239,7 @@ function StatsReady({ catalog }: { catalog: CatalogLesson[] }) {
         <Card
           title="By hour"
           meta={
-            peak === null
-              ? 'Local time'
-              : `Peak · ${String(peak).padStart(2, '0')}:00–${String(peak + 1).padStart(2, '0')}:00`
+            peak === null ? 'Local time' : `Peak · ${formatHourRange(peak)}`
           }
         >
           <Bars values={summary.hours} highlight={peak} />
@@ -372,10 +343,7 @@ function SyncButton() {
       className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs text-subtle transition-colors enabled:hover:bg-overlay enabled:hover:text-text"
     >
       {uploading ? (
-        <span
-          aria-hidden
-          className="size-3 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin"
-        />
+        <Spinner className="text-accent" />
       ) : synced ? (
         <CheckRegular size={15} aria-hidden className="text-accent" />
       ) : (

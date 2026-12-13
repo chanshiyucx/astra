@@ -1,6 +1,5 @@
 'use client'
 
-import type { IconProps } from '@mingcute/react'
 import { PauseFilled } from '@mingcute/react/core-filled/pause'
 import { PlayFilled } from '@mingcute/react/core-filled/play'
 import { SkipForwardFilled } from '@mingcute/react/core-filled/skip-forward'
@@ -9,41 +8,44 @@ import { RepeatOneRegular } from '@mingcute/react/core-regular/repeat-one'
 import {
   useEffect,
   useState,
-  type ComponentType,
+  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
+import type { PlayerControls } from '@/components/player/use-player'
 import { cn } from '@/lib/cn'
-import { formatTime } from '@/lib/timeline'
+import { closestTarget, insetLeft, listen, percent } from '@/lib/dom'
+import type { LoopState } from '@/lib/playback'
+import { formatTime, type SentenceSpan } from '@/lib/timeline'
 
-type Controls = {
-  loop: 'sentence' | 'range' | null
-  onTogglePlay: () => void
-  onPrevSentence: () => void
-  onNextSentence: () => void
-  onToggleLoop: () => void
-  awaitingEnd: boolean
-  onMarkA: () => void
-  onMarkB: () => void
-  onExitRange: () => void
+type BarProps = {
+  playing: boolean
+  loopState: LoopState
+  controls: PlayerControls
 }
 
+/** What the track overlays: the A–B band, the pending A marker, and a hover tip. */
+type TrackMarks = {
+  band: { left: string; right: string } | null
+  marker: string | null
+  tip: { left: string; label: ReactNode } | null
+}
+
+const TIP_INSET = 36
+
+/** A continuous scrubber over one lesson's audio. */
 export function PlayerBar({
   audioRef,
   initialDuration,
-  range,
-  pendingA,
+  spans,
   onSeek,
-  ...controls
-}: Controls & {
+  ...bar
+}: BarProps & {
   audioRef: RefObject<HTMLAudioElement | null>
-  playing: boolean
   initialDuration: number
-  range: { start: number; end: number } | null
-  pendingA: number | null
+  spans: SentenceSpan[]
   onSeek: (ms: number) => void
 }) {
   const [preview, setPreview] = useState<number | null>(null)
@@ -56,21 +58,23 @@ export function PlayerBar({
     if (!audio) {
       return
     }
-    const ac = new AbortController()
     const sync = () => {
       setTime(audio.currentTime)
       if (Number.isFinite(audio.duration)) {
         setDuration(audio.duration)
       }
     }
-    for (const name of [
-      'seeked',
-      'timeupdate',
-      'loadedmetadata',
-      'durationchange',
-    ]) {
-      audio.addEventListener(name, sync, { signal: ac.signal })
-    }
+    const ac = new AbortController()
+    listen(
+      audio,
+      {
+        seeked: sync,
+        timeupdate: sync,
+        loadedmetadata: sync,
+        durationchange: sync,
+      },
+      ac.signal,
+    )
     queueMicrotask(() => {
       if (!ac.signal.aborted) {
         sync()
@@ -80,16 +84,27 @@ export function PlayerBar({
   }, [audioRef])
 
   const position = Math.min(draft ?? time, duration || 0)
-  const progress = duration > 0 ? (position / duration) * 100 : 0
-  const at = (ms: number) =>
-    duration > 0 ? `${Math.min((ms / 1000 / duration) * 100, 100)}%` : '0%'
+  const scrub = draft ?? preview
+  const at = (seconds: number) =>
+    duration > 0 ? percent(Math.min(seconds / duration, 1)) : '0%'
+  const { loop, pendingA } = bar.loopState
+  const range =
+    loop?.kind === 'range'
+      ? { start: spans[loop.first].start, end: spans[loop.last].end }
+      : null
 
   return (
     <PlayerShell
+      {...bar}
       band={
-        range
-          ? { left: at(range.start), right: `calc(100% - ${at(range.end)})` }
-          : null
+        range && {
+          left: at(range.start / 1000),
+          right: `calc(100% - ${at(range.end / 1000)})`,
+        }
+      }
+      marker={pendingA === null ? null : at(spans[pendingA].start / 1000)}
+      tip={
+        scrub === null ? null : { left: at(scrub), label: formatTime(scrub) }
       }
       status={
         <span className="whitespace-nowrap">
@@ -98,7 +113,6 @@ export function PlayerBar({
           <span className="max-xs:block">{formatTime(duration)}</span>
         </span>
       }
-      {...controls}
     >
       <input
         type="range"
@@ -115,14 +129,11 @@ export function PlayerBar({
         onPointerMove={(e) => {
           if (draft !== null || e.pointerType === 'touch' || duration <= 0)
             return
+          // The thumb's 6px radius keeps its center off the track's ends.
           const rect = e.currentTarget.getBoundingClientRect()
           if (rect.width <= 12) return
-          setPreview(
-            Math.min(
-              1,
-              Math.max(0, (e.clientX - rect.left - 6) / (rect.width - 12)),
-            ) * duration,
-          )
+          const fraction = (e.clientX - rect.left - 6) / (rect.width - 12)
+          setPreview(Math.min(1, Math.max(0, fraction)) * duration)
         }}
         onPointerLeave={() => setPreview(null)}
         onPointerCancel={() => setDraft(null)}
@@ -138,77 +149,48 @@ export function PlayerBar({
           if (draft !== null) setDraft(e.target.valueAsNumber)
           else onSeek(e.target.valueAsNumber * 1000)
         }}
-        style={{ '--progress': `${progress}%` } as CSSProperties}
+        style={{ '--progress': at(position) } as CSSProperties}
         className="absolute inset-x-0 top-0 z-10 range-edge -translate-y-1/2"
         aria-label="Playback position"
         aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
       />
-      {(draft ?? preview) !== null && (
-        <span
-          aria-hidden
-          className="tip absolute bottom-full z-30 mb-3 -translate-x-1/2 font-mono"
-          style={{
-            left: `clamp(36px, ${at((draft ?? preview ?? 0) * 1000)}, 100% - 36px)`,
-          }}
-        >
-          {formatTime(draft ?? preview ?? 0)}
-        </span>
-      )}
-      {pendingA !== null && (
-        <div
-          aria-hidden
-          style={{ left: at(pendingA) }}
-          className="pointer-events-none absolute top-0 z-20 h-2.5 w-0.5 -translate-y-1/2 bg-accent"
-        />
-      )}
     </PlayerShell>
   )
 }
 
+/** One segment per sentence, for a playlist that jumps between lessons. */
 export function SegmentedPlayerBar({
-  playing,
   total,
   current,
-  range,
-  pendingA = null,
   onPick,
-  ...controls
-}: Controls & {
-  playing: boolean
+  ...bar
+}: BarProps & {
   total: number
   current: number | null
-  range: { first: number; last: number } | null
-  pendingA?: number | null
   onPick: (index: number) => void
 }) {
   const [hover, setHover] = useState<number | null>(null)
-
-  const onBarClick = (e: MouseEvent<HTMLDivElement>) => {
-    const seg =
-      e.target instanceof Element
-        ? e.target.closest<HTMLElement>('[data-segment]')
-        : null
-    if (seg) {
-      onPick(Number(seg.dataset.segment))
-    }
+  const segmentAt = (target: EventTarget) => {
+    const segment = closestTarget(target, '[data-segment]')
+    return segment ? Number(segment.dataset.segment) : null
   }
+  const { loop, pendingA } = bar.loopState
+  const empty = total <= 0
 
-  const onBarKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (total <= 0) {
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (empty) {
       return
     }
     const base = current ?? -1
-    let target: number | null = null
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-      target = Math.max(0, base - 1)
-    } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-      target = Math.min(total - 1, base + 1)
-    } else if (e.key === 'Home') {
-      target = 0
-    } else if (e.key === 'End') {
-      target = total - 1
-    }
-    if (target !== null) {
+    const target = {
+      ArrowLeft: Math.max(0, base - 1),
+      ArrowDown: Math.max(0, base - 1),
+      ArrowRight: Math.min(total - 1, base + 1),
+      ArrowUp: Math.min(total - 1, base + 1),
+      Home: 0,
+      End: total - 1,
+    }[e.key]
+    if (target !== undefined) {
       e.preventDefault()
       onPick(target)
     }
@@ -216,14 +198,23 @@ export function SegmentedPlayerBar({
 
   return (
     <PlayerShell
-      playing={playing}
+      {...bar}
       band={
-        range && total > 0
+        loop?.kind === 'range' && !empty
           ? {
-              left: `${(range.first / total) * 100}%`,
-              right: `${((total - 1 - range.last) / total) * 100}%`,
+              left: percent(loop.first / total),
+              right: percent((total - 1 - loop.last) / total),
             }
           : null
+      }
+      marker={pendingA === null || empty ? null : percent(pendingA / total)}
+      tip={
+        hover === null || empty
+          ? null
+          : {
+              left: percent((hover + 0.5) / total),
+              label: `${hover + 1} / ${total}`,
+            }
       }
       status={
         <>
@@ -233,7 +224,6 @@ export function SegmentedPlayerBar({
           / {total}
         </>
       }
-      {...controls}
     >
       <div
         role="slider"
@@ -247,15 +237,13 @@ export function SegmentedPlayerBar({
             ? 'No sentence selected'
             : `${current + 1} / ${total}`
         }
-        onClick={onBarClick}
-        onKeyDown={onBarKeyDown}
+        onClick={(e) => {
+          const segment = segmentAt(e.target)
+          if (segment !== null) onPick(segment)
+        }}
+        onKeyDown={onKeyDown}
         onPointerMove={(e) => {
-          if (e.pointerType === 'touch') return
-          const seg =
-            e.target instanceof Element
-              ? e.target.closest<HTMLElement>('[data-segment]')
-              : null
-          setHover(seg ? Number(seg.dataset.segment) : null)
+          if (e.pointerType !== 'touch') setHover(segmentAt(e.target))
         }}
         onPointerLeave={() => setHover(null)}
         className="group/bar absolute inset-x-0 top-0 z-10 flex h-3 -translate-y-1/2 cursor-pointer items-center gap-px outline-hidden pointer-coarse:h-5"
@@ -269,66 +257,50 @@ export function SegmentedPlayerBar({
             <span
               className={cn(
                 'h-0.75 w-full rounded-xs transition-[height,background-color] group-hover/bar:h-1.25 group-focus-visible/bar:h-1.25',
-                i === hover
+                i === hover || i === current
                   ? 'bg-accent'
-                  : current !== null && i <= current
-                    ? i < current
-                      ? 'bg-accent/60'
-                      : 'bg-accent'
+                  : current !== null && i < current
+                    ? 'bg-accent/60'
                     : 'bg-highlight-med',
               )}
             />
           </span>
         ))}
       </div>
-      {hover !== null && total > 0 && (
-        <span
-          aria-hidden
-          className="tip absolute bottom-full z-30 mb-3 -translate-x-1/2 font-mono"
-          style={{
-            left: `clamp(36px, ${((hover + 0.5) / total) * 100}%, 100% - 36px)`,
-          }}
-        >
-          {hover + 1} / {total}
-        </span>
-      )}
-      {pendingA !== null && total > 0 && (
-        <div
-          aria-hidden
-          style={{ left: `${(pendingA / total) * 100}%` }}
-          className="pointer-events-none absolute top-0 z-20 h-2.5 w-0.5 -translate-y-1/2 bg-accent"
-        />
-      )}
     </PlayerShell>
   )
 }
 
 function PlayerShell({
-  children,
-  band,
   playing,
-  loop,
-  awaitingEnd,
-  onMarkA,
-  onMarkB,
-  onTogglePlay,
-  onPrevSentence,
-  onNextSentence,
-  onToggleLoop,
-  onExitRange,
+  loopState: { loop, pendingA },
+  controls,
+  band,
+  marker,
+  tip,
   status,
-}: Controls & {
-  children: ReactNode
-  band: { left: string; right: string } | null
-  playing: boolean
-  status: ReactNode
-}) {
-  const rangeActive = loop === 'range'
-  const abLabel = rangeActive
-    ? 'Exit A–B loop'
+  children,
+}: BarProps &
+  TrackMarks & {
+    status: ReactNode
+    children: ReactNode
+  }) {
+  const ranged = loop?.kind === 'range'
+  const awaitingEnd = pendingA !== null
+  const ab = ranged
+    ? {
+        label: 'Exit A–B loop',
+        tip: 'Exit A–B loop · Esc',
+        onClick: controls.exitRange,
+      }
     : awaitingEnd
-      ? 'Set loop end B'
-      : 'Set loop start A'
+      ? { label: 'Set loop end B', tip: undefined, onClick: controls.markB }
+      : {
+          label: 'Set loop start A',
+          tip: 'A–B loop · Set start A',
+          onClick: controls.markA,
+        }
+
   return (
     <div className="player-frame transition-colors">
       {awaitingEnd && (
@@ -340,6 +312,22 @@ function PlayerShell({
         </span>
       )}
       {children}
+      {tip && (
+        <span
+          aria-hidden
+          className="tip absolute bottom-full z-30 mb-3 -translate-x-1/2 font-mono"
+          style={{ left: insetLeft(tip.left, TIP_INSET) }}
+        >
+          {tip.label}
+        </span>
+      )}
+      {marker !== null && (
+        <div
+          aria-hidden
+          style={{ left: marker }}
+          className="pointer-events-none absolute top-0 z-20 h-2.5 w-0.5 -translate-y-1/2 bg-accent"
+        />
+      )}
       {band && (
         <div
           aria-hidden
@@ -349,58 +337,33 @@ function PlayerShell({
       )}
       <div className="mx-auto grid max-w-160 grid-cols-[1fr_auto_1fr] items-center">
         <div className="-ml-2 flex items-center gap-0.5 max-xs:gap-0">
-          <button
-            type="button"
-            onClick={
-              rangeActive ? onExitRange : awaitingEnd ? onMarkB : onMarkA
-            }
-            aria-pressed={rangeActive}
-            aria-label={abLabel}
-            data-tip={
-              awaitingEnd
-                ? undefined
-                : rangeActive
-                  ? 'Exit A–B loop · Esc'
-                  : 'A–B loop · Set start A'
-            }
+          <LoopButton
+            active={ranged || awaitingEnd}
+            aria-pressed={ranged}
+            aria-label={ab.label}
+            data-tip={ab.tip}
             data-tip-align="start"
-            className={cn(
-              'grid size-10 place-items-center rounded-lg font-mono text-xs font-bold transition motion-safe:active:scale-90 md:size-8',
-              rangeActive || awaitingEnd
-                ? 'bg-accent/15 text-accent'
-                : 'text-subtle hover:bg-overlay hover:text-text',
-            )}
+            onClick={ab.onClick}
+            className="font-mono text-xs font-bold"
           >
             {awaitingEnd ? 'B' : 'AB'}
-          </button>
-          <button
-            type="button"
-            onClick={onToggleLoop}
-            aria-pressed={loop === 'sentence'}
+          </LoopButton>
+          <LoopButton
+            active={loop?.kind === 'sentence'}
+            aria-pressed={loop?.kind === 'sentence'}
             aria-label="Loop sentence"
             data-tip="Loop sentence · R"
-            className={cn(
-              'grid size-10 place-items-center rounded-lg transition motion-safe:active:scale-90 md:size-8',
-              loop === 'sentence'
-                ? 'bg-accent/15 text-accent'
-                : 'text-subtle hover:bg-overlay hover:text-text',
-            )}
+            onClick={controls.toggleSentenceLoop}
           >
             <RepeatOneRegular size={18} aria-hidden />
-          </button>
+          </LoopButton>
         </div>
 
         <div className="flex items-center gap-1 max-xs:gap-0 md:gap-3.5">
-          <IconButton
-            label="Previous sentence"
-            shortcut="←"
-            nudge="left"
-            icon={SkipPreviousFilled}
-            onClick={onPrevSentence}
-          />
+          <SkipButton direction="prev" onClick={controls.prev} />
           <button
             type="button"
-            onClick={onTogglePlay}
+            onClick={controls.togglePlay}
             className="grid size-12 place-items-center rounded-full bg-accent text-surface shadow-card transition-transform duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95 md:size-10 dark:text-base"
             aria-label={playing ? 'Pause' : 'Play'}
             data-tip={`${playing ? 'Pause' : 'Play'} · Space`}
@@ -422,13 +385,7 @@ function PlayerShell({
               )}
             />
           </button>
-          <IconButton
-            label="Next sentence"
-            shortcut="→"
-            nudge="right"
-            icon={SkipForwardFilled}
-            onClick={onNextSentence}
-          />
+          <SkipButton direction="next" onClick={controls.next} />
         </div>
 
         <span className="text-right font-mono text-2xs text-subtle md:text-xs">
@@ -439,19 +396,49 @@ function PlayerShell({
   )
 }
 
-function IconButton({
-  label,
-  shortcut,
-  nudge,
-  icon: Icon,
+function LoopButton({
+  active,
+  className,
+  ...props
+}: ComponentProps<'button'> & { active: boolean }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        'grid size-10 place-items-center rounded-lg transition motion-safe:active:scale-90 md:size-8',
+        active
+          ? 'bg-accent/15 text-accent'
+          : 'text-subtle hover:bg-overlay hover:text-text',
+        className,
+      )}
+    />
+  )
+}
+
+const SKIP = {
+  prev: {
+    label: 'Previous sentence',
+    shortcut: '←',
+    Icon: SkipPreviousFilled,
+    nudge: 'motion-safe:group-hover:-translate-x-0.5',
+  },
+  next: {
+    label: 'Next sentence',
+    shortcut: '→',
+    Icon: SkipForwardFilled,
+    nudge: 'motion-safe:group-hover:translate-x-0.5',
+  },
+}
+
+function SkipButton({
+  direction,
   onClick,
 }: {
-  label: string
-  shortcut: string
-  nudge: 'left' | 'right'
-  icon: ComponentType<IconProps>
+  direction: keyof typeof SKIP
   onClick: () => void
 }) {
+  const { label, shortcut, Icon, nudge } = SKIP[direction]
   return (
     <button
       type="button"
@@ -465,9 +452,7 @@ function IconButton({
         aria-hidden
         className={cn(
           'transition-transform motion-safe:group-active:scale-90',
-          nudge === 'left'
-            ? 'motion-safe:group-hover:-translate-x-0.5'
-            : 'motion-safe:group-hover:translate-x-0.5',
+          nudge,
         )}
       />
     </button>

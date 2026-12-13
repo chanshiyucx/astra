@@ -5,9 +5,9 @@ import {
   useEffectEvent,
   useRef,
   useState,
-  useSyncExternalStore,
   type RefObject,
 } from 'react'
+import { scrollBehavior } from '@/lib/dom'
 import {
   exitRangeLoop,
   followLoop,
@@ -21,129 +21,22 @@ import {
   type LoopState,
 } from '@/lib/playback'
 
-/** Starts playback and ignores expected browser interruptions (rapid seeks, autoplay blocks). */
-export function playAudio(audio: HTMLAudioElement): void {
-  audio.play().catch((error: unknown) => {
-    if (
-      error instanceof DOMException &&
-      (error.name === 'AbortError' || error.name === 'NotAllowedError')
-    ) {
-      return
-    }
-    console.error(error)
-  })
+/** The actions both the player bar and the keyboard offer. */
+export type PlayerControls = {
+  togglePlay: () => void
+  prev: () => void
+  next: () => void
+  toggleSentenceLoop: () => void
+  markA: () => void
+  markB: () => void
+  exitRange: () => void
 }
 
-export function usePlaying(audioRef: RefObject<HTMLAudioElement | null>) {
-  return useSyncExternalStore(
-    (onChange) => {
-      const audio = audioRef.current
-      if (!audio) {
-        return () => {}
-      }
-      const ac = new AbortController()
-      for (const ev of ['play', 'pause', 'ended', 'emptied']) {
-        audio.addEventListener(ev, onChange, { signal: ac.signal })
-      }
-      return () => ac.abort()
-    },
-    () => audioRef.current !== null && !audioRef.current.paused,
-    () => false,
-  )
-}
-
-/** Tracks a single pending loadedmetadata seek and aborts it on replacement or unmount. */
-export function useMetadataSeek() {
-  const controllerRef = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    return () => {
-      controllerRef.current?.abort()
-      controllerRef.current = null
-    }
-  }, [])
-
-  const cancel = () => {
-    controllerRef.current?.abort()
-    controllerRef.current = null
-  }
-
-  const schedule = (audio: HTMLAudioElement, onReady: () => void) => {
-    cancel()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    audio.addEventListener(
-      'loadedmetadata',
-      () => {
-        if (controllerRef.current === controller) {
-          controllerRef.current = null
-        }
-        onReady()
-      },
-      { once: true, signal: controller.signal },
-    )
-  }
-
-  return { cancel, schedule }
-}
-
-export function useAudioClock(
-  audioRef: RefObject<HTMLAudioElement | null>,
-  onTick: (audio: HTMLAudioElement, ended: boolean) => void,
-) {
-  const tick = useEffectEvent(onTick)
-
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) {
-      return
-    }
-    let frame = 0
-    const step = () => {
-      frame = 0
-      tick(audio, false)
-      if (!audio.paused && !audio.ended) {
-        frame = requestAnimationFrame(step)
-      }
-    }
-    const start = () => {
-      tick(audio, false)
-      if (frame === 0 && !audio.paused && !audio.ended) {
-        frame = requestAnimationFrame(step)
-      }
-    }
-    const stop = (event: Event) => {
-      cancelAnimationFrame(frame)
-      frame = 0
-      tick(audio, event.type === 'ended')
-    }
-    const once = () => tick(audio, false)
-    const listeners = {
-      play: start,
-      playing: start,
-      pause: stop,
-      ended: stop,
-      emptied: stop,
-      seeked: once,
-      timeupdate: once,
-      loadedmetadata: once,
-    }
-    const ac = new AbortController()
-    for (const [name, listener] of Object.entries(listeners)) {
-      audio.addEventListener(name, listener, { signal: ac.signal })
-    }
-    // Resync after Next.js reveals the route.
-    queueMicrotask(() => {
-      if (!ac.signal.aborted) {
-        start()
-      }
-    })
-    return () => {
-      ac.abort()
-      cancelAnimationFrame(frame)
-      audio.pause()
-    }
-  }, [audioRef])
+export type PlayerKeys = PlayerControls & {
+  toggleFavorite: () => void
+  explain?: () => void
+  /** Escape; defaults to `exitRange`. */
+  escape?: () => void
 }
 
 export function useLoop(count: number) {
@@ -170,12 +63,7 @@ export function useLoop(count: number) {
   }
 }
 
-export function scrollBehavior(): ScrollBehavior {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? 'instant'
-    : 'smooth'
-}
-
+/** Keeps the target found by `find` in view whenever `trigger` changes, unless the reader just scrolled. */
 export function useAutoScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
   trigger: unknown,
@@ -192,8 +80,7 @@ export function useAutoScroll(
     }
     const container = scrollRef.current
     if (
-      trigger === null ||
-      trigger === undefined ||
+      trigger == null ||
       !container ||
       Date.now() - manualScrollAt.current < MANUAL_SCROLL_HOLD_MS
     ) {
@@ -209,10 +96,7 @@ export function useAutoScroll(
       rect.top < view.top + view.height * 0.2 ||
       rect.bottom > view.bottom - view.height * 0.3
     ) {
-      el.scrollIntoView({
-        block: 'center',
-        behavior: scrollBehavior(),
-      })
+      el.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
     }
   }, [scrollRef, trigger, skipInitial])
 
@@ -226,17 +110,13 @@ export function useAutoScroll(
   }
 }
 
-export type PlayerKeys = {
-  togglePlay: () => void
-  prev: () => void
-  next: () => void
-  toggleSentenceLoop: () => void
-  markA: () => void
-  markB: () => void
-  toggleFavorite: () => void
-  exitRange: () => void
-  explain?: () => void
-}
+// Enter opens a lesson and leaves keyboard focus on its link. Space
+// should then control the player without scrolling the course list.
+const PLAY_FROM_LESSON = 'nav a[aria-current="page"]'
+const OWNS_KEYS =
+  '#lesson-sidebar, input, select, textarea, [contenteditable], [role="slider"]'
+// Only stepping across sentences repeats; toggles fire once per press.
+const REPEATABLE = new Set(['ArrowLeft', 'ArrowRight'])
 
 export function usePlayerKeys(keys: PlayerKeys) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -245,20 +125,14 @@ export function usePlayerKeys(keys: PlayerKeys) {
     }
     if (document.querySelector('dialog:modal, main[inert]')) return
     const target = e.target instanceof Element ? e.target : null
-    // Enter opens a lesson and leaves keyboard focus on its link. Space
-    // should then control the player without scrolling the course list.
-    const playFromLesson =
-      e.key === ' ' && target?.closest('nav a[aria-current="page"]')
+    const space = e.key === ' '
     if (
-      !playFromLesson &&
-      (target?.closest(
-        '#lesson-sidebar, input, select, textarea, [contenteditable], [role="slider"]',
-      ) ||
-        (e.key === ' ' && target?.closest('button, a')))
+      !(space && target?.closest(PLAY_FROM_LESSON)) &&
+      (target?.closest(OWNS_KEYS) || (space && target?.closest('button, a')))
     ) {
       return
     }
-    const actions: Record<string, () => void> = {
+    const actions: Partial<Record<string, () => void>> = {
       ' ': keys.togglePlay,
       ArrowLeft: keys.prev,
       ArrowRight: keys.next,
@@ -266,17 +140,16 @@ export function usePlayerKeys(keys: PlayerKeys) {
       a: keys.markA,
       b: keys.markB,
       f: keys.toggleFavorite,
-      Escape: keys.exitRange,
-      ...(keys.explain && { e: keys.explain }),
+      e: keys.explain,
+      Escape: keys.escape ?? keys.exitRange,
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     const action = actions[key]
-    if (action) {
-      e.preventDefault()
-      // Only allow key repeat for stepping across sentences, not toggling playback or favorites.
-      if (e.repeat && key !== 'ArrowLeft' && key !== 'ArrowRight') {
-        return
-      }
+    if (!action) {
+      return
+    }
+    e.preventDefault()
+    if (!e.repeat || REPEATABLE.has(key)) {
       action()
     }
   })

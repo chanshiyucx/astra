@@ -8,6 +8,7 @@ import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { useNav } from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
+import { FAVORITES_PATH, lessonHref, STATS_PATH } from '@/lib/routes'
 import { formatTime } from '@/lib/timeline'
 
 export type LessonItem = {
@@ -16,9 +17,6 @@ export type LessonItem = {
   title: string
   duration: number
 }
-
-const FAVORITES_PATH = '/favorites'
-const STATS_PATH = '/stats'
 
 function parseOpenedLesson(pathname: string): string | null {
   const match = /^\/lessons\/([^/]+)$/.exec(pathname)
@@ -64,7 +62,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
   )
   const validFocus =
     focus && lessons.some((lesson) => lesson.id === focus) ? focus : null
-  const lessonsHref = (validFocus ? `/lessons/${validFocus}` : '/') as Route
+  const lessonsHref = validFocus ? lessonHref(validFocus) : '/'
 
   const finishSelection = (event: MouseEvent<HTMLElement>) => {
     // Release pointer focus for player shortcuts, but keep the keyboard's Tab position.
@@ -146,7 +144,7 @@ export function LessonNav({ lessons }: { lessons: LessonItem[] }) {
                   return (
                     <li key={lesson.id}>
                       <Link
-                        href={`/lessons/${lesson.id}` as Route}
+                        href={lessonHref(lesson.id)}
                         onClick={finishSelection}
                         aria-current={active ? 'page' : undefined}
                         className={rowClass(active)}
@@ -202,20 +200,7 @@ function LessonRow({
           active ? 'text-accent' : 'text-subtle',
         )}
       >
-        {playing ? (
-          <span className="flex h-4 items-center justify-center gap-0.5">
-            <span className="sr-only">{lesson.number}, playing</span>
-            {[7, 13, 9, 5].map((height, i) => (
-              <span
-                key={height}
-                className="wave-bar w-0.5 rounded-full bg-current"
-                style={{ height, animationDelay: `${-i * 0.23}s` }}
-              />
-            ))}
-          </span>
-        ) : (
-          lesson.number
-        )}
+        {playing ? <PlayingWave label={lesson.number} /> : lesson.number}
       </span>
       <span
         title={
@@ -245,6 +230,23 @@ function LessonRow({
         </span>
       )}
     </>
+  )
+}
+
+const WAVE = [7, 13, 9, 5]
+
+function PlayingWave({ label }: { label: string | null }) {
+  return (
+    <span className="flex h-4 items-center justify-center gap-0.5">
+      <span className="sr-only">{label}, playing</span>
+      {WAVE.map((height, i) => (
+        <span
+          key={height}
+          className="wave-bar w-0.5 rounded-full bg-current"
+          style={{ height, animationDelay: `${-i * 0.23}s` }}
+        />
+      ))}
+    </span>
   )
 }
 

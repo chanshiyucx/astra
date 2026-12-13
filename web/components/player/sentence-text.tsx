@@ -2,11 +2,11 @@
 
 import { Fragment, memo, type ReactNode } from 'react'
 import {
+  highlightPhrases,
   PHRASE_UNDERLAY,
   PHRASE_UNDERLAY_ON_FAVORITE,
 } from '@/components/explain/phrase'
 import { cn } from '@/lib/cn'
-import { splitRanges } from '@/lib/explain/model'
 import type { ReaderSentence } from '@/lib/schema'
 
 function Flag({ label, pending }: { label: 'A' | 'B'; pending?: boolean }) {
@@ -49,23 +49,9 @@ export const SentenceText = memo(function SentenceText({
   flagB: boolean
 }) {
   const { text, words } = sentence
-  const slice = (from: number, to: number): ReactNode =>
-    phrases?.length
-      ? splitRanges(from, to, phrases).map(([a, b, inside]) =>
-          inside ? (
-            <span
-              key={a}
-              className={
-                favorite ? PHRASE_UNDERLAY_ON_FAVORITE : PHRASE_UNDERLAY
-              }
-            >
-              {text.slice(a, b)}
-            </span>
-          ) : (
-            text.slice(a, b)
-          ),
-        )
-      : text.slice(from, to)
+  const underlay = favorite ? PHRASE_UNDERLAY_ON_FAVORITE : PHRASE_UNDERLAY
+  const slice = (from: number, to: number) =>
+    highlightPhrases(text, phrases, { from, to, underlay })
   const parts: ReactNode[] = []
   let cursor = 0
   words.forEach((w, i) => {

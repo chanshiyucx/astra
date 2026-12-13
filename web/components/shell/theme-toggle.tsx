@@ -6,6 +6,7 @@ import { useTheme } from 'next-themes'
 import { useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/cn'
+import { prefersReducedMotion } from '@/lib/dom'
 
 export function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme()
@@ -14,10 +15,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   const toggle = (button: HTMLButtonElement) => {
     const next = resolvedTheme === 'dark' ? 'light' : 'dark'
-    if (
-      !document.startViewTransition ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+    if (!document.startViewTransition || prefersReducedMotion()) {
       setTheme(next)
       return
     }

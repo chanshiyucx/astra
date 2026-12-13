@@ -14,10 +14,6 @@ export async function uploadProgress(
   data: ProgressData,
   keepalive = false,
 ): Promise<ProgressData> {
-  const body = await callApi(API, {
-    method: 'POST',
-    body: JSON.stringify(data),
-    keepalive,
-  })
+  const body = await callApi(API, { method: 'POST', json: data, keepalive })
   return progressDataSchema.parse(body)
 }

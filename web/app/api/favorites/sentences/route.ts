@@ -1,14 +1,12 @@
 import { audioUrl, getCatalog, getLesson } from '@/lib/content'
 import { placeFavorites, type FavoriteLesson } from '@/lib/favorites/model'
 import { openFavorites } from '@/lib/favorites/store'
+import { jsonNoStore } from '@/lib/http'
 import { lessonNumber } from '@/lib/schema'
-import { jsonNoStore } from '@/lib/user-data'
 
 export async function GET(request: Request) {
   const { store, error } = await openFavorites(request)
-  if (error) {
-    return error
-  }
+  if (error) return error
   const [favorites, { lessons }] = await Promise.all([
     store.read(),
     getCatalog(),
@@ -18,9 +16,7 @@ export async function GET(request: Request) {
       .filter((entry) => favorites.lessons[entry.id]?.length)
       .map(async (entry): Promise<FavoriteLesson | null> => {
         const lesson = await getLesson(entry.dir)
-        if (!lesson) {
-          return null
-        }
+        if (!lesson) return null
         const placed = placeFavorites(
           favorites.lessons[entry.id],
           lesson.sentences,

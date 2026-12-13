@@ -1,3 +1,5 @@
+import { readLocal, watchLocal, writeLocal } from '../storage.ts'
+
 const STORAGE_KEY = 'astra.favorites-lockout'
 export const LOCKOUT_THRESHOLD = 3
 export const BASE_LOCKOUT_MS = 30_000
@@ -52,18 +54,8 @@ const listeners = new Set<() => void>()
 let cachedRaw: string | null = null
 let cachedLockout: TokenLockout | null = null
 
-function readRaw(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY)
-  } catch {
-    return null
-  }
-}
-
-function readRecord(raw = readRaw()): LockoutRecord {
-  if (!raw) {
-    return EMPTY_LOCKOUT
-  }
+function readRecord(raw = readLocal(STORAGE_KEY)): LockoutRecord {
+  if (!raw) return EMPTY_LOCKOUT
   try {
     return { ...EMPTY_LOCKOUT, ...(JSON.parse(raw) as Partial<LockoutRecord>) }
   } catch {
@@ -72,34 +64,21 @@ function readRecord(raw = readRaw()): LockoutRecord {
 }
 
 function writeRecord(record: LockoutRecord | null) {
-  try {
-    if (record) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(record))
-    } else {
-      localStorage.removeItem(STORAGE_KEY)
-    }
-  } catch {
-    // Storage may be unavailable.
-  }
+  writeLocal(STORAGE_KEY, record && JSON.stringify(record))
   listeners.forEach((listener) => listener())
 }
 
 export function subscribeLockout(listener: () => void) {
   listeners.add(listener)
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === STORAGE_KEY) {
-      listener()
-    }
-  }
-  window.addEventListener('storage', onStorage)
+  const unwatch = watchLocal(STORAGE_KEY, listener)
   return () => {
     listeners.delete(listener)
-    window.removeEventListener('storage', onStorage)
+    unwatch()
   }
 }
 
 export function getLockout(): TokenLockout | null {
-  const raw = readRaw()
+  const raw = readLocal(STORAGE_KEY)
   const now = Date.now()
   // useSyncExternalStore requires a stable snapshot.
   if (raw !== cachedRaw) {

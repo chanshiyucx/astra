@@ -1,4 +1,6 @@
+import { z } from 'zod'
 import { expireSession, getSession } from './access.ts'
+import { ApiCode } from './api-codes.ts'
 
 export class HttpError extends Error {
   readonly url: string
@@ -13,51 +15,59 @@ export class HttpError extends Error {
   }
 }
 
+/** An HttpError with this status and, when given, this code. */
+export function isHttpError(
+  error: unknown,
+  status: number,
+  code?: ApiCode,
+): error is HttpError {
+  return (
+    error instanceof HttpError &&
+    error.status === status &&
+    (code === undefined || error.code === code)
+  )
+}
+
 export function isUnauthorized(error: unknown): boolean {
-  return error instanceof HttpError && error.status === 401
+  return isHttpError(error, 401)
 }
 
 export function isNotConfigured(error: unknown): boolean {
-  return (
-    error instanceof HttpError &&
-    error.status === 503 &&
-    error.code === 'NOT_CONFIGURED'
-  )
+  return isHttpError(error, 503, ApiCode.NotConfigured)
+}
+
+// A proxy can return the same HTTP status without our application's body.
+const errorBodySchema = z.object({ code: z.string() })
+
+export type ApiInit = Omit<RequestInit, 'body'> & {
+  /** Sent as the bearer token instead of the session's. */
+  token?: string
+  /** Sent as the JSON request body. */
+  json?: unknown
 }
 
 export async function callApi(
   url: string,
-  init?: RequestInit & { token?: string },
+  { token, json, ...init }: ApiInit = {},
 ): Promise<unknown> {
-  const { token: explicitToken, ...requestInit } = init ?? {}
-  const headers = new Headers(requestInit.headers)
-  const session =
-    explicitToken === undefined && !headers.has('Authorization')
-      ? getSession()
-      : null
-  const token = explicitToken ?? session?.token
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`)
+  const headers = new Headers(init.headers)
+  const authorized = token !== undefined || headers.has('Authorization')
+  const session = authorized ? null : getSession()
+  const bearer = token ?? session?.token
+  if (bearer && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${bearer}`)
   }
-  if (requestInit.body !== undefined && requestInit.body !== null) {
-    headers.set('Content-Type', 'application/json')
-  }
-  const res = await fetch(url, { ...requestInit, headers })
+  const body = json === undefined ? undefined : JSON.stringify(json)
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
+
+  const res = await fetch(url, { ...init, headers, body })
   if (!res.ok) {
     // A rejected form submission or a late response must not end a newer session.
-    if (res.status === 401 && session && !requestInit.signal?.aborted) {
+    if (res.status === 401 && session && !init.signal?.aborted) {
       expireSession(session)
     }
-    // A proxy can return the same HTTP status without our application code.
-    const body: unknown = await res.json().catch(() => null)
-    const code =
-      body &&
-      typeof body === 'object' &&
-      'code' in body &&
-      typeof body.code === 'string'
-        ? body.code
-        : undefined
-    throw new HttpError(url, res.status, code)
+    const error = errorBodySchema.safeParse(await res.json().catch(() => null))
+    throw new HttpError(url, res.status, error.data?.code)
   }
   return res.json()
 }

@@ -1,11 +1,12 @@
 'use client'
 
 import { ArrowRightRegular } from '@mingcute/react/core-regular/arrow-right'
-import type { Route } from 'next'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { Spinner } from '@/components/ui/spinner'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
+import { lessonHref } from '@/lib/routes'
 import { formatTime } from '@/lib/timeline'
 
 export type HomeLesson = { id: string; title: string; duration: number }
@@ -35,7 +36,7 @@ export function HomeStart({ lessons }: { lessons: HomeLesson[] }) {
 
   useEffect(() => {
     if (settled && resumeTo) {
-      router.replace(`/lessons/${resumeTo}` as Route)
+      router.replace(lessonHref(resumeTo))
     }
   }, [settled, resumeTo, router])
 
@@ -51,16 +52,13 @@ export function HomeStart({ lessons }: { lessons: HomeLesson[] }) {
           role="status"
           className="home-wait flex h-11 items-center gap-2 text-xs text-subtle"
         >
-          <span
-            aria-hidden
-            className="size-3 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin"
-          />
+          <Spinner className="text-accent" />
           {resumeTo ? 'Opening your last lesson' : 'Syncing your progress'}
         </p>
       ) : (
         <div className="home-cta flex flex-col items-center">
           <Link
-            href={`/lessons/${first.id}` as Route}
+            href={lessonHref(first.id)}
             className="group inline-flex items-center gap-3 rounded-full bg-text px-6 py-3 text-sm font-bold text-surface shadow-card transition hover:bg-accent motion-safe:active:scale-95"
           >
             Start the first lesson

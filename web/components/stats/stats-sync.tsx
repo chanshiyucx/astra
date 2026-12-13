@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { STATS_PATH } from '@/lib/routes'
 import {
   flushStats,
   loadStats,
@@ -24,7 +25,7 @@ export function StatsSync() {
       if (signal.aborted) return
       // Opening the stats page directly needs the sentence counts anyway,
       // so ask for them in the first read instead of a second request.
-      void loadStats(signal, window.location.pathname === '/stats')
+      void loadStats(signal, window.location.pathname === STATS_PATH)
     })
     const timer = setInterval(sync, UPLOAD_EVERY_MS)
     const onHide = () => {

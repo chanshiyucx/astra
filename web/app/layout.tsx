@@ -14,6 +14,7 @@ import { TouchGestures } from '@/components/shell/touch-gestures'
 import { StatsSync } from '@/components/stats/stats-sync'
 import { env } from '@/env'
 import { cn } from '@/lib/cn'
+import { SITE_DESCRIPTION, SITE_NAME } from '@/lib/site'
 import '@/styles/tailwindcss.css'
 
 const merriweather = Merriweather({
@@ -30,8 +31,8 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: { default: 'Astra', template: '%s · Astra' },
-  description: 'English listening and shadowing',
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
 }
 
 // Blocks pinch zoom where the browser honors it; iOS Safari ignores
@@ -64,14 +65,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
             <NavProvider>
               <div className="flex h-dvh">
                 <Sidebar>
-                  <div className="flex items-center gap-2.5 px-1">
-                    <Logo />
-                    <span className="flex-1 text-lg font-bold tracking-wide">
-                      Astra
-                    </span>
-                    <ThemeToggle className="max-md:hidden" />
-                    <CloseSidebar />
-                  </div>
+                  <SidebarHeader />
                   <Suspense fallback={<LessonListSkeleton />}>
                     <LessonList />
                   </Suspense>
@@ -88,5 +82,18 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         </ThemeProvider>
       </body>
     </html>
+  )
+}
+
+function SidebarHeader() {
+  return (
+    <div className="flex items-center gap-2.5 px-1">
+      <Logo />
+      <span className="flex-1 text-lg font-bold tracking-wide">
+        {SITE_NAME}
+      </span>
+      <ThemeToggle className="max-md:hidden" />
+      <CloseSidebar />
+    </div>
   )
 }

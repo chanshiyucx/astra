@@ -4,6 +4,20 @@
     scrollbar-color: var(--color-muted) transparent;
   }
 
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  body {
+    transition:
+      color 200ms,
+      background-color 200ms;
+  }
+
   /* touch-action is not inherited, and double-tap zoom runs on any element
      left at auto. manipulation keeps panning and pinch, drops double-tap. */
   *,
@@ -17,31 +31,17 @@
     scrollbar-width: thin;
   }
 
-  html[data-theme='light'] {
-    color-scheme: light;
-  }
-
-  html[data-theme='dark'] {
-    color-scheme: dark;
-  }
-
   ::selection {
     background-color: var(--color-highlight-med);
   }
-}
 
-@layer base {
-  button:enabled:not([aria-disabled='true']) {
-    cursor: pointer;
-  }
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
-  body {
-    transition:
-      color 200ms,
-      background-color 200ms;
+
+  button:enabled:not([aria-disabled='true']) {
+    cursor: pointer;
   }
 }
 
@@ -54,20 +54,21 @@
   }
 }
 
-/* Capture the finished palette so text and paper change together. */
-html[data-theme-reveal] {
-  &,
-  & *:not(svg) {
-    transition-duration: 0s !important;
-  }
-}
-
+/* The theme toggle reveals the new palette in a circle from the button. */
 @keyframes reveal-theme {
   from {
     clip-path: circle(0 at var(--theme-origin));
   }
   to {
     clip-path: circle(var(--theme-radius, 142%) at var(--theme-origin));
+  }
+}
+
+/* Capture the finished palette so text and paper change together. */
+html[data-theme-reveal] {
+  &,
+  & *:not(svg) {
+    transition-duration: 0s !important;
   }
 }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { callApi, HttpError } from '../api-client.ts'
+import { callApi, isHttpError } from '../api-client.ts'
+import { ApiCode } from '../api-codes.ts'
 import {
   explanationEntrySchema,
   explanationsResponseSchema,
@@ -30,7 +31,7 @@ export async function requestExplanation(
 ) {
   const body = await callApi(API, {
     method: 'POST',
-    body: JSON.stringify({ lesson, sentence, regenerate }),
+    json: { lesson, sentence, regenerate },
   })
   return resultSchema.parse(body)
 }
@@ -39,24 +40,17 @@ export async function deleteExplanation(
   lesson: string,
   target: Pick<ExplanationEntry, 'sentence' | 'text'>,
 ): Promise<void> {
-  await callApi(API, {
-    method: 'DELETE',
-    body: JSON.stringify({
-      lesson,
-      sentence: target.sentence,
-      text: target.text,
-    }),
-  })
+  // Only the saved key: `target` is often a whole entry.
+  const { sentence, text } = target
+  await callApi(API, { method: 'DELETE', json: { lesson, sentence, text } })
 }
 
 export function explainErrorMessage(error: unknown): string {
-  if (error instanceof HttpError) {
-    if (error.code === 'EXPLAIN_OFF') {
-      return 'Explanations aren’t set up on this site.'
-    }
-    if (error.status === 502) {
-      return 'The model couldn’t explain this sentence. Try again.'
-    }
+  if (isHttpError(error, 503, ApiCode.ExplainOff)) {
+    return 'Explanations aren’t set up on this site.'
+  }
+  if (isHttpError(error, 502)) {
+    return 'The model couldn’t explain this sentence. Try again.'
   }
   return 'Couldn’t get an explanation. Try again.'
 }
