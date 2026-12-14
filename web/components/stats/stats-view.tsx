@@ -69,7 +69,7 @@ function StatsShell({
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 pb-12 md:px-10 md:pt-9 md:pb-16">
+      <div className="@container mx-auto flex w-full max-w-240 flex-col gap-5 px-4 pt-5 pb-12 md:px-10 md:pt-9 md:pb-16 md:max-lg:sidebar-collapsed:px-16">
         <div className="flex flex-wrap items-center justify-between gap-3.5">
           <StatsTitle />
           {header}
@@ -109,7 +109,7 @@ export function StatsView() {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-auto w-full max-w-240 px-4 pt-5 md:px-10 md:pt-9">
+      <div className="mx-auto w-full max-w-240 px-4 pt-5 md:px-10 md:pt-9 md:max-lg:sidebar-collapsed:px-16">
         <StatsTitle />
       </div>
       {status === 'off' ? (

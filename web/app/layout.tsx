@@ -7,7 +7,13 @@ import { CatalogProvider } from '@/components/shell/catalog'
 import { LessonListSkeleton } from '@/components/shell/lesson-list-skeleton'
 import { LessonNav } from '@/components/shell/lesson-nav'
 import { Logo } from '@/components/shell/logo'
-import { CloseSidebar, NavProvider, Sidebar } from '@/components/shell/nav'
+import {
+  CloseSidebar,
+  CollapseSidebar,
+  ExpandSidebar,
+  NavProvider,
+  Sidebar,
+} from '@/components/shell/nav'
 import { ProgressHydration } from '@/components/shell/progress-hydration'
 import { ProgressSync } from '@/components/shell/progress-sync'
 import { StatsEntry } from '@/components/shell/stats-entry'
@@ -17,6 +23,7 @@ import { StatsSync } from '@/components/stats/stats-sync'
 import { env } from '@/env'
 import { cn } from '@/lib/cn'
 import { getLessonItems } from '@/lib/content'
+import { SIDEBAR_SCRIPT } from '@/lib/sidebar'
 import { SITE_DESCRIPTION, SITE_NAME } from '@/lib/site'
 import '@/styles/tailwindcss.css'
 
@@ -58,6 +65,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         'h-full antialiased',
       )}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_SCRIPT }} />
+      </head>
       <body className="h-full bg-base text-text">
         <ThemeProvider defaultTheme="system" enableSystem>
           <TouchGestures />
@@ -75,8 +85,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
                     </Suspense>
                     <StatsEntry />
                   </Sidebar>
-                  <main className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface transition-colors md:border-l md:border-highlight-med">
+                  <main className="relative flex min-w-0 flex-1 flex-col">
+                    <ExpandSidebar />
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface transition-colors">
                       {children}
                     </div>
                   </main>
@@ -97,8 +108,11 @@ function SidebarHeader() {
       <span className="flex-1 text-lg font-bold tracking-wide">
         {SITE_NAME}
       </span>
-      <ThemeToggle className="max-md:hidden" />
-      <CloseSidebar />
+      <div className="flex items-center gap-0.5">
+        <ThemeToggle className="max-md:hidden" />
+        <CollapseSidebar />
+        <CloseSidebar />
+      </div>
     </div>
   )
 }
