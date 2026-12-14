@@ -261,7 +261,7 @@ function HeatmapGrid({
         role="group"
         aria-label="Listening each day. Arrow keys move between days."
         onKeyDown={move}
-        onMouseLeave={() => setHover(null)}
+        onPointerLeave={() => setHover(null)}
         className="grid grid-flow-col grid-rows-7 gap-0.75"
         style={template}
       >

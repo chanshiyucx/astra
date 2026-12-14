@@ -18,7 +18,7 @@ type Props = {
   currentSentence: number
   currentWord: number
   loopState: LoopState
-  favorites: Set<number>
+  favorites: ReadonlySet<number>
   onWordClick: (ms: number) => void
   onLoopSelection: (firstId: number, lastId: number) => void
   onFavoriteSelection: ((ids: number[]) => void) | null

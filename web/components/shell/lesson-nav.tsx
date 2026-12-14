@@ -47,12 +47,12 @@ export function LessonNav() {
     }
   }, [loaded, opened, setLesson])
 
+  const countsReady = status === 'ready'
+
   useEffect(() => {
     const current = list.current?.querySelector('[aria-current]')
     current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [opened, onFavorites, favoritesAt, status, open])
-
-  const countsReady = status === 'ready'
+  }, [opened, onFavorites, favoritesAt, countsReady, open])
   const totalFavorites = Object.values(favorites.lessons).reduce(
     (n, list) => n + list.length,
     0,

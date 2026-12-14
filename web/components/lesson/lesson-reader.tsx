@@ -17,6 +17,8 @@ import type { ReaderLesson } from '@/lib/schema'
 import type { SentenceMark } from '@/lib/sentence-marks'
 import { placeRecords } from '@/lib/sentence-records'
 
+const EMPTY_FAVORITES: ReadonlySet<number> = new Set()
+
 const ExplainPanel = dynamic(
   () =>
     import('@/components/explain/explain-panel').then((m) => m.ExplainPanel),
@@ -45,9 +47,10 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   const { audioRef, controls, loopState } = player
 
   const { favorites, status, toggle } = useFavoritesContext()
-  const favoriteIds = new Set(
-    placeRecords(favorites.lessons[lessonId] ?? [], lesson.sentences).keys(),
-  )
+  const lessonFavorites = favorites.lessons[lessonId]
+  const favoriteIds: ReadonlySet<number> = lessonFavorites?.length
+    ? new Set(placeRecords(lessonFavorites, lesson.sentences).keys())
+    : EMPTY_FAVORITES
   const favoritesEnabled = status === 'ready'
   const toggleFavorites = (ids: number[]) =>
     void toggle(lessonId, lesson.sentences, ids)

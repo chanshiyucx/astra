@@ -52,9 +52,9 @@ export function SyncButton() {
   const syncedAt = useStats((s) => s.syncedAt)
   const retry = useStats((s) => !!s.outbox)
   const pending = usePendingStats()
-  const rejected = useStats((s) => s.rejected.length)
+  const hasRejected = useStats((s) => s.rejected.length > 0)
   const uploading = useStats((s) => s.uploading)
-  if (!pending && !uploading && rejected > 0) return null
+  if (!pending && !uploading && hasRejected) return null
 
   const state = uploading
     ? 'uploading'

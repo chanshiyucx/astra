@@ -174,13 +174,19 @@ function useSwipeLeft(onSwipe: () => void) {
   const start = useRef<{ clientX: number; clientY: number } | null>(null)
   return {
     onTouchStart: (e: TouchEvent<HTMLElement>) => {
-      start.current = e.touches.length === 1 ? e.touches[0] : null
+      const touch = e.touches.length === 1 ? e.touches[0] : null
+      start.current = touch
+        ? { clientX: touch.clientX, clientY: touch.clientY }
+        : null
+    },
+    onTouchCancel: () => {
+      start.current = null
     },
     onTouchEnd: (e: TouchEvent<HTMLElement>) => {
       const from = start.current
       start.current = null
-      if (!from) return
       const to = e.changedTouches[0]
+      if (!from || !to) return
       const dx = from.clientX - to.clientX
       if (dx > 60 && dx > 2 * Math.abs(to.clientY - from.clientY)) onSwipe()
     },

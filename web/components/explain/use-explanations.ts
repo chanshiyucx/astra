@@ -196,7 +196,13 @@ export function useExplanations(lessonIds: string[]) {
   const requestFor = (lesson: string, id: number) =>
     requests.get(requestKey(lesson, id))
   const clearError = (lesson: string, id: number) => {
-    if (requestFor(lesson, id)?.status === 'error') setRequest(lesson, id, null)
+    const key = requestKey(lesson, id)
+    setRequests((prev) => {
+      if (prev.get(key)?.status !== 'error') return prev
+      const next = new Map(prev)
+      next.delete(key)
+      return next
+    })
   }
 
   const failed = (
@@ -295,8 +301,15 @@ export function useLessonExplain<S extends { id: number; text: string }>(
   lessonId: string,
   sentences: S[],
 ) {
-  const all = useExplanations([lessonId])
-  const explained = all.lessons[lessonId] ?? EMPTY_EXPLANATIONS
+  const {
+    lessons,
+    canExplain,
+    explain: requestExplain,
+    remove,
+    clearError,
+    requestFor,
+  } = useExplanations([lessonId])
+  const explained = lessons[lessonId] ?? EMPTY_EXPLANATIONS
   const [openId, setOpenId] = useState<number | null>(null)
 
   const order: number[] = []
@@ -306,7 +319,7 @@ export function useLessonExplain<S extends { id: number; text: string }>(
   const index = openId === null ? -1 : order.indexOf(openId)
 
   const show = (id: number) => {
-    all.clearError(lessonId, id)
+    clearError(lessonId, id)
     setOpenId(id)
   }
 
@@ -315,7 +328,7 @@ export function useLessonExplain<S extends { id: number; text: string }>(
   const close = () => setOpenId(null)
   const explainSentence = (id: number) => {
     show(id)
-    if (!explained.has(id)) void all.explain(lessonId, sentences, id)
+    if (!explained.has(id)) void requestExplain(lessonId, sentences, id)
   }
   const step = (direction: -1 | 1) => {
     const n = order.length
@@ -328,20 +341,20 @@ export function useLessonExplain<S extends { id: number; text: string }>(
     ? {
         sentence: openSentence,
         entry: explained.get(openSentence.id),
-        request: all.requestFor(lessonId, openSentence.id),
-        canExplain: all.canExplain,
+        request: requestFor(lessonId, openSentence.id),
+        canExplain,
         position: index === -1 ? null : { index, total: order.length },
         step,
         close,
         explain: () => explainSentence(openSentence.id),
         regenerate: () => {
           if (explained.has(openSentence.id)) {
-            void all.explain(lessonId, sentences, openSentence.id, true)
+            void requestExplain(lessonId, sentences, openSentence.id, true)
           }
         },
         remove: () => {
           const entry = explained.get(openSentence.id)
-          if (entry) void all.remove(lessonId, openSentence.id, entry)
+          if (entry) void remove(lessonId, openSentence.id, entry)
         },
       }
     : null
@@ -349,7 +362,7 @@ export function useLessonExplain<S extends { id: number; text: string }>(
   return {
     explained,
     panel,
-    canOpen: (id: number) => all.canExplain || explained.has(id),
+    canOpen: (id: number) => canExplain || explained.has(id),
     close,
     explain: explainSentence,
   }

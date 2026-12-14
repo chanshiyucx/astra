@@ -22,6 +22,9 @@ function notify() {
 }
 
 function scheduleNextMidnight() {
+  window.clearTimeout(timer)
+  timer = 0
+  if (listeners.size === 0) return
   const now = new Date()
   const nextMidnight = new Date(
     now.getFullYear(),
@@ -39,7 +42,9 @@ function scheduleNextMidnight() {
 
 /** Rechecks the day just after the next midnight and whenever the page is shown again. */
 function subscribe(onChange: () => void): () => void {
-  if (listeners.size === 0) {
+  const first = listeners.size === 0
+  listeners.add(onChange)
+  if (first) {
     controller = new AbortController()
     scheduleNextMidnight()
     listen(
@@ -47,7 +52,6 @@ function subscribe(onChange: () => void): () => void {
       {
         visibilitychange: () => {
           if (document.visibilityState !== 'visible') return
-          window.clearTimeout(timer)
           notify()
           scheduleNextMidnight()
         },
@@ -55,7 +59,6 @@ function subscribe(onChange: () => void): () => void {
       controller.signal,
     )
   }
-  listeners.add(onChange)
   return () => {
     if (!listeners.delete(onChange)) return
     if (listeners.size === 0) {

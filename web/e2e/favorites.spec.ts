@@ -73,6 +73,52 @@ test('opening favorites directly loads counts and tracks together', async ({
   expect(backend.sent('GET', '/api/favorites/sentences')).toHaveLength(2)
 })
 
+test('returning to the restored favorite scrolls it back into view', async ({
+  page,
+  backend,
+}) => {
+  // A lead-in before the first word restores the initial no-word position on Previous.
+  const sentences = [
+    { ...brush, start: brush.start! - 200 },
+    MORNING.lesson.sentences[5],
+  ]
+  const at = new Date().toISOString()
+  backend.favorites = {
+    schema: 1,
+    lessons: {
+      [MORNING.id]: sentences.map(({ id, text }) => ({
+        sentence: id,
+        text,
+        at,
+      })),
+    },
+  }
+  const groups = [
+    {
+      id: MORNING.id,
+      number: null,
+      title: MORNING.title,
+      audio: audioUrl(MORNING),
+      sentences,
+    },
+  ]
+  await page.route('**/api/favorites/sentences', (route) =>
+    route.fulfill({ json: { favorites: backend.favorites, groups } }),
+  )
+  await page.goto(`/lessons/${MORNING.id}`)
+  await page.getByRole('link', { name: 'Favorites' }).click()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addStyleTag({ content: '[data-row="1"] { margin-top: 110vh }' })
+  const current = page.locator('[data-current]')
+  await expect(current).toHaveText('I')
+  await page.getByRole('button', { name: 'Next sentence' }).click()
+  await expect(current).toHaveText('Breakfast')
+  await expect(current).toBeInViewport()
+  await page.getByRole('button', { name: 'Previous sentence' }).click()
+  await expect(current).toHaveText('I')
+  await expect(current).toBeInViewport()
+})
+
 test('a playlist failure keeps the retry button available', async ({
   page,
 }) => {

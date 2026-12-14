@@ -48,7 +48,7 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
   return (
     <div
       className="relative mt-5"
-      onMouseLeave={() => setHover(null)}
+      onPointerLeave={() => setHover(null)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocus(null)
       }}

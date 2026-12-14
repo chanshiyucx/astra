@@ -63,6 +63,8 @@ export function useLoop(count: number) {
   }
 }
 
+const INITIAL_CONSUMED = Symbol()
+
 /** Keeps the target found by `find` in view whenever `trigger` changes, unless the reader just scrolled. */
 export function useAutoScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -71,13 +73,14 @@ export function useAutoScroll(
   skipInitial = false,
 ) {
   const manualScrollAt = useRef(0)
-  const initialTrigger = useRef(trigger)
+  const initialTrigger = useRef<unknown>(trigger)
   const findTarget = useEffectEvent(find)
 
   useEffect(() => {
     if (skipInitial && trigger === initialTrigger.current) {
       return
     }
+    initialTrigger.current = INITIAL_CONSUMED
     const container = scrollRef.current
     if (
       trigger == null ||
