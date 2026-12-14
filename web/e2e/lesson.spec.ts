@@ -48,6 +48,44 @@ test('A and B mark a loop range, and Escape leaves it', async ({ page }) => {
   ).toBeVisible()
 })
 
+test('Z hides everything but the text, and Escape leaves the loop first', async ({
+  page,
+}) => {
+  const sidebar = page.getByRole('complementary', { name: 'Navigation' })
+  const title = page.getByRole('heading', { level: 1, name: MORNING.title })
+  const play = page.getByRole('button', { name: 'Play' })
+  const exit = page.getByRole('button', { name: 'Exit immersive mode' })
+
+  await page.keyboard.press('z')
+  await expect(sidebar).toBeHidden()
+  await expect(title).toBeHidden()
+  await expect(play).toBeHidden()
+  await expect(
+    page.getByText('Immersive mode · Z or Esc to exit'),
+  ).toBeVisible()
+
+  // The player keys still work without the bar.
+  await word(page, 'alarm').click()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('b')
+  await expect(flag(page, 'My alarm', 'B')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(flag(page, 'My alarm', 'B')).toBeHidden()
+  await expect(play).toBeHidden()
+
+  await page.keyboard.press('Escape')
+  await expect(sidebar).toBeVisible()
+  await expect(title).toBeVisible()
+  await expect(play).toBeVisible()
+  await expect(exit).toBeHidden()
+
+  await page.keyboard.press('z')
+  await expect(play).toBeHidden()
+  await page.mouse.move(600, 300)
+  await exit.click()
+  await expect(play).toBeVisible()
+})
+
 test('R toggles the sentence loop', async ({ page }) => {
   await word(page, 'alarm').click()
   const loop = page.getByRole('button', { name: 'Loop sentence' })
@@ -94,4 +132,23 @@ test('clicking the transcript leaves vertical scrolling and Enter alone', async 
   await page.locator('article .prose').click({ position: { x: 1, y: 2 } })
   await page.keyboard.press('Enter')
   await expect(audio).toHaveJSProperty('paused', true)
+})
+
+test('immersive feedback distinguishes a pending A from the active sentence loop', async ({
+  page,
+}) => {
+  await word(page, 'alarm').click()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('z')
+  await page.keyboard.press('r')
+  const flash = page.locator('.immersive-flash')
+  await expect(flash).toHaveText('Loop sentence')
+  await page.keyboard.press('a')
+  await expect(flash).toContainText('Press B to set the end')
+  await page.keyboard.press('Escape')
+  await expect(flash).toContainText('A cleared')
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByRole('button', { name: 'Loop sentence' }),
+  ).toHaveAttribute('aria-pressed', 'true')
 })

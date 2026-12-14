@@ -33,6 +33,21 @@
   }
 }
 
+@keyframes flash-out {
+  0% {
+    opacity: 0;
+    scale: 0.92;
+  }
+  20%,
+  60% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @keyframes breathe {
   50% {
     opacity: 0.65;
@@ -49,6 +64,9 @@
   }
   .selection-menu {
     animation: lift-in 140ms var(--ease-snappy);
+  }
+  .immersive-flash {
+    animation: flash-out 650ms ease-out forwards;
   }
 
   /* Explanations */

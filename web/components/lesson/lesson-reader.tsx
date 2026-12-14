@@ -7,6 +7,7 @@ import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { SentenceMarks } from '@/components/lesson/sentence-marks'
 import { Transcript } from '@/components/lesson/transcript'
 import { useLessonPlayback } from '@/components/lesson/use-lesson-playback'
+import { ImmersiveOverlay } from '@/components/player/immersive-overlay'
 import { PlayerBar } from '@/components/player/player-bar'
 import { ReaderScroll } from '@/components/player/reader-scroll'
 import { ReturnToCurrent } from '@/components/player/return-to-current'
@@ -71,7 +72,10 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
         controls.exitRange()
       } else if (explain.panel) {
         explain.close()
+      } else {
+        return false
       }
+      return true
     },
   })
 
@@ -113,7 +117,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             onManualScroll={scroll.onManualScroll}
             className="pt-6"
           >
-            <h1 className="mb-6 text-2xl/tight font-extrabold text-balance select-none max-md:hidden lg:mb-8 lg:text-3xl/tight">
+            <h1 className="mb-6 text-2xl/tight font-extrabold text-balance select-none max-md:hidden lg:mb-8 lg:text-3xl/tight immersive:hidden">
               {title}
             </h1>
             <Transcript
@@ -159,10 +163,11 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
             onLoop={() => loopSentences(panel.sentence.id, panel.sentence.id)}
           />
         )}
-        <div className="row-start-3 xl:col-start-1 xl:row-start-2">
+        <div className="row-start-3 xl:col-start-1 xl:row-start-2 immersive:hidden">
           <PlayerBar {...player} />
         </div>
       </div>
+      <ImmersiveOverlay playing={player.playing} loopState={loopState} />
       <audio ref={audioRef} src={audioSrc} preload="metadata" />
     </>
   )

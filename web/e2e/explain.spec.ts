@@ -1,6 +1,6 @@
 import { favoriteGroupId } from '../lib/favorites/playlist.ts'
 import { EVENING, MORNING } from './fixtures.ts'
-import { word } from './reader.ts'
+import { flag, word } from './reader.ts'
 import { expect, test } from './test.ts'
 
 const snooze = MORNING.lesson.sentences[2]
@@ -171,3 +171,60 @@ for (const { scenario, failAt, expected } of [
     await expect(mark).toBeHidden()
   })
 }
+
+test('immersive mode keeps wide-screen explanation navigation clickable', async ({
+  page,
+  backend,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const items = [1, 2].map((id) => backend.explain(MORNING.id, id))
+  backend.explanations[MORNING.id] = { schema: 1, items }
+  await page.goto(`/lessons/${MORNING.id}`)
+  await page.getByRole('button', { name: 'Show explanation' }).first().click()
+  const panel = page.getByRole('complementary', {
+    name: 'Sentence explanation',
+  })
+  await expect(panel).toContainText(items[0].result.translation)
+  await page.keyboard.press('z')
+  const exit = page.getByRole('button', { name: 'Exit immersive mode' })
+  await expect(exit).toHaveCSS('pointer-events', 'none')
+  await page.mouse.move(900, 200)
+  await expect(exit).toHaveCSS('opacity', '1')
+  await panel.getByRole('button', { name: 'Next explained sentence' }).click()
+  await expect(panel).toContainText(items[1].result.translation)
+  await panel
+    .getByRole('button', { name: 'Previous explained sentence' })
+    .click()
+  await expect(panel).toContainText(items[0].result.translation)
+  await expect(exit).toBeAttached()
+})
+
+test('immersive favorites close the range, explanation and reader mode in order', async ({
+  page,
+  backend,
+}) => {
+  const entry = backend.explain(MORNING.id, snooze.id)
+  backend.explanations[MORNING.id] = { schema: 1, items: [entry] }
+  backend.favorites = { schema: 1, lessons: { [MORNING.id]: [entry] } }
+  await page.goto('/favorites')
+  const mark = page.getByRole('button', { name: 'Show explanation' })
+  await expect(mark).toBeVisible()
+  await page.keyboard.press('z')
+  await word(page, 'snooze').click()
+  await page.keyboard.press(' ')
+  await mark.click()
+  const card = page.getByText(entry.result.translation)
+  await expect(card).toBeVisible()
+  await page.keyboard.press('b')
+  const end = flag(page, 'I usually', 'B')
+  await expect(end).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(end).toBeHidden()
+  await expect(card).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card).toBeHidden()
+  const exit = page.getByRole('button', { name: 'Exit immersive mode' })
+  await expect(exit).toBeAttached()
+  await page.keyboard.press('Escape')
+  await expect(exit).not.toBeAttached()
+})

@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { scrollBehavior } from '@/lib/dom'
+import { isImmersive, setImmersive } from '@/lib/immersive'
 import {
   exitRangeLoop,
   followLoop,
@@ -34,7 +35,8 @@ export type PlayerControls = {
 export type PlayerKeys = PlayerControls & {
   toggleFavorite: () => void
   explain?: () => void
-  escape?: () => void
+  /** Steps out of the innermost state; false when there was nothing to leave. */
+  escape: () => boolean
 }
 
 export function useLoop(count: number) {
@@ -141,7 +143,10 @@ export function usePlayerKeys(keys: PlayerKeys) {
       b: keys.markB,
       f: keys.toggleFavorite,
       e: keys.explain,
-      Escape: keys.escape ?? keys.exitRange,
+      z: () => setImmersive(!isImmersive()),
+      Escape: () => {
+        if (!keys.escape() && isImmersive()) setImmersive(false)
+      },
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     const action = actions[key]
@@ -156,6 +161,10 @@ export function usePlayerKeys(keys: PlayerKeys) {
 
   useEffect(() => {
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      // Leaving or hiding the reader leaves immersive mode with it.
+      setImmersive(false)
+    }
   }, [])
 }

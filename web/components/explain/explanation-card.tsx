@@ -1,5 +1,6 @@
 'use client'
 
+import { useImperativeHandle, type Ref } from 'react'
 import { ExplainBody, ExplainLoading } from '@/components/explain/explain-body'
 import { ExplanationActions } from '@/components/explain/explanation-actions'
 import type { ExplainRequestState } from '@/components/explain/use-explanations'
@@ -22,6 +23,7 @@ export function ExplanationCard({
   onExplain,
   onDelete,
   onDismiss,
+  dismissRef,
 }: {
   entry: ExplanationEntry | undefined
   request: ExplainRequestState | undefined
@@ -29,7 +31,10 @@ export function ExplanationCard({
   onExplain: () => void
   onDelete: () => void
   onDismiss: () => void
+  dismissRef: Ref<() => void>
 }) {
+  // Only a mounted card should consume Escape, including while a request is pending.
+  useImperativeHandle(dismissRef, () => onDismiss, [onDismiss])
   const loading = request?.status === 'loading'
   return (
     <div className="explain-panel mt-1 mb-5 rounded-2xl border border-highlight-med/70 bg-base px-4 pt-4 pb-1.5 transition-colors md:px-5">

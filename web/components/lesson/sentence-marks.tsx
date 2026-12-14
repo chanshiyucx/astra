@@ -44,7 +44,7 @@ export function SentenceMarks({
     <nav
       ref={navRef}
       aria-label="Marked sentences"
-      className="pointer-events-none absolute inset-y-4 right-1 w-5 md:right-3"
+      className="pointer-events-none absolute inset-y-4 right-1 w-5 md:right-3 immersive:hidden"
     >
       {groups.map((group) => {
         const active = group.marks.some((m) => m.id === currentSentence)

@@ -105,6 +105,33 @@ test('clicking the sidebar toggles leaves Space to the player', async ({
   await expect(sidebar).toBeVisible()
 })
 
+test('clicking Favorites or Lessons leaves Z to the reader', async ({
+  page,
+  backend,
+}) => {
+  const { id: sentence, text } = MORNING.lesson.sentences[1]
+  backend.favorites = {
+    schema: 1,
+    lessons: {
+      [MORNING.id]: [{ sentence, text, at: new Date().toISOString() }],
+    },
+  }
+  await page.goto(`/lessons/${MORNING.id}`)
+  const exit = page.getByRole('button', { name: 'Exit immersive mode' })
+  for (const name of ['Favorites', 'Lessons']) {
+    const tab = page.getByRole('link', { name: new RegExp('^' + name) })
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-current', 'page')
+    await expect(
+      page.getByRole('button', { name: 'Play', exact: true }),
+    ).toBeVisible()
+    await page.keyboard.press('z')
+    await expect(exit).toBeAttached()
+    await page.keyboard.press('Escape')
+    await expect(exit).not.toBeAttached()
+  }
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
 

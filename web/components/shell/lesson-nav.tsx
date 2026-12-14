@@ -6,7 +6,11 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { useCatalog } from '@/components/shell/catalog'
-import { useNav, usePlayingLessonId } from '@/components/shell/nav'
+import {
+  releasePointerFocus,
+  useNav,
+  usePlayingLessonId,
+} from '@/components/shell/nav'
 import { cn } from '@/lib/cn'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
 import { FAVORITES_PATH, lessonHref, STATS_PATH } from '@/lib/routes'
@@ -62,8 +66,7 @@ export function LessonNav() {
   const lessonsHref = validFocus ? lessonHref(validFocus) : '/'
 
   const finishSelection = (event: MouseEvent<HTMLElement>) => {
-    // Release pointer focus for player shortcuts, but keep the keyboard's Tab position.
-    if (event.detail > 0) event.currentTarget.blur()
+    releasePointerFocus(event)
     setOpen(false)
   }
 
@@ -269,6 +272,7 @@ function Tab({
   return (
     <Link
       href={href}
+      onClick={releasePointerFocus}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'relative flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs transition-colors',

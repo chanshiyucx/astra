@@ -51,7 +51,7 @@ export function ExplainPanel({
       <div aria-hidden className="flex justify-center pt-2 xl:hidden">
         <span className="h-1 w-9 rounded-full bg-highlight-high" />
       </div>
-      <div className="flex items-center gap-0.5 py-0.5 pr-1.5 pl-2 xl:pt-3 xl:pl-4">
+      <div className="flex items-center gap-0.5 py-0.5 pr-1.5 pl-2 xl:pt-3 xl:pl-4 xl:immersive:pr-16">
         <ToolButton
           label="Close explanation"
           onClick={explain.close}

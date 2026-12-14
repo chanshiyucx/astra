@@ -32,6 +32,7 @@ const ExplanationCard = dynamic(
 )
 
 type Props = {
+  dismissRef: RefObject<(() => void) | null>
   listRef: RefObject<HTMLDivElement | null>
   sections: FavoriteSection[]
   items: FavoriteItem[]
@@ -46,6 +47,7 @@ type Props = {
 
 export function FavoritesList({
   listRef,
+  dismissRef,
   sections,
   items,
   kept,
@@ -183,6 +185,7 @@ export function FavoritesList({
                   </div>
                   {open && (
                     <ExplanationCard
+                      dismissRef={dismissRef}
                       entry={entry}
                       request={request}
                       canExplain={canExplain}

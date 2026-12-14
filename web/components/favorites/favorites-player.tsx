@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { FavoritesList } from '@/components/favorites/favorites-list'
+import { ImmersiveOverlay } from '@/components/player/immersive-overlay'
 import { SegmentedPlayerBar } from '@/components/player/player-bar'
 import { ReaderScroll } from '@/components/player/reader-scroll'
 import { ReturnToCurrent } from '@/components/player/return-to-current'
@@ -142,6 +143,7 @@ function useFavoritesReveal(
 export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const dismissExplanation = useRef<(() => void) | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const gap = useGapTimer()
   const playing = usePlaying(audioRef) || gap.resting
@@ -360,6 +362,17 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         void onToggle(items[i].lesson, [items[i].sentence.id])
       }
     },
+    escape: () => {
+      const { loop: current, pendingA } = loop.state
+      if (current?.kind === 'range' || pendingA !== null) {
+        loop.exitRange()
+      } else if (dismissExplanation.current) {
+        dismissExplanation.current()
+      } else {
+        return false
+      }
+      return true
+    },
   })
 
   return (
@@ -370,7 +383,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
           onManualScroll={onManualScroll}
           className="pt-2"
         >
-          <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold select-none max-md:hidden lg:text-3xl/tight">
+          <h1 className="flex items-baseline gap-3 text-2xl/tight font-extrabold select-none max-md:hidden lg:text-3xl/tight immersive:hidden">
             Favorites
             <span className="font-mono text-sm font-normal text-subtle">
               {count(kept.size, 'sentence')}
@@ -378,6 +391,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
           </h1>
           <FavoritesList
             listRef={listRef}
+            dismissRef={dismissExplanation}
             sections={sections}
             items={items}
             kept={kept}
@@ -400,14 +414,17 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
         />
       </div>
 
-      <SegmentedPlayerBar
-        total={items.length}
-        current={cur}
-        playing={playing}
-        loopState={loop.state}
-        controls={controls}
-        onPick={go}
-      />
+      <div className="contents immersive:hidden">
+        <SegmentedPlayerBar
+          total={items.length}
+          current={cur}
+          playing={playing}
+          loopState={loop.state}
+          controls={controls}
+          onPick={go}
+        />
+      </div>
+      <ImmersiveOverlay playing={playing} loopState={loop.state} />
       <audio ref={audioRef} preload="none" />
     </>
   )

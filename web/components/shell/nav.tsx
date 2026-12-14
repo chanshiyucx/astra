@@ -162,7 +162,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         aria-label="Close navigation"
         onClick={() => setOpen(false)}
         className={cn(
-          'fixed inset-0 z-30 bg-text/20 transition-opacity duration-300 md:hidden',
+          'fixed inset-0 z-30 bg-text/20 transition-opacity duration-300 md:hidden immersive:hidden',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
       />
@@ -172,7 +172,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         aria-label="Navigation"
         {...swipe}
         className={cn(
-          'fixed inset-y-0 left-0 z-40 w-72 overflow-hidden bg-base duration-300 ease-snappy',
+          'fixed inset-y-0 left-0 z-40 w-72 overflow-hidden bg-base duration-300 ease-snappy immersive:hidden',
           'md:visible md:static md:z-auto md:w-68 md:shrink-0 md:translate-x-0 md:shadow-none md:transition-[width,background-color]',
           // Hide only once the width has closed; showing is immediate.
           'md:sidebar-collapsed:invisible md:sidebar-collapsed:w-0 md:sidebar-collapsed:transition-[width,visibility,background-color]',
@@ -223,10 +223,14 @@ function collapseSidebar(collapsed: boolean) {
   }
 }
 
+/** Release pointer focus for player shortcuts, but keep the keyboard's Tab position. */
+export function releasePointerFocus(event: MouseEvent<HTMLElement>) {
+  if (event.detail > 0) event.currentTarget.blur()
+}
+
 function collapseOnClick(collapsed: boolean) {
   return (e: MouseEvent<HTMLButtonElement>) => {
-    // Release pointer focus for player shortcuts, but keep the keyboard's Tab position.
-    if (e.detail > 0) e.currentTarget.blur()
+    releasePointerFocus(e)
     collapseSidebar(collapsed)
   }
 }
@@ -243,7 +247,7 @@ function useSidebarCollapse() {
         !(e.metaKey || e.ctrlKey) ||
         e.key.toLowerCase() !== 'b' ||
         !window.matchMedia(DESKTOP_QUERY).matches ||
-        document.querySelector('dialog:modal, main[inert]') ||
+        document.querySelector('dialog:modal, main[inert], [data-immersive]') ||
         closestTarget(e.target, 'input, textarea, [contenteditable]')
       ) {
         return
@@ -288,7 +292,7 @@ export function ExpandSidebar() {
       aria-controls={SIDEBAR_ID}
       aria-keyshortcuts={COLLAPSE_SHORTCUT}
       title="Show sidebar (⌘B / Ctrl+B)"
-      className="absolute top-5 left-4 z-10 hidden size-9 bg-surface/85 backdrop-blur-xs motion-safe:animate-[fade-in_180ms_ease-out_120ms_backwards] md:sidebar-collapsed:grid"
+      className="absolute top-5 left-4 z-10 hidden size-9 bg-surface/85 backdrop-blur-xs motion-safe:animate-[fade-in_180ms_ease-out_120ms_backwards] md:sidebar-collapsed:grid immersive:hidden!"
     >
       <SidebarLeftOpenRegular size={18} aria-hidden />
     </IconButton>
@@ -311,7 +315,7 @@ export function CloseSidebar() {
 export function MobileHeader({ title }: { title?: string }) {
   const { open, setOpen } = useNav()
   return (
-    <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-highlight-med px-1.5 md:hidden">
+    <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-highlight-med px-1.5 md:hidden immersive:hidden">
       <IconButton
         onClick={() => setOpen(true)}
         aria-label="Open navigation"

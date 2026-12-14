@@ -1,6 +1,8 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* Set on <html> by lib/sidebar.ts, before first paint. */
 @custom-variant sidebar-collapsed (&:where([data-sidebar-collapsed] *));
+/* Set on <html> by lib/immersive.ts while a reader hides everything but its text. */
+@custom-variant immersive (&:where([data-immersive] *));
 
 /* Rosé Pine Dawn and Moon */
 @theme {
