@@ -7,7 +7,6 @@ import { recordStretch, trackOpenStretch } from '@/lib/stats/recorder'
 const COMMIT_EVERY_MS = 15_000
 const JUMP_SLACK_MS = 1000
 
-/** Records continuous audio playback in lesson time; seeks, loops, and jumps split stretches. */
 export function useListenTracker(
   audioRef: RefObject<HTMLAudioElement | null>,
   currentLesson: () => string | null,

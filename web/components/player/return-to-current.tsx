@@ -5,7 +5,6 @@ import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
 import { cn } from '@/lib/cn'
 import { scrollBehavior } from '@/lib/dom'
 
-/** Floating pill shown while the current spot is scrolled out of view. */
 export function ReturnToCurrent({
   scrollRef,
   position,

@@ -199,7 +199,6 @@ export function FavoritesProvider({
         showSaveErrorRef.current?.(
           'Couldn’t save your favorites. Please try again later.',
         )
-        // Re-read in case the write reached the server.
         try {
           confirmed.current = await fetchFavorites()
         } catch (refreshError) {

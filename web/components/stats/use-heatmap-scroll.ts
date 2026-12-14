@@ -9,7 +9,6 @@ import {
 } from 'react'
 import { listen, scrollBehavior } from '@/lib/dom'
 
-// A chosen month starts this far in, showing the end of the one before.
 const MONTH_INSET = 24
 export const dayCell = (scroller: HTMLElement, i: number) =>
   scroller.querySelector<HTMLElement>(`[data-day="${i}"]`)

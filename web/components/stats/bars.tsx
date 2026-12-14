@@ -5,18 +5,14 @@ import { cn } from '@/lib/cn'
 import { canHover, insetLeft, percent } from '@/lib/dom'
 import { formatDuration, formatHourRange, monthName } from '@/lib/stats/summary'
 
-// Tooltip offsets, in px: the axis row below the bars plus a gap, and the
-// value printed above a month's bar.
 const AXIS_ROW = 34
 const VALUE_LABEL = 14
 const BAR_MAX_PX = 96
 
-/** Per unit: ms per axis step, the smallest ceiling in steps, and label precision. */
 const SCALES = {
   minutes: { step: 60_000, floor: 15, digits: 0 },
   hours: { step: 3_600_000, floor: 1, digits: 1 },
 }
-// The hour-of-day chart counts minutes without labeling its bars.
 const HOURLY = { step: 60_000, floor: 5, digits: 0 }
 const HOUR_TICKS = [0, 6, 12, 18, 24]
 

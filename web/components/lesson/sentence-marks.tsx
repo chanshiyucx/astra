@@ -11,7 +11,6 @@ import {
 } from '@/lib/sentence-marks'
 
 const MIN_GAP = 16
-/** Share of either track end where tooltips grow inward away from the edge. */
 const EDGE = 0.15
 
 export function SentenceMarks({

@@ -189,7 +189,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
   )
 }
 
-/** A mostly horizontal leftward swipe of at least 60px. */
 function useSwipeLeft(onSwipe: () => void) {
   const start = useRef<{ clientX: number; clientY: number } | null>(null)
   return {
@@ -213,10 +212,6 @@ function useSwipeLeft(onSwipe: () => void) {
   }
 }
 
-/**
- * Collapses or expands the desktop sidebar. Focus inside the part going away
- * moves to the button that takes its place, so keyboard users keep their spot.
- */
 function collapseSidebar(collapsed: boolean) {
   const leaving = document.getElementById(collapsed ? SIDEBAR_ID : EXPAND_ID)
   const hadFocus = leaving?.contains(document.activeElement) ?? false
@@ -283,7 +278,6 @@ export function CollapseSidebar() {
   )
 }
 
-/** Shown only while the desktop sidebar is collapsed. */
 export function ExpandSidebar() {
   return (
     <IconButton
@@ -314,7 +308,6 @@ export function CloseSidebar() {
   )
 }
 
-/** Mobile heading (desktop renders its own `h1`); shows a placeholder when `title` is omitted. */
 export function MobileHeader({ title }: { title?: string }) {
   const { open, setOpen } = useNav()
   return (

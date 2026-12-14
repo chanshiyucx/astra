@@ -40,7 +40,6 @@ export function ToolButton({
   )
 }
 
-/** Regenerate and delete, each asking for a second click to confirm. */
 export function ExplanationActions({
   deleting,
   canExplain,

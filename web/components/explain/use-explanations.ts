@@ -95,7 +95,6 @@ function mergeRead(
   return { data: readCached(lessons) ?? next, stale }
 }
 
-// Keeps previous explanations visible while a changed lesson list loads.
 function useSavedExplanations(lessonIds: string[]) {
   const key = lessonIds.join('\n')
   const [loaded, setLoaded] = useState<ExplanationsResponse | null>(() =>
@@ -108,7 +107,6 @@ function useSavedExplanations(lessonIds: string[]) {
     const lessons = key.split('\n')
     let timer: number | undefined
     const session = getSession()
-    // A transient failure can happen before or during reconciliation.
     let retried = false
     let reconciled = false
     const load = async (ids: string[]): Promise<void> => {
@@ -144,7 +142,6 @@ function useSavedExplanations(lessonIds: string[]) {
           console.error(error)
           return
         }
-        // Retry once, waiting for connectivity if the browser is offline.
         retried = true
         const retryOnce = () => void load(ids)
         if (navigator.onLine) {
@@ -225,7 +222,6 @@ export function useExplanations(lessonIds: string[]) {
     })
   }
 
-  // One request per sentence at a time; a second one while it runs is dropped.
   const exclusive = (
     lesson: string,
     id: number,

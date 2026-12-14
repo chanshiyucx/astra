@@ -128,7 +128,6 @@ function StatsReady({ today }: { today: Date }) {
   const summaries = useStats((s) => s.lessons)
   // A new snapshot without counts (after an upload) asks for them again.
   const staleFor = useStats((s) => (s.summariesStale ? s.server : null))
-  // Sentence counts are worked out on the server, so bring them up to date.
   useEffect(() => {
     const controller = new AbortController()
     void refreshStats(controller.signal)

@@ -43,7 +43,6 @@ export function Transcript({
   canExplain,
   onExplain,
 }: Props) {
-  // Keep the lookup and paragraph tree stable between words in the same sentence.
   const sentences = useMemo(
     () => new Map(lesson.sentences.map((s) => [s.id, s])),
     [lesson.sentences],
@@ -127,7 +126,6 @@ export function Transcript({
   )
 }
 
-/** `[Start of story]` reads as `Start of story` in a marker line. */
 function unbracket(text: string): string {
   return text.replace(/^\[\s*|\s*\]$/g, '')
 }

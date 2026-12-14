@@ -11,7 +11,6 @@ type Props = {
   onClick: (value: number) => void
 }
 
-/** The inline badge after an explained sentence. */
 export const ExplainMark = memo(function ExplainMark({
   active,
   value,

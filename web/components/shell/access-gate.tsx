@@ -27,7 +27,6 @@ async function unlock(token: string) {
   }
 }
 
-/** A stored token opens the reader immediately, including when offline. */
 export function AccessGate({ requiresToken, children }: Props) {
   const session = useSyncExternalStore(
     subscribeSession,

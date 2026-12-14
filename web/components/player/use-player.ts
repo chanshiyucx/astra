@@ -21,7 +21,6 @@ import {
   type LoopState,
 } from '@/lib/playback'
 
-/** The actions both the player bar and the keyboard offer. */
 export type PlayerControls = {
   togglePlay: () => void
   prev: () => void
@@ -35,7 +34,6 @@ export type PlayerControls = {
 export type PlayerKeys = PlayerControls & {
   toggleFavorite: () => void
   explain?: () => void
-  /** Escape; defaults to `exitRange`. */
   escape?: () => void
 }
 
@@ -118,7 +116,6 @@ export function useAutoScroll(
 const PLAY_FROM_LESSON = 'nav a[aria-current="page"]'
 const OWNS_KEYS =
   '#lesson-sidebar, input, select, textarea, [contenteditable], [role="slider"]'
-// Only stepping across sentences repeats; toggles fire once per press.
 const REPEATABLE = new Set(['ArrowLeft', 'ArrowRight'])
 
 export function usePlayerKeys(keys: PlayerKeys) {

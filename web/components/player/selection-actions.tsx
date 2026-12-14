@@ -25,7 +25,6 @@ export function SelectionActions({
   const hasFavorite = Boolean(onFavorite)
   const hasExplain = Boolean(onExplain)
 
-  // Clamp by the pill's rendered width, before paint, so it stays inside the text column.
   useLayoutEffect(() => {
     const el = pillRef.current
     if (!el) return

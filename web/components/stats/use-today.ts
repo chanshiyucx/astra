@@ -40,7 +40,6 @@ function scheduleNextMidnight() {
   )
 }
 
-/** Rechecks the day just after the next midnight and whenever the page is shown again. */
 function subscribe(onChange: () => void): () => void {
   const first = listeners.size === 0
   listeners.add(onChange)
@@ -70,10 +69,6 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-/**
- * Today's date, moving on at midnight and whenever the page is shown again.
- * Null on the server and while hydrating: a prerender has no "today".
- */
 export function useToday(): Date | null {
   return useSyncExternalStore(subscribe, readToday, () => null)
 }

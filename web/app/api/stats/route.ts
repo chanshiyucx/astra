@@ -13,7 +13,6 @@ import { openStats } from '@/lib/stats/store'
 import { commitWithRetry } from '@/lib/versioned'
 
 function isCompact(request: Request): boolean {
-  // Background sync uses ?compact to skip sentence counts; older clients omit it.
   return new URL(request.url).searchParams.has('compact')
 }
 
@@ -28,7 +27,6 @@ export async function GET(request: Request) {
   return statsResponse(stored.value, catalog)
 }
 
-/** Idempotent per upload id so retries are never counted twice. */
 export async function POST(request: Request) {
   const { store, error } = await openStats(request)
   if (error) return error

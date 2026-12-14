@@ -2,7 +2,6 @@ import { cn } from '@/lib/cn'
 
 const SKELETON_TITLES = ['w-3/5', 'w-2/5', 'w-1/2', 'w-3/4', 'w-1/3', 'w-3/5']
 
-/** Matches the tabs and rows of LessonNav, so the sidebar doesn't shift when it loads. */
 export function LessonListSkeleton() {
   return (
     <div className="flex flex-col gap-5" aria-hidden>

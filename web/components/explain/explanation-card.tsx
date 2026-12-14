@@ -15,7 +15,6 @@ function savedLabel(entry: ExplanationEntry) {
   return `Explained ${SAVED_DATE.format(new Date(entry.at))}`
 }
 
-/** An explanation shown inline, under its sentence in a list. */
 export function ExplanationCard({
   entry,
   request,

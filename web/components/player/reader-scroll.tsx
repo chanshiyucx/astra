@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import { cn } from '@/lib/cn'
 
-/** The reader's scroll root and text column, with room to scroll the last line up. */
 export function ReaderScroll({
   ref,
   onManualScroll,

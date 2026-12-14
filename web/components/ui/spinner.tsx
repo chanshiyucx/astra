@@ -1,6 +1,5 @@
 import { cn } from '@/lib/cn'
 
-/** A ring in the current text color, like an icon. */
 export function Spinner({ className }: { className?: string }) {
   return (
     <span

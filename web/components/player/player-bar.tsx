@@ -26,7 +26,6 @@ type BarProps = {
   controls: PlayerControls
 }
 
-/** What the track overlays: the A–B band, the pending A marker, and a hover tip. */
 type TrackMarks = {
   band: { left: string; right: string } | null
   marker: string | null
@@ -35,7 +34,6 @@ type TrackMarks = {
 
 const TIP_INSET = 36
 
-/** A continuous scrubber over one lesson's audio. */
 export function PlayerBar({
   audioRef,
   initialDuration,

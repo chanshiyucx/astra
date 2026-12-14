@@ -1,6 +1,5 @@
 import { cn } from '@/lib/cn'
 
-// Line widths, in percent, cycled through the skeleton's paragraphs.
 const PARAGRAPHS = [
   [98, 94, 100, 62],
   [95, 99, 48],

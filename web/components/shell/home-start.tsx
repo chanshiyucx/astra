@@ -10,10 +10,8 @@ import { useProgress, useProgressLoaded } from '@/lib/progress/local'
 import { lessonHref } from '@/lib/routes'
 import { formatTime } from '@/lib/timeline'
 
-// Stop waiting on a slow network and fall back to this device's progress.
 const SYNC_WAIT_MS = 2500
 
-/** Resumes the last lesson after sync, or offers the first lesson to a new reader. */
 export function HomeStart() {
   const lessons = useCatalog()
   const router = useRouter()

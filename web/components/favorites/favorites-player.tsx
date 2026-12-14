@@ -86,7 +86,6 @@ function useGapTimer() {
   }
 }
 
-/** The word of `item` playing at `ms`, as an index into its sentence. */
 function wordAt(item: FavoriteItem, ms: number): number {
   const k = indexAt(item.starts, ms)
   return k < 0 ? -1 : item.words[k]

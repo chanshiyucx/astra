@@ -15,7 +15,6 @@ import { useStats, useStatsDays } from '@/lib/stats/recorder'
 import { currentStreak, formatDay, formatDuration } from '@/lib/stats/summary'
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-// A day at or past this many minutes fills its bar.
 const FULL_DAY_MS = 15 * 60_000
 const EMPTY_WEEK = WEEK.map((label, i) => ({
   key: i,

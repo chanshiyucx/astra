@@ -9,7 +9,6 @@ import {
 } from 'react'
 import { listen } from '@/lib/dom'
 
-/** Starts playback and ignores expected browser interruptions (rapid seeks, autoplay blocks). */
 export function playAudio(audio: HTMLAudioElement): void {
   audio.play().catch((error: unknown) => {
     if (
@@ -78,7 +77,6 @@ export function useMetadataSeek() {
   return { cancel, schedule }
 }
 
-/** Calls `onTick` every frame while playing, and once on every other playhead change. */
 export function useAudioClock(
   audioRef: RefObject<HTMLAudioElement | null>,
   onTick: (audio: HTMLAudioElement, ended: boolean) => void,

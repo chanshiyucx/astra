@@ -14,10 +14,8 @@ export type SelectionMenu = {
 }
 
 const MENU_GAP = 8
-// The tallest menu plus the scroll fade.
 const MENU_ROOM = 36 + 16
 
-/** Snaps a text selection to whole sentences and places the menu that acts on them. */
 export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
   const [menu, setMenu] = useState<SelectionMenu | null>(null)
 
@@ -40,7 +38,6 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         setMenu(null)
         return
       }
-      // Snap partial selections to the complete sentence(s) the menu acts on.
       const range = sentenceRange(elements[0], elements[elements.length - 1])
       if (
         selected.compareBoundaryPoints(Range.START_TO_START, range) !== 0 ||
@@ -154,7 +151,6 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
   return menu
 }
 
-/** The selection's range while it holds text inside `scope`. */
 function selectedRange(sel: Selection | null, scope: Element): Range | null {
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
     return null
@@ -163,7 +159,6 @@ function selectedRange(sel: Selection | null, scope: Element): Range | null {
   return scope.contains(range.commonAncestorContainer) ? range : null
 }
 
-/** Selectable text range from `firstEl` through `lastEl`, skipping aria-hidden flags. */
 function sentenceRange(firstEl: Element, lastEl: Element): Range {
   const range = document.createRange()
   const start = edgeTexts(firstEl)

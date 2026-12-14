@@ -29,7 +29,6 @@ export function phraseRanges(
   return ranges
 }
 
-/** `text` from `from` to `to`, with the explained phrases in it underlaid. */
 export function highlightPhrases(
   text: string,
   ranges: Ranges | undefined,
