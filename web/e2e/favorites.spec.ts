@@ -1,6 +1,6 @@
 import { favoriteGroupId } from '../lib/favorites/playlist.ts'
 import { audioUrl, MORNING } from './fixtures.ts'
-import { word } from './reader.ts'
+import { flag, listenFor, sentence, word } from './reader.ts'
 import { expect, test } from './test.ts'
 
 const brush = MORNING.lesson.sentences[4]
@@ -117,6 +117,59 @@ test('returning to the restored favorite scrolls it back into view', async ({
   await page.getByRole('button', { name: 'Previous sentence' }).click()
   await expect(current).toHaveText('I')
   await expect(current).toBeInViewport()
+})
+
+test('automatic playback keeps the list still while picking a loop', async ({
+  page,
+  backend,
+}) => {
+  const at = new Date().toISOString()
+  backend.favorites = {
+    schema: 1,
+    lessons: {
+      [MORNING.id]: MORNING.lesson.sentences
+        .slice(1, 3)
+        .map(({ id, text }) => ({ sentence: id, text, at })),
+    },
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/favorites')
+  await page.addStyleTag({ content: '[data-row="1"] { margin-top: 110vh }' })
+  await word(page, 'thirty').click()
+  await page.getByRole('button', { name: 'Choose A–B loop' }).click()
+  const next = sentence(page, 'I usually')
+  await expect(next.locator('[data-current]')).toHaveCount(1)
+  await listenFor(page, 500)
+  await expect(next).not.toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(next).toBeInViewport()
+})
+
+test('the AB button loops the next two favorites clicked', async ({
+  page,
+  backend,
+}) => {
+  const at = new Date().toISOString()
+  const texts = ['My alarm', 'I usually', 'I brush my teeth']
+  backend.favorites = {
+    schema: 1,
+    lessons: {
+      [MORNING.id]: MORNING.lesson.sentences
+        .filter((s) => texts.some((text) => s.text.startsWith(text)))
+        .map(({ id, text }) => ({ sentence: id, text, at })),
+    },
+  }
+  await page.goto('/favorites')
+  await page.getByRole('button', { name: 'Choose A–B loop' }).click()
+  await word(page, 'snooze').click()
+  await expect(flag(page, 'I usually', 'A')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible()
+  await word(page, 'teeth').click()
+  await expect(flag(page, 'I brush', 'B')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(
+    sentence(page, 'I usually').locator('[data-current]'),
+  ).toHaveCount(1)
 })
 
 test('a playlist failure keeps the retry button available', async ({

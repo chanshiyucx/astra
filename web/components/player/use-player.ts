@@ -16,7 +16,9 @@ import {
   markLoopA,
   markLoopB,
   NO_LOOP,
+  pickLoopEnd,
   setRangeLoop,
+  startLoopPick,
   toggleSentenceLoop,
   type Loop,
   type LoopState,
@@ -27,6 +29,8 @@ export type PlayerControls = {
   prev: () => void
   next: () => void
   toggleSentenceLoop: () => void
+  /** Lets the next two sentences clicked be the ends of the A–B range. */
+  pickRange: () => void
   markA: () => void
   markB: () => void
   exitRange: () => void
@@ -51,8 +55,16 @@ export function useLoop(count: number) {
   return {
     state,
     getLoop: (): Loop | null => ref.current.loop,
+    isPicking: () => ref.current.pick !== null,
     toggleSentence: (i: number | null) =>
       commit(toggleSentenceLoop(ref.current, i, count)),
+    startPick: () => commit(startLoopPick(ref.current)),
+    /** Returns the range once both ends are chosen. */
+    pick: (i: number): Loop | null => {
+      commit(pickLoopEnd(ref.current, i, count))
+      const { loop } = ref.current
+      return loop?.kind === 'range' ? loop : null
+    },
     markA: (i: number | null) => commit(markLoopA(ref.current, i, count)),
     markB: (i: number | null) => commit(markLoopB(ref.current, i, count)),
     setRange: (first: number, last: number) =>
@@ -65,16 +77,25 @@ export function useLoop(count: number) {
 
 const INITIAL_CONSUMED = Symbol()
 
-/** Keeps the target found by `find` in view whenever `trigger` changes, unless the reader just scrolled. */
+/**
+ * Keeps the target found by `find` in view whenever `trigger` changes, unless
+ * the reader just scrolled. While `picking`, a scroll holds until it ends, so
+ * looking for the other end of a loop is never pulled back.
+ */
 export function useAutoScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
   trigger: unknown,
   find: (container: HTMLDivElement) => HTMLElement | null,
-  skipInitial = false,
+  { picking, skipInitial = false }: { picking: boolean; skipInitial?: boolean },
 ) {
   const manualScrollAt = useRef(0)
+  const held = useRef(false)
   const initialTrigger = useRef<unknown>(trigger)
   const findTarget = useEffectEvent(find)
+
+  useEffect(() => {
+    if (!picking) held.current = false
+  }, [picking])
 
   useEffect(() => {
     if (skipInitial && trigger === initialTrigger.current) {
@@ -85,6 +106,7 @@ export function useAutoScroll(
     if (
       trigger == null ||
       !container ||
+      held.current ||
       Date.now() - manualScrollAt.current < MANUAL_SCROLL_HOLD_MS
     ) {
       return
@@ -106,9 +128,14 @@ export function useAutoScroll(
   return {
     onManualScroll: () => {
       manualScrollAt.current = Date.now()
+      if (picking) held.current = true
+    },
+    holdScroll: () => {
+      held.current = true
     },
     resetManualScroll: () => {
       manualScrollAt.current = 0
+      held.current = false
     },
   }
 }

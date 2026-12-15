@@ -32,6 +32,7 @@ export const SentenceText = memo(function SentenceText({
   sentence,
   mark,
   active,
+  picking = false,
   dimmed = false,
   favorite,
   focused = false,
@@ -42,6 +43,8 @@ export const SentenceText = memo(function SentenceText({
   sentence: ReaderSentence
   mark?: number
   active: boolean
+  /** The whole sentence is the target, not the word under the pointer. */
+  picking?: boolean
   dimmed?: boolean
   favorite: boolean
   focused?: boolean
@@ -76,7 +79,8 @@ export const SentenceText = memo(function SentenceText({
             'cursor-pointer rounded-sm transition-[background-color,box-shadow] duration-100',
             current
               ? 'bg-accent/30 shadow-underline ring-2 ring-accent/30 duration-75'
-              : 'hover:bg-accent/12 hover:ring-2 hover:ring-accent/12',
+              : !picking &&
+                  'hover:bg-accent/12 hover:ring-2 hover:ring-accent/12',
           )}
         >
           {label}
@@ -93,12 +97,14 @@ export const SentenceText = memo(function SentenceText({
 
   return (
     <span
+      data-picking={picking || undefined}
       data-sentence={
         sentence.start === null ? undefined : (mark ?? sentence.id)
       }
       className={cn(
         '-mx-1 rounded-md box-decoration-clone px-1 py-0.75 transition-[background-color,opacity] duration-200',
         currentWord >= 0 && 'bg-overlay',
+        picking && 'cursor-pointer select-none hover:bg-accent/12',
         focused && 'bg-iris/14 dark:bg-iris/18',
         dimmed && 'opacity-40 hover:opacity-75',
         favorite &&

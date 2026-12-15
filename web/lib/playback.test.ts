@@ -8,14 +8,17 @@ import {
   markLoopB,
   nextAfter,
   NO_LOOP,
+  pickLoopEnd,
   PREROLL_MS,
   PREROLL_SLACK_MS,
   resolvePreroll,
   RESTART_SENTENCE_MS,
   setRangeLoop,
+  startLoopPick,
   stepSentence,
   toggleSentenceLoop,
   type Loop,
+  type LoopState,
 } from './playback.ts'
 
 const range = (first: number, last: number): Loop => ({
@@ -65,9 +68,31 @@ describe('loops', () => {
 
   it('A then B loops the sentences between them, in either order', () => {
     const a = markLoopA(NO_LOOP, 4, 10)
-    assert.equal(a.pendingA, 4)
-    assert.deepEqual(markLoopB(a, 1, 10), { loop: range(1, 4), pendingA: null })
+    assert.deepEqual(a.pick, { a: 4 })
+    assert.deepEqual(markLoopB(a, 1, 10), { loop: range(1, 4), pick: null })
     assert.deepEqual(markLoopB(NO_LOOP, 3, 10).loop, range(3, 3))
+  })
+
+  it('takes the two picked sentences as the ends, in either order', () => {
+    const pick = (state: LoopState, ...picks: number[]) =>
+      picks.reduce((s, i) => pickLoopEnd(s, i, 10), state)
+    const start = startLoopPick(NO_LOOP)
+    assert.deepEqual(pick(start, 4), { loop: null, pick: { a: 4 } })
+    assert.deepEqual(pick(start, 4, 6), { loop: range(4, 6), pick: null })
+    assert.deepEqual(pick(start, 6, 4).loop, range(4, 6))
+    assert.deepEqual(pick(start, 4, 4).loop, range(4, 4))
+    assert.equal(pick(NO_LOOP, 4), NO_LOOP)
+    // The A key and a click work on the same range.
+    assert.deepEqual(pick(markLoopA(NO_LOOP, 2, 10), 5).loop, range(2, 5))
+  })
+
+  it('keeps the sentence loop while choosing, without fading the text', () => {
+    const sentence = toggleSentenceLoop(NO_LOOP, 2, 10)
+    const picking = startLoopPick(sentence)
+    assert.equal(loopMarks(sentence, 5).dimmed, true)
+    assert.equal(loopMarks(picking, 5).dimmed, false)
+    assert.equal(loopMarks(picking, 5).picking, true)
+    assert.deepEqual(exitRangeLoop(picking), sentence)
   })
 
   it('A during an A-B loop moves its start; leaving the range ends it', () => {
@@ -87,11 +112,13 @@ describe('loops', () => {
   it('marks the text: faded outside, flags at the ends, A outlined while waiting', () => {
     const ab = setRangeLoop(2, 4, 10)
     assert.deepEqual(loopMarks(ab, 2), {
+      picking: false,
       dimmed: false,
       flagA: 'set',
       flagB: false,
     })
     assert.deepEqual(loopMarks(ab, 4), {
+      picking: false,
       dimmed: false,
       flagA: null,
       flagB: true,

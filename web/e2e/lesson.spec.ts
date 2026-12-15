@@ -1,5 +1,5 @@
 import { MORNING } from './fixtures.ts'
-import { flag, sentence, word } from './reader.ts'
+import { flag, selectedText, sentence, word } from './reader.ts'
 import { expect, test } from './test.ts'
 
 test.beforeEach(async ({ page }) => {
@@ -29,7 +29,7 @@ test('A and B mark a loop range, and Escape leaves it', async ({ page }) => {
   await page.keyboard.press('a')
   await expect(flag(page, 'My alarm', 'A')).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Set loop end B' }),
+    page.getByRole('button', { name: 'Cancel A–B loop' }),
   ).toBeVisible()
 
   await page.keyboard.press('ArrowRight')
@@ -44,8 +44,117 @@ test('A and B mark a loop range, and Escape leaves it', async ({ page }) => {
   await expect(flag(page, 'My alarm', 'A')).toBeHidden()
   await expect(flag(page, 'I usually', 'B')).toBeHidden()
   await expect(
-    page.getByRole('button', { name: 'Set loop start A' }),
+    page.getByRole('button', { name: 'Choose A–B loop' }),
   ).toBeVisible()
+})
+
+test('the AB button loops the next two sentences clicked', async ({ page }) => {
+  const choose = page.getByRole('button', { name: 'Choose A–B loop' })
+  const audio = page.locator('audio')
+  const playhead = () =>
+    audio.evaluate((el: HTMLAudioElement) => el.currentTime * 1000)
+  const startOf = async (text: string) =>
+    Number(await word(page, text).getAttribute('data-start'))
+  await word(page, 'alarm').click()
+  await page.keyboard.press(' ')
+  const before = await playhead()
+
+  // Choosing only marks: the playhead stays where it was.
+  await choose.click()
+  await expect(page.getByText('Choose the first sentence')).toBeVisible()
+  await word(page, 'teeth').click()
+  await expect(flag(page, 'I brush my teeth', 'A')).toBeVisible()
+  await expect(page.getByText('Choose the last sentence')).toBeVisible()
+  expect(await playhead()).toBe(before)
+  await expect(audio).toHaveJSProperty('paused', true)
+
+  // The ends can come in either order; the second one starts the loop.
+  await word(page, 'snooze').click()
+  await expect(flag(page, 'I usually', 'A')).toBeVisible()
+  await expect(flag(page, 'I brush my teeth', 'B')).toBeVisible()
+  await expect(audio).toHaveJSProperty('paused', false)
+  const start = await startOf('usually')
+  expect(await playhead()).toBeLessThan(start + 1500)
+  expect(await playhead()).toBeGreaterThan(before)
+  await page.keyboard.press(' ')
+
+  // Clicks play again once the range is set.
+  await word(page, 'drag').click()
+  await page.keyboard.press(' ')
+  expect(await playhead()).toBeGreaterThan((await startOf('myself')) - 1000)
+  await expect(flag(page, 'I usually', 'A')).toBeVisible()
+})
+
+test('double-clicking a word picks both ends of a one-sentence loop', async ({
+  page,
+}) => {
+  const target = word(page, 'snooze')
+  await page.getByRole('button', { name: 'Choose A–B loop' }).click()
+  await target.click({ button: 'right' })
+  expect(await selectedText(page)).toBe('')
+  await target.dblclick()
+  await expect(flag(page, 'I usually', 'B')).toBeVisible()
+  await expect(flag(page, 'I usually', 'A')).toBeVisible()
+  expect(await selectedText(page)).toBe('')
+
+  await page.keyboard.press('Escape')
+  await target.click({ button: 'right' })
+  await expect(
+    page.getByRole('button', { name: 'Loop', exact: true }),
+  ).toBeVisible()
+})
+
+test('choosing an A–B loop can be cancelled, or mixed with the A key', async ({
+  page,
+}) => {
+  const choose = page.getByRole('button', { name: 'Choose A–B loop' })
+  await choose.click()
+  await word(page, 'alarm').click()
+  await expect(flag(page, 'My alarm', 'A')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel A–B loop' }).click()
+  await expect(flag(page, 'My alarm', 'A')).toBeHidden()
+
+  await choose.click()
+  await page.keyboard.press('Escape')
+  await expect(choose).toBeVisible()
+  await expect(page.getByText('Choose the first sentence')).toBeHidden()
+
+  await word(page, 'alarm').click()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('a')
+  await word(page, 'snooze').click()
+  await expect(flag(page, 'My alarm', 'A')).toBeVisible()
+  await expect(flag(page, 'I usually', 'B')).toBeVisible()
+})
+
+test('the text stays put while the AB button waits for a sentence', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 280 })
+  const scroller = page.locator('[data-scroll-root]')
+  const scrolled = () => scroller.evaluate((el) => el.scrollTop)
+  const moveTo = async (text: string) => {
+    const target = word(page, text)
+    const ms = Number(await target.getAttribute('data-start'))
+    await page.locator('audio').evaluate((el: HTMLAudioElement, ms) => {
+      el.currentTime = (ms + 50) / 1000
+    }, ms)
+    await expect(target).toHaveAttribute('data-current', 'true')
+  }
+  await word(page, 'alarm').click()
+  await page.keyboard.press(' ')
+
+  await page.getByRole('button', { name: 'Choose A–B loop' }).click()
+  // Let the scroll to the clicked word finish.
+  await page.waitForTimeout(800)
+  const before = await scrolled()
+  await moveTo('coffee')
+  await page.waitForTimeout(500)
+  expect(await scrolled()).toBe(before)
+
+  await page.keyboard.press('Escape')
+  await moveTo('toast')
+  await expect.poll(scrolled).toBeGreaterThan(before)
 })
 
 test('Z hides everything but the text, and Escape leaves the loop first', async ({

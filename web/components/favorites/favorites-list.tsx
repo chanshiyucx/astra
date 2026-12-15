@@ -43,6 +43,8 @@ type Props = {
   onPick: (index: number, ms?: number) => void
   onToggle: (lesson: FavoriteLesson, ids: number[]) => Promise<void>
   onLoopSelection: (first: number, last: number) => void
+  /** Takes the clicks while the ends of an A–B loop are being chosen. */
+  onPickEnd: (index: number) => void
 }
 
 export function FavoritesList({
@@ -57,6 +59,7 @@ export function FavoritesList({
   onPick,
   onToggle,
   onLoopSelection,
+  onPickEnd,
 }: Props) {
   const selection = useSentenceSelection(listRef)
   const {
@@ -110,11 +113,13 @@ export function FavoritesList({
     ) {
       return
     }
+    const index = Number(row.dataset.row)
+    if (loopState.pick) {
+      onPickEnd(index)
+      return
+    }
     const word = closestTarget(e.target, '[data-start]')
-    onPick(
-      Number(row.dataset.row),
-      word ? Number(word.dataset.start) : undefined,
-    )
+    onPick(index, word ? Number(word.dataset.start) : undefined)
   }
 
   return (

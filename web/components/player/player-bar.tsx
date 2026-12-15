@@ -85,7 +85,8 @@ export function PlayerBar({
   const scrub = draft ?? preview
   const at = (seconds: number) =>
     duration > 0 ? percent(Math.min(seconds / duration, 1)) : '0%'
-  const { loop, pendingA } = bar.loopState
+  const { loop, pick } = bar.loopState
+  const pendingA = pick?.a ?? null
   const range =
     loop?.kind === 'range'
       ? { start: spans[loop.first].start, end: spans[loop.last].end }
@@ -172,7 +173,8 @@ export function SegmentedPlayerBar({
     const segment = closestTarget(target, '[data-segment]')
     return segment ? Number(segment.dataset.segment) : null
   }
-  const { loop, pendingA } = bar.loopState
+  const { loop, pick } = bar.loopState
+  const pendingA = pick?.a ?? null
   const empty = total <= 0
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -271,7 +273,7 @@ export function SegmentedPlayerBar({
 
 function PlayerShell({
   playing,
-  loopState: { loop, pendingA },
+  loopState: { loop, pick },
   controls,
   band,
   marker,
@@ -284,29 +286,35 @@ function PlayerShell({
     children: ReactNode
   }) {
   const ranged = loop?.kind === 'range'
-  const awaitingEnd = pendingA !== null
   const ab = ranged
     ? {
         label: 'Exit A–B loop',
         tip: 'Exit A–B loop · Esc',
         onClick: controls.exitRange,
       }
-    : awaitingEnd
-      ? { label: 'Set loop end B', tip: undefined, onClick: controls.markB }
+    : pick
+      ? // A tip under the pointer would hide the hint.
+        {
+          label: 'Cancel A–B loop',
+          tip: undefined,
+          onClick: controls.exitRange,
+        }
       : {
-          label: 'Set loop start A',
-          tip: 'A–B loop · Set start A',
-          onClick: controls.markA,
+          label: 'Choose A–B loop',
+          tip: 'A–B loop · A / B',
+          onClick: controls.pickRange,
         }
 
   return (
     <div className="player-frame transition-colors">
-      {awaitingEnd && (
+      {pick && (
         <span
           role="status"
           className="loop-hint tip absolute bottom-full left-3 z-20 mb-3"
         >
-          A is set · press B to set the end
+          {pick.a === null
+            ? 'Choose the first sentence'
+            : 'Choose the last sentence'}
         </span>
       )}
       {children}
@@ -336,7 +344,7 @@ function PlayerShell({
       <div className="mx-auto grid max-w-160 grid-cols-[1fr_auto_1fr] items-center">
         <div className="-ml-2 flex items-center gap-0.5 max-xs:gap-0">
           <IconButton
-            active={ranged || awaitingEnd}
+            active={ranged || pick !== null}
             aria-pressed={ranged}
             aria-label={ab.label}
             data-tip={ab.tip}
@@ -344,7 +352,7 @@ function PlayerShell({
             onClick={ab.onClick}
             className="size-10 font-mono text-xs font-bold md:size-8"
           >
-            {awaitingEnd ? 'B' : 'AB'}
+            AB
           </IconButton>
           <IconButton
             active={loop?.kind === 'sentence'}

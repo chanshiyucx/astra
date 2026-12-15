@@ -65,7 +65,7 @@ export function ImmersiveOverlay(props: Props) {
 
 function OverlayContent({ playing, loopState }: Props) {
   const mode = loopState.loop?.kind ?? null
-  const { pendingA } = loopState
+  const pendingA = loopState.pick?.a ?? null
   const [seen, setSeen] = useState({ playing, mode, pendingA })
   const [hint, setHint] = useState(true)
   const [flash, setFlash] = useState<Flash | null>(null)

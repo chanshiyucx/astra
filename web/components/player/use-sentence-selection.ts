@@ -99,6 +99,7 @@ export function useSentenceSelection(boxRef: RefObject<HTMLDivElement | null>) {
         return
       }
       event.preventDefault()
+      if (sentence.dataset.picking) return
 
       // Keep an existing multi-sentence selection covering this sentence; otherwise select it whole.
       const sel = document.getSelection()

@@ -21,6 +21,8 @@ type Props = {
   favorites: ReadonlySet<number>
   onWordClick: (ms: number) => void
   onLoopSelection: (firstId: number, lastId: number) => void
+  /** Takes the clicks while the ends of an A–B loop are being chosen. */
+  onPickSentence: (id: number) => void
   onFavoriteSelection: ((ids: number[]) => void) | null
   explained: ReadonlyMap<number, ExplanationEntry>
   explaining: number | null
@@ -37,6 +39,7 @@ export function Transcript({
   favorites,
   onWordClick,
   onLoopSelection,
+  onPickSentence,
   onFavoriteSelection,
   explained,
   explaining,
@@ -52,6 +55,11 @@ export function Transcript({
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     if (!document.getSelection()?.isCollapsed) {
+      return
+    }
+    if (loopState.pick) {
+      const sentence = closestTarget(e.target, '[data-sentence]')
+      if (sentence) onPickSentence(Number(sentence.dataset.sentence))
       return
     }
     const word = closestTarget(e.target, '[data-start]')

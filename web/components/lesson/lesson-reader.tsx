@@ -43,6 +43,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     seek,
     playSentence,
     loopSentences,
+    pickSentence,
   } = useLessonPlayback(lessonId, lesson)
   const { scrollRef } = scroll
   const { audioRef, controls, loopState } = player
@@ -68,7 +69,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       }
     },
     escape: () => {
-      if (loopState.loop?.kind === 'range' || loopState.pendingA !== null) {
+      if (loopState.loop?.kind === 'range' || loopState.pick) {
         controls.exitRange()
       } else if (explain.panel) {
         explain.close()
@@ -129,6 +130,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
               favorites={favoriteIds}
               onWordClick={(ms) => seek(ms, { play: true })}
               onLoopSelection={loopSentences}
+              onPickSentence={pickSentence}
               onFavoriteSelection={favoritesEnabled ? toggleFavorites : null}
               explained={explain.explained}
               explaining={openId ?? null}

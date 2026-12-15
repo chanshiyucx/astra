@@ -179,16 +179,24 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       ? null
       : (container.querySelector<HTMLElement>('[data-current]') ??
         findCurrentSentence(container))
-  const { onManualScroll, resetManualScroll } = useAutoScroll(
+  const { onManualScroll, holdScroll, resetManualScroll } = useAutoScroll(
     scrollRef,
     position,
     findCurrent,
-    true,
+    { picking: loop.state.pick !== null, skipInitial: true },
   )
 
   const go = (
     i: number,
-    { play = true, targetMs }: { play?: boolean; targetMs?: number } = {},
+    {
+      play = true,
+      targetMs,
+      resetScroll = true,
+    }: {
+      play?: boolean
+      targetMs?: number
+      resetScroll?: boolean
+    } = {},
   ) => {
     const audio = audioRef.current
     const item = items[i]
@@ -202,7 +210,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     setCur(i)
     progressStore.getState().saveFavorite(spotOf(item))
     setWord(wordAt(item, target))
-    resetManualScroll()
+    if (resetScroll) resetManualScroll()
     const scheduleSeek = () =>
       metadataSeek.schedule(audio, () => {
         audio.currentTime = at
@@ -240,7 +248,7 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       // Loop controls remain active during the pause between sentences.
       const next = nextAfter(i, loop.getLoop())
       if (next < items.length) {
-        go(next)
+        go(next, { resetScroll: !loop.isPicking() })
       } else {
         stop()
       }
@@ -349,6 +357,10 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
     prev: () => step(-1),
     next: () => step(1),
     toggleSentenceLoop: () => loop.toggleSentence(curRef.current),
+    pickRange: () => {
+      holdScroll()
+      loop.startPick()
+    },
     markA: () => loop.markA(curRef.current),
     markB: () => loop.markB(curRef.current),
     exitRange: loop.exitRange,
@@ -363,8 +375,8 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
       }
     },
     escape: () => {
-      const { loop: current, pendingA } = loop.state
-      if (current?.kind === 'range' || pendingA !== null) {
+      const { loop: current, pick } = loop.state
+      if (current?.kind === 'range' || pick) {
         loop.exitRange()
       } else if (dismissExplanation.current) {
         dismissExplanation.current()
@@ -403,6 +415,10 @@ export function FavoritesPlayer({ sections, items, kept, onToggle }: Props) {
             onLoopSelection={(first, last) => {
               loop.setRange(first, last)
               go(first)
+            }}
+            onPickEnd={(i) => {
+              const range = loop.pick(i)
+              if (range) go(range.first)
             }}
           />
         </ReaderScroll>

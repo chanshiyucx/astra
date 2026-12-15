@@ -22,9 +22,13 @@ export function resolvePreroll(
 }
 
 export type Loop = { kind: 'sentence' | 'range'; first: number; last: number }
-export type LoopState = { loop: Loop | null; pendingA: number | null }
+/** `pick` is set while the A–B range is being chosen; its `a` is null until the first end is. */
+export type LoopState = {
+  loop: Loop | null
+  pick: { a: number | null } | null
+}
 
-export const NO_LOOP: LoopState = { loop: null, pendingA: null }
+export const NO_LOOP: LoopState = { loop: null, pick: null }
 
 function inList(i: number | null, count: number): i is number {
   return i !== null && i >= 0 && i < count
@@ -36,7 +40,23 @@ export function toggleSentenceLoop(
   count: number,
 ): LoopState {
   if (state.loop?.kind === 'sentence' || !inList(i, count)) return NO_LOOP
-  return { loop: { kind: 'sentence', first: i, last: i }, pendingA: null }
+  return { loop: { kind: 'sentence', first: i, last: i }, pick: null }
+}
+
+export function startLoopPick(state: LoopState): LoopState {
+  return { loop: state.loop, pick: { a: null } }
+}
+
+/** Takes the next end of the range being chosen; the two can come in either order. */
+export function pickLoopEnd(
+  state: LoopState,
+  i: number,
+  count: number,
+): LoopState {
+  if (!state.pick) return state
+  return state.pick.a === null
+    ? markLoopA(state, i, count)
+    : markLoopB(state, i, count)
 }
 
 export function markLoopA(
@@ -49,7 +69,7 @@ export function markLoopA(
     const { last } = state.loop
     return setRangeLoop(Math.min(i, last), Math.max(i, last), count)
   }
-  return { loop: state.loop, pendingA: i }
+  return { loop: state.loop, pick: { a: i } }
 }
 
 export function markLoopB(
@@ -59,7 +79,7 @@ export function markLoopB(
 ): LoopState {
   if (!inList(i, count)) return state
   const a =
-    state.loop?.kind === 'range' ? state.loop.first : (state.pendingA ?? i)
+    state.loop?.kind === 'range' ? state.loop.first : (state.pick?.a ?? i)
   return setRangeLoop(Math.min(a, i), Math.max(a, i), count)
 }
 
@@ -69,14 +89,14 @@ export function setRangeLoop(
   count: number,
 ): LoopState {
   return inList(first, count) && inList(last, count) && first <= last
-    ? { loop: { kind: 'range', first, last }, pendingA: null }
+    ? { loop: { kind: 'range', first, last }, pick: null }
     : NO_LOOP
 }
 
 export function exitRangeLoop(state: LoopState): LoopState {
   return {
     loop: state.loop?.kind === 'range' ? null : state.loop,
-    pendingA: null,
+    pick: null,
   }
 }
 
@@ -96,14 +116,20 @@ export function followLoop(
 }
 
 export function loopMarks(
-  { loop, pendingA }: LoopState,
+  { loop, pick }: LoopState,
   i: number,
-): { dimmed: boolean; flagA: 'set' | 'pending' | null; flagB: boolean } {
+): {
+  picking: boolean
+  dimmed: boolean
+  flagA: 'set' | 'pending' | null
+  flagB: boolean
+} {
   const range = loop?.kind === 'range'
   return {
-    dimmed: loop !== null && (i < loop.first || i > loop.last),
-    flagA:
-      range && i === loop.first ? 'set' : i === pendingA ? 'pending' : null,
+    picking: pick !== null,
+    // Every sentence is a candidate while choosing.
+    dimmed: !pick && loop !== null && (i < loop.first || i > loop.last),
+    flagA: range && i === loop.first ? 'set' : i === pick?.a ? 'pending' : null,
     flagB: range && i === loop.last,
   }
 }

@@ -91,10 +91,11 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
 
   const findCurrent = (container: HTMLDivElement) =>
     container.querySelector<HTMLElement>('[data-current]')
-  const { onManualScroll, resetManualScroll } = useAutoScroll(
+  const { onManualScroll, holdScroll, resetManualScroll } = useAutoScroll(
     scrollRef,
     active,
     findCurrent,
+    { picking: loop.state.pick !== null },
   )
 
   const { spot, sentence, rememberPosition, recordPosition } =
@@ -248,11 +249,21 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     seek(spans[first].start, { play: true })
   }
 
+  const pickSentence = (id: number) => {
+    const index = spanIndex.get(id)
+    const range = index === undefined ? null : loop.pick(index)
+    if (range) seek(spans[range.first].start, { play: true })
+  }
+
   const controls: PlayerControls = {
     togglePlay,
     prev: () => jumpSentence(-1),
     next: () => jumpSentence(1),
     toggleSentenceLoop: () => loop.toggleSentence(current),
+    pickRange: () => {
+      holdScroll()
+      loop.startPick()
+    },
     markA: () => loop.markA(current),
     markB: () => loop.markB(current),
     exitRange: loop.exitRange,
@@ -265,6 +276,7 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     seek,
     playSentence,
     loopSentences,
+    pickSentence,
     scroll: { scrollRef, findCurrent, onManualScroll, resetManualScroll },
     player: {
       audioRef,
