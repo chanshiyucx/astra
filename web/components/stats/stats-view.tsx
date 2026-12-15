@@ -9,7 +9,7 @@ import { Notice } from '@/components/shell/notice'
 import { Bars } from '@/components/stats/bars'
 import { Card } from '@/components/stats/card'
 import { Heatmap } from '@/components/stats/heatmap'
-import { LessonTable } from '@/components/stats/lesson-table'
+import { LessonList } from '@/components/stats/lesson-list'
 import { RejectedBatches, SyncButton } from '@/components/stats/stats-status'
 import { useToday } from '@/components/stats/use-today'
 import { cn } from '@/lib/cn'
@@ -105,7 +105,7 @@ export function StatsView() {
     const controller = new AbortController()
     retryRef.current = controller
     statsStore.setState({ status: 'loading' })
-    void loadStats(controller.signal, true)
+    void loadStats(controller.signal)
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -125,14 +125,11 @@ export function StatsView() {
 
 function StatsReady({ today }: { today: Date }) {
   const catalog = useCatalog()
-  const summaries = useStats((s) => s.lessons)
-  // A new snapshot without counts (after an upload) asks for them again.
-  const staleFor = useStats((s) => (s.summariesStale ? s.server : null))
   useEffect(() => {
     const controller = new AbortController()
     void refreshStats(controller.signal)
     return () => controller.abort()
-  }, [staleFor])
+  }, [])
 
   const data = useStatsData()
   const years = statsYears(data, today)
@@ -252,7 +249,7 @@ function StatsReady({ today }: { today: Date }) {
         </Card>
       </div>
 
-      <LessonTable catalog={catalog} data={data} summaries={summaries ?? []} />
+      <LessonList catalog={catalog} data={data} />
     </StatsShell>
   )
 }

@@ -1,95 +1,115 @@
 import { createStore, useStore } from 'zustand'
-import { persist } from 'zustand/middleware'
 import { isHttpError, isNotConfigured, isUnauthorized } from '../api-client.ts'
 import { ApiCode } from '../api-codes.ts'
-import { fetchStats, uploadStats, type LessonSummary } from './client.ts'
+import { fetchStats, uploadStats } from './client.ts'
 import {
-  advancePass,
   isEmpty,
   mergeData,
   mergeDays,
   NO_DATA,
   recordListening,
-  recordPass,
   splitBatch,
   type DayStats,
-  type Interval,
   type StatsData,
   type StatsDelta,
 } from './model.ts'
-import { readRejected, saveRejected, statsStorage } from './storage.ts'
+import {
+  holdQueue,
+  readRejected,
+  saveQueue,
+  saveRejected,
+  takeClosedQueues,
+  type Queue,
+} from './storage.ts'
 
 export type StatsStatus = 'loading' | 'ready' | 'off' | 'error'
 
 type Recorder = {
   status: StatsStatus
   server: StatsData | null
-  /** Kept while a newer `server` makes sentence counts stale. */
-  lessons: LessonSummary[] | null
   /** Monotonic `performance.now()` timestamp of last sync. */
   syncedAt: number | null
-  summariesStale: boolean
   /** Explicitly rejected batches stay local, outside the retry queue. */
   rejected: unknown[]
   uploading: boolean
   /** Unconfirmed upload resent with the same id. */
   outbox: StatsDelta | null
+  /** Unconfirmed uploads of closed tabs, sent before this tab's own. */
+  inherited: StatsDelta[]
   pending: StatsData
-  /** Per-lesson heard ranges since the last completed pass on this device. */
-  passes: Record<string, Interval[]>
 }
 
-export const statsStore = createStore<Recorder>()(
-  persist(
-    (): Recorder => ({
-      status: 'loading',
-      server: null,
-      lessons: null,
-      syncedAt: null,
-      summariesStale: true,
-      uploading: false,
-      outbox: null,
-      rejected: [],
-      pending: NO_DATA,
-      passes: {},
-    }),
-    {
-      name: 'astra.stats',
-      version: 1,
-      storage: statsStorage,
-      partialize: ({ outbox, pending, passes }) => ({
-        outbox,
-        pending,
-        passes,
-      }),
-      skipHydration: true,
-      // Merge during hydration: calling setState here would write the queue back.
-      merge: (saved, current) => ({
-        ...current,
-        ...(saved ?? {}),
-        rejected: readRejected(),
-      }),
-    },
-  ),
-)
+export const statsStore = createStore<Recorder>()(() => ({
+  status: 'loading',
+  server: null,
+  syncedAt: null,
+  uploading: false,
+  outbox: null,
+  inherited: [],
+  rejected: [],
+  pending: NO_DATA,
+}))
 
-export function recordStretch(
-  lesson: string,
-  stretch: Interval,
-  duration: number,
-): void {
+// Identifies this page in its queue's storage key and in its upload ids.
+let tabId: string | undefined
+const ownTab = () => (tabId ??= crypto.randomUUID())
+
+function saveOwnQueue() {
+  const { outbox, inherited, pending } = statsStore.getState()
+  saveQueue(ownTab(), { outbox, inherited, pending })
+}
+
+let holding: Promise<boolean> | null = null
+let restoring: Promise<void> = Promise.resolve()
+
+/**
+ * Starts saving this tab's queue and takes over those of closed tabs. Each tab
+ * has its own, so open tabs never upload or overwrite each other's listening.
+ * Call before the first read: see `loadStats`.
+ */
+export function restoreStats(): Promise<void> {
+  restoring = restoring.then(restore).catch(console.error)
+  return restoring
+}
+
+async function restore(): Promise<void> {
+  statsStore.setState({ rejected: readRejected() })
+  holding ??= startSaving()
+  if (await holding) await takeClosedQueues(adoptQueue)
+}
+
+async function startSaving(): Promise<boolean> {
+  // Saving without the lock would let another tab take the queue from under us.
+  if (!globalThis.navigator?.locks || !(await holdQueue(ownTab()))) return false
+  saveOwnQueue()
+  statsStore.subscribe((state, previous) => {
+    if (
+      state.outbox !== previous.outbox ||
+      state.inherited !== previous.inherited ||
+      state.pending !== previous.pending
+    ) {
+      saveOwnQueue()
+    }
+  })
+  return true
+}
+
+function adoptQueue({ outbox, inherited, pending }: Queue): void {
   const state = statsStore.getState()
-  if (state.status === 'off' || !(stretch[1] > stretch[0])) {
-    return
-  }
-  let pending = recordListening(state.pending, lesson, stretch, new Date())
-  const pass = advancePass(state.passes[lesson] ?? [], stretch, duration)
-  if (pass.done) {
-    pending = recordPass(pending, lesson)
-  }
+  // Unconfirmed batches keep their ids: the server may already have them.
+  const batches = outbox ? [outbox, ...inherited] : inherited
   statsStore.setState({
-    pending,
-    passes: { ...state.passes, [lesson]: pass.current },
+    inherited: [...state.inherited, ...batches],
+    pending: mergeData(state.pending, pending),
+  })
+}
+
+/** Adds `ms` of audio that just played. */
+export function recordStretch(lesson: string, ms: number): void {
+  const { status, pending } = statsStore.getState()
+  if (status === 'off') return
+  statsStore.setState({
+    pending: recordListening(pending, lesson, ms, new Date()),
   })
 }
 
@@ -101,8 +121,7 @@ export function trackOpenStretch(commit: () => void): () => void {
   return () => openStretches.delete(commit)
 }
 
-// One serial uploader per page. A restored outbox keeps its original id.
-let stream: string | undefined
+// One serial uploader per page. An inherited batch keeps its original id.
 let sequence = 0
 let inFlight: Promise<void> | null = null
 let session = 0
@@ -115,20 +134,21 @@ export function stopStats() {
   statsStore.setState({
     status: 'loading',
     server: null,
-    lessons: null,
     syncedAt: null,
-    summariesStale: true,
     uploading: false,
   })
 }
 
 function takeOutbox(): StatsDelta | null {
-  const { outbox, pending } = statsStore.getState()
+  const { inherited, pending, ...state } = statsStore.getState()
+  const outbox = state.outbox ?? inherited[0]
   if (!outbox && isEmpty(pending)) return null
+  if (!state.outbox && outbox) {
+    statsStore.setState({ outbox, inherited: inherited.slice(1) })
+  }
   const [batch, rest] = splitBatch(outbox ?? pending)
   if (outbox && isEmpty(rest)) return outbox
-  stream ??= crypto.randomUUID()
-  const next = { id: outbox?.id ?? `${stream}:${++sequence}`, ...batch }
+  const next = { id: outbox?.id ?? `${ownTab()}:${++sequence}`, ...batch }
   statsStore.setState({
     outbox: next,
     pending: outbox ? mergeData(rest, pending) : rest,
@@ -151,12 +171,16 @@ function send(delta: StatsDelta, keepalive: boolean) {
   inFlight = uploadStats(delta, keepalive)
     .then(({ stats }) => {
       if (current !== session) return
-      // Keep the old sentence counts on screen until a full read replaces them.
+      // Until the last inherited batch is confirmed, a snapshot may or may not
+      // include the rest, so it cannot be shown next to them.
+      if (statsStore.getState().inherited.length > 0) {
+        statsStore.setState({ outbox: null })
+        return
+      }
       statsStore.setState({
         status: 'ready',
         server: stats,
         syncedAt: performance.now(),
-        summariesStale: true,
         outbox: null,
       })
     })
@@ -194,31 +218,27 @@ function failed(error: unknown): void {
 
 /** Resolve uncertain writes before reading. Otherwise the server snapshot may
  * already include the outbox and the UI would add the same listening twice. */
-export async function loadStats(
-  signal: AbortSignal,
-  summaries = false,
-): Promise<void> {
+export async function loadStats(signal: AbortSignal): Promise<void> {
+  // An online event can arrive while we're still discovering unconfirmed uploads.
+  await restoring
   if (signal.aborted) return
   if (inFlight) return inFlight
-  const delta = takeOutbox()
-  if (delta) {
-    const current = session
+  const current = session
+  for (let delta = takeOutbox(); delta; delta = takeOutbox()) {
     await send(delta, false)
-    // An explicitly rejected first upload leaves no server snapshot.
-    // Read it now so the page can finish loading and later batches can sync.
+    // A rejected batch, or one with inherited batches behind it, leaves no
+    // server snapshot: go on until one does or there is nothing left to send.
     const { server, outbox } = statsStore.getState()
     if (signal.aborted || current !== session || server || outbox) return
   }
   const version = ++readVersion
   try {
-    const { stats, lessons } = await fetchStats(signal, summaries)
+    const { stats } = await fetchStats(signal)
     if (signal.aborted || version !== readVersion) return
     statsStore.setState({
       status: 'ready',
       server: stats,
       syncedAt: performance.now(),
-      summariesStale: !summaries,
-      ...(summaries ? { lessons } : {}),
     })
   } catch (error) {
     if (!signal.aborted && version === readVersion) failed(error)
@@ -232,15 +252,13 @@ const FRESH_MS = 30_000
 
 export async function refreshStats(signal: AbortSignal): Promise<void> {
   await flushStats()
-  const { outbox, summariesStale, syncedAt, status } = statsStore.getState()
+  const { outbox, syncedAt, status } = statsStore.getState()
   if (
     status === 'ready' &&
     !outbox &&
-    (summariesStale ||
-      syncedAt === null ||
-      performance.now() - syncedAt > FRESH_MS)
+    (syncedAt === null || performance.now() - syncedAt > FRESH_MS)
   ) {
-    await loadStats(signal, true)
+    await loadStats(signal)
   }
 }
 
@@ -258,7 +276,7 @@ export function useStatsData(): StatsData {
   )
 }
 
-/** Merges only day totals, skipping per-lesson interval merges for day-only views. */
+/** Merges only day totals, for views that show no lessons. */
 export function useStatsDays(): Record<string, DayStats> {
   const server = useStats((s) => s.server?.days ?? NO_DATA.days)
   const outbox = useStats((s) => s.outbox?.days ?? null)
@@ -269,5 +287,7 @@ export function useStatsDays(): Record<string, DayStats> {
 }
 
 export function usePendingStats(): boolean {
-  return useStats((s) => s.outbox !== null || !isEmpty(s.pending))
+  return useStats(
+    (s) => s.outbox !== null || s.inherited.length > 0 || !isEmpty(s.pending),
+  )
 }

@@ -20,6 +20,18 @@ export function writeLocal(key: string, value: string | null): void {
   }
 }
 
+/** Every stored key, or none when storage is denied. */
+export function localKeys(): string[] {
+  try {
+    return Array.from(
+      { length: localStorage.length },
+      (_, i) => localStorage.key(i) ?? '',
+    )
+  } catch {
+    return []
+  }
+}
+
 const storageWatchers = new Map<string, Set<() => void>>()
 
 function handleStorageEvent(event: StorageEvent) {

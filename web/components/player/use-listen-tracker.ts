@@ -22,20 +22,12 @@ export function useListenTracker(
       lesson: string
       from: number
       to: number
-      duration: number
       seenAt: number
     } | null = null
 
-    const currentDuration = () =>
-      Number.isFinite(audio.duration) ? audio.duration * 1000 : 0
-
     const commit = () => {
       if (open && open.to > open.from) {
-        recordStretch(
-          open.lesson,
-          [open.from, open.to],
-          currentDuration() || open.duration,
-        )
+        recordStretch(open.lesson, open.to - open.from)
         open.from = open.to
       }
     }
@@ -55,7 +47,6 @@ export function useListenTracker(
         return false
       }
       open.to = ms
-      open.duration = currentDuration() || open.duration
       open.seenAt = now
       return true
     }
@@ -71,7 +62,6 @@ export function useListenTracker(
           lesson,
           from: audio.currentTime * 1000,
           to: audio.currentTime * 1000,
-          duration: currentDuration(),
           seenAt: performance.now(),
         }
       } else if (open && open.to - open.from >= COMMIT_EVERY_MS) {

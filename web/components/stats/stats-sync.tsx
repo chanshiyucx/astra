@@ -2,10 +2,10 @@
 
 import { useEffect } from 'react'
 import { listen } from '@/lib/dom'
-import { STATS_PATH } from '@/lib/routes'
 import {
   flushStats,
   loadStats,
+  restoreStats,
   statsStore,
   stopStats,
 } from '@/lib/stats/recorder'
@@ -22,11 +22,8 @@ export function StatsSync() {
       if (status === 'ready') void flushStats()
       else void loadStats(signal)
     }
-    void statsStore.persist.rehydrate().then(() => {
-      if (signal.aborted) return
-      // Opening the stats page directly needs the sentence counts anyway,
-      // so ask for them in the first read instead of a second request.
-      void loadStats(signal, window.location.pathname === STATS_PATH)
+    void restoreStats().then(() => {
+      void loadStats(signal)
     })
     const timer = window.setInterval(sync, UPLOAD_EVERY_MS)
     listen(window, { online: sync }, signal)

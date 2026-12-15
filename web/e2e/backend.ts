@@ -22,7 +22,6 @@ import { lessonNumber } from '../lib/schema.ts'
 import { placeRecords } from '../lib/sentence-records.ts'
 import {
   applyDelta,
-  heardSentences,
   NO_STATS,
   type Stats,
   type StatsDelta,
@@ -108,10 +107,10 @@ export class FakeBackend {
       case 'GET /api/favorites/sentences':
         return { favorites: this.favorites, groups: this.favoriteGroups() }
       case 'GET /api/stats':
-        return this.statsReply(url)
+        return this.statsReply()
       case 'POST /api/stats':
         this.stats = applyDelta(this.stats, body as StatsDelta)
-        return this.statsReply(url)
+        return this.statsReply()
       case 'GET /api/explain':
         return this.explanationsReply(url.searchParams.getAll('lesson'))
       case 'POST /api/explain': {
@@ -162,21 +161,9 @@ export class FakeBackend {
     })
   }
 
-  private statsReply(url: URL) {
+  private statsReply() {
     const { days, lessons } = this.stats
-    const summaries = url.searchParams.has('compact')
-      ? []
-      : LESSONS.filter(({ id }) => lessons[id]).map(({ id, lesson }) => {
-          const spans = lesson.sentences.flatMap(({ start, end }) =>
-            start !== null && end !== null ? [{ start, end }] : [],
-          )
-          return {
-            id,
-            sentences: spans.length,
-            heard: heardSentences(lessons[id].heard, spans),
-          }
-        })
-    return { stats: { days, lessons }, lessons: summaries }
+    return { stats: { days, lessons } }
   }
 
   private explanationsReply(ids: string[]) {
