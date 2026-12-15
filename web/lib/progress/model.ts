@@ -1,12 +1,14 @@
 import { z } from 'zod'
+import type { UserFile } from '../user-data.ts'
 
 // Last-write-wins per field (`at` epoch ms) so merges are commutative and idempotent.
 const at = z.number().nonnegative()
+const lessonId = z.string().min(1).max(200)
 
 const favoriteSpotSchema = z.object({
-  lesson: z.string(),
-  sentence: z.number(),
-  text: z.string(),
+  lesson: lessonId,
+  sentence: z.int().nonnegative(),
+  text: z.string().max(2000),
 })
 
 /** Time offsets survive sentence ID changes. */
@@ -21,9 +23,8 @@ const rangeSchema = z
   .refine(({ firstMs, lastMs }) => firstMs <= lastMs)
 export type LoopRange = z.infer<typeof rangeSchema>
 
-const lessonId = z.string().min(1).max(200)
 const dataShape = {
-  lesson: z.object({ id: z.string().min(1), at }).nullable(),
+  lesson: z.object({ id: lessonId, at }).nullable(),
   lessons: z.record(lessonId, lessonSpotSchema),
   // Keep the time of an exit so stale devices cannot resurrect the range.
   loops: z
@@ -70,6 +71,12 @@ export const NO_PROGRESS: ProgressData = {
   lessons: {},
   loops: {},
   favorites: null,
+}
+
+export const PROGRESS_FILE: UserFile<StoredProgress> = {
+  key: 'user/progress.json',
+  schema: progressSchema,
+  empty: { schema: 1, ...NO_PROGRESS },
 }
 
 export function progressData({

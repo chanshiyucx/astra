@@ -11,7 +11,7 @@ import {
   MAX_LOCKOUT_MS,
   recordFailedToken,
   subscribeLockout,
-} from './lockout.ts'
+} from './access-lockout.ts'
 
 const key = 'astra.favorites-lockout'
 const storage = new Map<string, string>()
@@ -122,5 +122,26 @@ describe('shared lockout store', () => {
     } finally {
       unsubscribe()
     }
+  })
+
+  it('keeps counting in memory when the last saved record is still readable', (t) => {
+    writeFromOtherTab({ ...EMPTY_LOCKOUT, failedAttempts: 1 })
+    t.mock.method(localStorage, 'setItem', () => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    })
+    recordFailedToken()
+    recordFailedToken()
+    assert.equal(getLockout()?.durationMs, BASE_LOCKOUT_MS)
+  })
+
+  it('still locks out after repeated failures when storage is disabled', (t) => {
+    t.mock.method(localStorage, 'setItem', () => {
+      throw new Error('disabled')
+    })
+    for (let i = 0; i < LOCKOUT_THRESHOLD; i++) {
+      recordFailedToken()
+    }
+    assert.equal(getLockout()?.durationMs, BASE_LOCKOUT_MS)
+    assert.equal(storage.size, 0)
   })
 })

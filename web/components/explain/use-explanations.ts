@@ -1,26 +1,34 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useStore } from 'zustand'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { getSession } from '@/lib/access'
 import { HttpError, isNotConfigured, isUnauthorized } from '@/lib/api-client'
 import { listen } from '@/lib/dom'
+import {
+  clearExplainError,
+  EMPTY_EXPLANATIONS,
+  explainRequestKey,
+  explainStore,
+  mergeExplainRead,
+  runExclusiveExplain,
+  setExplainRequest,
+  setExplanationEntry,
+  snapshotLessonVersions,
+  type ExplainRequestState,
+} from '@/lib/explain/cache'
 import {
   deleteExplanation,
   explainErrorMessage,
   fetchExplanations,
   requestExplanation,
 } from '@/lib/explain/client'
-import type {
-  ExplanationEntry,
-  ExplanationsResponse,
-} from '@/lib/explain/model'
+import type { ExplanationEntry } from '@/lib/explain/model'
+import type { FavoriteItem, FavoriteSection } from '@/lib/favorites/playlist'
 import { placeRecords } from '@/lib/sentence-records'
 
-export type ExplainRequestState =
-  | { status: 'loading' }
-  | { status: 'deleting' }
-  | { status: 'error'; message: string; deleting: boolean }
+export type { ExplainRequestState }
 
 export type ExplainPanelModel = {
   sentence: { id: number; text: string }
@@ -35,71 +43,8 @@ export type ExplainPanelModel = {
   remove: () => void
 }
 
-const requestKey = (lesson: string, id: number) => `${lesson}\n${id}`
-const EMPTY_EXPLANATIONS: ReadonlyMap<number, ExplanationEntry> = new Map()
-const EMPTY_REQUESTS: ReadonlyMap<string, ExplainRequestState> = new Map()
-const EMPTY_LESSONS: Record<string, Map<number, ExplanationEntry>> = {}
-
-type ExplanationCache = {
-  sessionId: number | null
-  enabled: boolean | null
-  lessons: Map<string, Map<number, ExplanationEntry>>
-}
-
-const cache: ExplanationCache = {
-  sessionId: null,
-  enabled: null,
-  lessons: new Map(),
-}
-
-function cacheForSession(): ExplanationCache {
-  const id = getSession()?.id ?? null
-  if (cache.sessionId !== id) {
-    cache.sessionId = id
-    cache.enabled = null
-    cache.lessons.clear()
-  }
-  return cache
-}
-
-function readCached(lessonIds: string[]): ExplanationsResponse | null {
-  const current = cacheForSession()
-  if (current.enabled === null) return null
-  const lessons: Record<string, Map<number, ExplanationEntry>> = {}
-  let found = false
-  for (const id of lessonIds) {
-    const map = current.lessons.get(id)
-    if (map) {
-      lessons[id] = map
-      found = true
-    }
-  }
-  return found ? { enabled: current.enabled, lessons } : null
-}
-
-function mergeRead(
-  lessons: string[],
-  before: Map<string, Map<number, ExplanationEntry> | undefined>,
-  next: ExplanationsResponse,
-) {
-  const current = cacheForSession()
-  current.enabled = next.enabled
-  const stale: string[] = []
-  for (const [id, items] of Object.entries(next.lessons)) {
-    if (current.lessons.get(id) !== before.get(id)) {
-      stale.push(id)
-    } else {
-      current.lessons.set(id, items)
-    }
-  }
-  return { data: readCached(lessons) ?? next, stale }
-}
-
 function useSavedExplanations(lessonIds: string[]) {
   const key = lessonIds.join('\n')
-  const [loaded, setLoaded] = useState<ExplanationsResponse | null>(() =>
-    readCached(lessonIds),
-  )
   useEffect(() => {
     if (!key) return
     const controller = new AbortController()
@@ -113,16 +58,12 @@ function useSavedExplanations(lessonIds: string[]) {
       if (signal.aborted || session !== getSession()) return
       try {
         // Each update replaces one lesson's Map. Its identity is our read version.
-        const current = cacheForSession()
-        const before = new Map(ids.map((id) => [id, current.lessons.get(id)]))
+        const before = snapshotLessonVersions(ids)
         const next = await fetchExplanations(ids, signal)
-        if (signal.aborted) return
-        if (session !== getSession()) return
-        const { data, stale } = mergeRead(lessons, before, next)
-        setLoaded(data)
+        if (signal.aborted || session !== getSession()) return
+        const stale = mergeExplainRead(before, next)
         // Keep unaffected results. Reconcile only the raced lessons, once.
-        if (reconciled) return
-        if (!stale.length) return
+        if (reconciled || !stale.length) return
         reconciled = true
         return load(stale)
       } catch (error) {
@@ -157,50 +98,17 @@ function useSavedExplanations(lessonIds: string[]) {
       window.clearTimeout(timer)
     }
   }, [key])
-
-  return [loaded, setLoaded] as const
 }
 
-export function useExplanations(lessonIds: string[]) {
+function useExplanations(lessonIds: string[]) {
   const { favorites, status, toggle } = useFavoritesContext()
-  const [loaded, setLoaded] = useSavedExplanations(lessonIds)
-  const [requests, setRequests] =
-    useState<ReadonlyMap<string, ExplainRequestState>>(EMPTY_REQUESTS)
-  const inFlightRef = useRef<Set<string> | null>(null)
+  useSavedExplanations(lessonIds)
+  const enabled = useStore(explainStore, (s) => s.enabled)
+  const lessons = useStore(explainStore, (s) => s.lessons)
+  const requests = useStore(explainStore, (s) => s.requests)
 
-  const update = (lesson: string, id: number, entry?: ExplanationEntry) => {
-    const current = cacheForSession()
-    const items = new Map(current.lessons.get(lesson))
-    if (entry) items.set(id, entry)
-    else items.delete(id)
-    current.lessons.set(lesson, items)
-    setLoaded((prev) =>
-      prev ? { ...prev, lessons: { ...prev.lessons, [lesson]: items } } : prev,
-    )
-  }
-
-  const setRequest = (
-    lesson: string,
-    id: number,
-    state: ExplainRequestState | null,
-  ) =>
-    setRequests((prev) => {
-      const next = new Map(prev)
-      if (state) next.set(requestKey(lesson, id), state)
-      else next.delete(requestKey(lesson, id))
-      return next
-    })
   const requestFor = (lesson: string, id: number) =>
-    requests.get(requestKey(lesson, id))
-  const clearError = (lesson: string, id: number) => {
-    const key = requestKey(lesson, id)
-    setRequests((prev) => {
-      if (prev.get(key)?.status !== 'error') return prev
-      const next = new Map(prev)
-      next.delete(key)
-      return next
-    })
-  }
+    requests.get(explainRequestKey(lesson, id))
 
   const failed = (
     lesson: string,
@@ -209,31 +117,16 @@ export function useExplanations(lessonIds: string[]) {
     deleting: boolean,
   ) => {
     if (isUnauthorized(error)) {
-      setRequest(lesson, id, null)
+      setExplainRequest(lesson, id, null)
       return
     }
     console.error(error)
-    setRequest(lesson, id, {
+    setExplainRequest(lesson, id, {
       status: 'error',
       deleting,
       message: deleting
         ? 'Couldn’t delete this explanation. Try again.'
         : explainErrorMessage(error),
-    })
-  }
-
-  const exclusive = (
-    lesson: string,
-    id: number,
-    run: () => Promise<void>,
-  ): Promise<void> => {
-    const k = requestKey(lesson, id)
-    if (!inFlightRef.current) inFlightRef.current = new Set()
-    const inFlight = inFlightRef.current
-    if (inFlight.has(k)) return Promise.resolve()
-    inFlight.add(k)
-    return run().finally(() => {
-      inFlight.delete(k)
     })
   }
 
@@ -243,14 +136,14 @@ export function useExplanations(lessonIds: string[]) {
     id: number,
     regenerate = false,
   ) =>
-    exclusive(lesson, id, async () => {
+    runExclusiveExplain(lesson, id, async () => {
       const session = getSession()
       // Snapshot before waiting so an unfavorite while loading isn't undone.
       const wasFavorited = placeRecords(
         favorites.lessons[lesson] ?? [],
         sentences,
       ).has(id)
-      setRequest(lesson, id, { status: 'loading' })
+      setExplainRequest(lesson, id, { status: 'loading' })
       try {
         const { entry, created } = await requestExplanation(
           lesson,
@@ -258,8 +151,8 @@ export function useExplanations(lessonIds: string[]) {
           regenerate,
         )
         if (session !== getSession()) return
-        update(lesson, id, entry)
-        setRequest(lesson, id, null)
+        setExplanationEntry(lesson, id, entry)
+        setExplainRequest(lesson, id, null)
         if (!created) return
         if (!wasFavorited) void toggle(lesson, sentences, [id], 'add')
       } catch (error) {
@@ -269,14 +162,14 @@ export function useExplanations(lessonIds: string[]) {
     })
 
   const remove = (lesson: string, id: number, entry: ExplanationEntry) =>
-    exclusive(lesson, id, async () => {
+    runExclusiveExplain(lesson, id, async () => {
       const session = getSession()
-      setRequest(lesson, id, { status: 'deleting' })
+      setExplainRequest(lesson, id, { status: 'deleting' })
       try {
         await deleteExplanation(lesson, entry)
         if (session !== getSession()) return
-        update(lesson, id)
-        setRequest(lesson, id, null)
+        setExplanationEntry(lesson, id)
+        setExplainRequest(lesson, id, null)
       } catch (error) {
         if (session !== getSession()) return
         failed(lesson, id, error, true)
@@ -284,11 +177,11 @@ export function useExplanations(lessonIds: string[]) {
     })
 
   return {
-    canExplain: Boolean(loaded?.enabled && status === 'ready'),
-    lessons: loaded?.lessons ?? EMPTY_LESSONS,
+    canExplain: Boolean(enabled && status === 'ready'),
+    lessons,
     explain,
     remove,
-    clearError,
+    clearError: clearExplainError,
     requestFor,
   }
 }
@@ -362,4 +255,53 @@ export function useLessonExplain<S extends { id: number; text: string }>(
     close,
     explain: explainSentence,
   }
+}
+
+// FavoritesPlayer remounts when the playlist changes, so an index identifies
+// the same sentence even when refreshing the list replaces its objects.
+export function useFavoritesExplain(
+  sections: FavoriteSection[],
+  items: FavoriteItem[],
+) {
+  const { lessons, canExplain, explain, remove, clearError, requestFor } =
+    useExplanations(sections.map(({ lesson }) => lesson.id))
+  const [expanded, setExpanded] = useState<number | null>(null)
+  const entryFor = ({ lesson, sentence }: FavoriteItem) =>
+    lessons[lesson.id]?.get(sentence.id)
+  const canOpen = (item: FavoriteItem) => canExplain || !!entryFor(item)
+  const close = () => setExpanded(null)
+  const show = (index: number) => {
+    const item = items[index]
+    const { lesson, sentence } = item
+    clearError(lesson.id, sentence.id)
+    setExpanded(index)
+    if (!entryFor(item)) void explain(lesson.id, lesson.sentences, sentence.id)
+  }
+
+  const item = expanded === null ? null : items[expanded]
+  const entry = item ? entryFor(item) : undefined
+  const request = item
+    ? requestFor(item.lesson.id, item.sentence.id)
+    : undefined
+  const card =
+    item && (entry || request)
+      ? {
+          entry,
+          request,
+          canExplain,
+          onExplain: () =>
+            void explain(
+              item.lesson.id,
+              item.lesson.sentences,
+              item.sentence.id,
+              !!entry,
+            ),
+          onDelete: () => {
+            if (entry) void remove(item.lesson.id, item.sentence.id, entry)
+          },
+          onDismiss: close,
+        }
+      : null
+
+  return { entryFor, canOpen, show, close, expanded, card }
 }

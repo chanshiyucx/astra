@@ -6,28 +6,18 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { useCatalog } from '@/components/shell/catalog'
-import {
-  releasePointerFocus,
-  useNav,
-  usePlayingLessonId,
-} from '@/components/shell/nav'
+import { releasePointerFocus, useNav } from '@/components/shell/nav'
+import { usePlayingLessonId } from '@/components/shell/playing-lesson'
 import { cn } from '@/lib/cn'
+import {
+  FAVORITES_PATH,
+  lessonPath,
+  parseLessonPath,
+  STATS_PATH,
+} from '@/lib/paths'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
-import { FAVORITES_PATH, lessonHref, STATS_PATH } from '@/lib/routes'
 import type { LessonItem } from '@/lib/schema'
 import { formatTime } from '@/lib/timeline'
-
-function parseOpenedLesson(pathname: string): string | null {
-  const match = /^\/lessons\/([^/]+)$/.exec(pathname)
-  if (!match) {
-    return null
-  }
-  try {
-    return decodeURIComponent(match[1])
-  } catch {
-    return match[1]
-  }
-}
 
 export function LessonNav() {
   const lessons = useCatalog()
@@ -43,7 +33,7 @@ export function LessonNav() {
   const { favorites, groups, playable, status } = useFavoritesContext()
   const onFavorites = pathname === FAVORITES_PATH
   const onStats = pathname === STATS_PATH
-  const opened = parseOpenedLesson(pathname)
+  const opened = parseLessonPath(pathname)
 
   useEffect(() => {
     if (loaded && opened) {
@@ -63,7 +53,7 @@ export function LessonNav() {
   )
   const validFocus =
     focus && lessons.some((lesson) => lesson.id === focus) ? focus : null
-  const lessonsHref = validFocus ? lessonHref(validFocus) : '/'
+  const lessonsHref = validFocus ? lessonPath(validFocus) : '/'
 
   const finishSelection = (event: MouseEvent<HTMLElement>) => {
     releasePointerFocus(event)
@@ -99,7 +89,7 @@ export function LessonNav() {
 
       <nav
         ref={list}
-        aria-label="Lessons"
+        aria-label={onFavorites ? 'Favorite lessons' : 'Lessons'}
         className="scroll-fade -mx-3 -mt-2 flex min-h-0 flex-1 scroll-py-4 flex-col overflow-y-auto overscroll-contain px-3 pb-1"
       >
         {lessons.length === 0 ? (
@@ -144,7 +134,7 @@ export function LessonNav() {
                   return (
                     <li key={lesson.id}>
                       <Link
-                        href={lessonHref(lesson.id)}
+                        href={lessonPath(lesson.id)}
                         onClick={finishSelection}
                         aria-current={active ? 'page' : undefined}
                         className={rowClass(active)}
@@ -178,7 +168,7 @@ function rowClass(active: boolean) {
 function ProgressLessonRow(props: {
   lesson: LessonItem
   active: boolean
-  side: ReactNode
+  side: string | number
   playing: boolean
 }) {
   const ms = useProgress((s) => s.lessons[props.lesson.id]?.ms ?? 0)
@@ -194,7 +184,7 @@ function LessonRow({
 }: {
   lesson: LessonItem
   active: boolean
-  side: ReactNode
+  side: string | number
   playing: boolean
   ms?: number
 }) {

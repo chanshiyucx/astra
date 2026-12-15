@@ -13,7 +13,7 @@ import {
   useLoop,
   type PlayerControls,
 } from '@/components/player/use-player'
-import { usePlayingLesson } from '@/components/shell/nav'
+import { usePlayingLesson } from '@/components/shell/playing-lesson'
 import {
   NO_LOOP,
   prerollStart,
@@ -308,14 +308,7 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     togglePlay,
     prev: () => jumpSentence(-1),
     next: () => jumpSentence(1),
-    toggleSentenceLoop: () => loop.toggleSentence(current),
-    pickRange: () => {
-      holdScroll()
-      loop.startPick()
-    },
-    markA: () => loop.markA(current),
-    markB: () => loop.markB(current),
-    exitRange: loop.exitRange,
+    ...loop.controls(current, holdScroll),
   }
 
   return {
@@ -326,6 +319,7 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     playSentence,
     loopSentences,
     pickSentence,
+    dismissRange: loop.dismissRange,
     scroll: { scrollRef, findCurrent, onManualScroll, resetManualScroll },
     player: {
       audioRef,

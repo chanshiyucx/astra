@@ -24,16 +24,19 @@ import {
   type LoopState,
 } from '@/lib/playback'
 
-export type PlayerControls = {
-  togglePlay: () => void
-  prev: () => void
-  next: () => void
+export type LoopControls = {
   toggleSentenceLoop: () => void
   /** Lets the next two sentences clicked be the ends of the A–B range. */
   pickRange: () => void
   markA: () => void
   markB: () => void
   exitRange: () => void
+}
+
+export type PlayerControls = LoopControls & {
+  togglePlay: () => void
+  prev: () => void
+  next: () => void
 }
 
 export type PlayerKeys = PlayerControls & {
@@ -74,21 +77,35 @@ export function useLoop(
     },
     getLoop: (): Loop | null => ref.current.loop,
     isPicking: () => ref.current.pick !== null,
-    toggleSentence: (i: number | null) =>
-      commit(toggleSentenceLoop(ref.current, i, count)),
-    startPick: () => commit(startLoopPick(ref.current)),
     /** Returns the range once both ends are chosen. */
     pick: (i: number): Loop | null => {
       commit(pickLoopEnd(ref.current, i, count))
       const { loop } = ref.current
       return loop?.kind === 'range' ? loop : null
     },
-    markA: (i: number | null) => commit(markLoopA(ref.current, i, count)),
-    markB: (i: number | null) => commit(markLoopB(ref.current, i, count)),
     setRange: (first: number, last: number) =>
       commit(setRangeLoop(first, last, count)),
     clear: () => commit(NO_LOOP),
-    exitRange: () => commit(exitRangeLoop(ref.current)),
+    /** Exits an active A–B range or pending pick; false when neither is active. */
+    dismissRange: (): boolean => {
+      if (ref.current.loop?.kind !== 'range' && !ref.current.pick) return false
+      commit(exitRangeLoop(ref.current))
+      return true
+    },
+    controls: (
+      current: number | null,
+      holdScroll: () => void,
+    ): LoopControls => ({
+      toggleSentenceLoop: () =>
+        commit(toggleSentenceLoop(ref.current, current, count)),
+      pickRange: () => {
+        holdScroll()
+        commit(startLoopPick(ref.current))
+      },
+      markA: () => commit(markLoopA(ref.current, current, count)),
+      markB: () => commit(markLoopB(ref.current, current, count)),
+      exitRange: () => commit(exitRangeLoop(ref.current)),
+    }),
     follow: (i: number) => commit(followLoop(ref.current, i, count)),
   }
 }

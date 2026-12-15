@@ -11,11 +11,13 @@ export function isImmersive(): boolean {
 export function setImmersive(on: boolean): void {
   if (on === isImmersive()) return
   document.documentElement.toggleAttribute(ATTRIBUTE, on)
-  for (const listener of listeners) listener()
+  for (const listener of [...listeners]) listener()
 }
 
 /** For useSyncExternalStore. */
 export function subscribeImmersive(listener: () => void): () => void {
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }

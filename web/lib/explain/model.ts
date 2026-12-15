@@ -4,6 +4,7 @@ import {
   recordKey,
   type SentenceRecord,
 } from '../sentence-records.ts'
+import type { UserFile } from '../user-data.ts'
 
 /** Bumped whenever the prompt or the response schema changes meaning. */
 export const EXPLAIN_PROMPT_VERSION = 1
@@ -56,7 +57,7 @@ export const explainRequestSchema = z.object({
 export const explainDeleteSchema = z.object({
   lesson: z.string().min(1).max(200),
   sentence: z.int().nonnegative(),
-  text: z.string().max(5000),
+  text: z.string().max(2000),
 })
 
 export const MAX_EXPLANATION_LESSONS = 100
@@ -236,4 +237,13 @@ export function splitRanges(
   }
   if (cursor < to) pieces.push([cursor, to, false])
   return pieces
+}
+
+/** Use a lesson slug from the catalog, never raw input. */
+export function explanationsFile(lesson: string): UserFile<ExplanationsFile> {
+  return {
+    key: `user/explanations/${lesson}.json`,
+    schema: explanationsFileSchema,
+    empty: NO_EXPLANATIONS,
+  }
 }

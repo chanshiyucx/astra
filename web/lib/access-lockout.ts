@@ -1,19 +1,20 @@
 import { z } from 'zod'
-import { readLocal, watchLocal, writeLocal } from '../storage.ts'
+import { readLocal, watchLocal, writeLocal } from './storage.ts'
 
+// Keep the original key so active lockouts survive across deploys.
 const STORAGE_KEY = 'astra.favorites-lockout'
 export const LOCKOUT_THRESHOLD = 3
 export const BASE_LOCKOUT_MS = 30_000
 export const MAX_LOCKOUT_MS = 5 * 60_000
 
-export type LockoutRecord = {
+type LockoutRecord = {
   failedAttempts: number
   lockoutCount: number
   lockedUntil: number
   durationMs: number
 }
 
-export type TokenLockout = { lockedUntil: number; durationMs: number }
+type TokenLockout = { lockedUntil: number; durationMs: number }
 
 export const EMPTY_LOCKOUT: LockoutRecord = {
   failedAttempts: 0,
@@ -57,6 +58,8 @@ let unwatchLockout: (() => void) | null = null
 let stale = true
 let cachedRaw: string | null = null
 let cachedLockout: TokenLockout | null = null
+// In-memory fallback so lockout still engages when the browser denies storage.
+let unsaved: LockoutRecord | null = null
 
 const lockoutRecordSchema = z
   .object({
@@ -77,23 +80,27 @@ function parseRecord(raw: string | null): LockoutRecord {
   }
 }
 
-/** Always reads storage: another tab may have written since the last snapshot. */
 function readRecord(): LockoutRecord {
-  return parseRecord(readLocal(STORAGE_KEY))
+  return unsaved ?? parseRecord(readLocal(STORAGE_KEY))
+}
+
+function notify() {
+  for (const listener of [...listeners]) listener()
 }
 
 function writeRecord(record: LockoutRecord | null) {
   const raw = record && JSON.stringify(record)
-  writeLocal(STORAGE_KEY, raw)
+  unsaved = writeLocal(STORAGE_KEY, raw) ? null : record
   stale = false
   cachedRaw = raw
   cachedLockout = record && activeLockout(record, Date.now())
-  listeners.forEach((listener) => listener())
+  notify()
 }
 
 function invalidate() {
   stale = true
-  listeners.forEach((listener) => listener())
+  unsaved = null
+  notify()
 }
 
 export function subscribeLockout(listener: () => void) {
@@ -104,7 +111,7 @@ export function subscribeLockout(listener: () => void) {
   }
   listeners.add(listener)
   return () => {
-    listeners.delete(listener)
+    if (!listeners.delete(listener)) return
     if (listeners.size === 0) {
       unwatchLockout?.()
       unwatchLockout = null
@@ -115,7 +122,7 @@ export function subscribeLockout(listener: () => void) {
 /** A stable snapshot for useSyncExternalStore that reads storage only after it changed. */
 export function getLockout(): TokenLockout | null {
   const now = Date.now()
-  if (stale) {
+  if (stale && !unsaved) {
     stale = false
     const raw = readLocal(STORAGE_KEY)
     if (raw !== cachedRaw) {

@@ -2,8 +2,8 @@
 
 import { useState, type KeyboardEvent, type RefObject } from 'react'
 import { Card } from '@/components/stats/card'
+import { FloatingTip } from '@/components/ui/floating-tip'
 import { cn } from '@/lib/cn'
-import { insetLeft } from '@/lib/dom'
 import { count } from '@/lib/plural'
 import { localDay } from '@/lib/stats/model'
 import {
@@ -165,15 +165,13 @@ export function Heatmap({
           />
         </div>
         {tip && (
-          <span
-            className="stats-tip"
-            style={{
-              left: insetLeft(`${hover.x}px`, 105),
-              bottom: `calc(100% - ${hover.y}px + 6px)`,
-            }}
+          <FloatingTip
+            left={`${hover.x}px`}
+            inset={105}
+            bottom={`calc(100% - ${hover.y}px + 6px)`}
           >
             {formatDay(tip.date)} · {describeDay(tip)}
-          </span>
+          </FloatingTip>
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -318,7 +316,9 @@ function HeatmapLegend() {
   return (
     <div
       className="relative flex items-center text-2xs text-subtle"
-      onMouseLeave={() => setLegend(null)}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') setLegend(null)
+      }}
     >
       <span className="mr-1">Less</span>
       {LEVELS.map((level) => (
@@ -327,10 +327,16 @@ function HeatmapLegend() {
           key={level.label}
           aria-label={level.label}
           className="grid h-7 w-5 place-items-center rounded-sm pointer-coarse:w-7"
-          onMouseEnter={() => setLegend(level.label)}
+          onPointerEnter={(e) => {
+            if (e.pointerType !== 'touch') setLegend(level.label)
+          }}
           onFocus={() => setLegend(level.label)}
           onBlur={() => setLegend(null)}
-          onClick={() => setLegend(level.label)}
+          onClick={(event) => {
+            // Touch can focus before click. Safari may skip focus entirely.
+            event.currentTarget.focus({ preventScroll: true })
+            setLegend(level.label)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setLegend(null)
           }}
@@ -340,7 +346,9 @@ function HeatmapLegend() {
       ))}
       <span className="ml-1">More</span>
       {legend && (
-        <span className="stats-tip bottom-full left-1/2 mb-1.5">{legend}</span>
+        <FloatingTip className="bottom-full left-1/2 mb-1.5">
+          {legend}
+        </FloatingTip>
       )}
     </div>
   )

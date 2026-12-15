@@ -7,7 +7,6 @@ import {
   subscribeSession,
 } from './access.ts'
 import { callApi, isNotConfigured, isUnauthorized } from './api-client.ts'
-import { NO_FAVORITES } from './favorites/model.ts'
 
 const key = 'astra.favorites-token'
 const storage = new Map<string, string>()
@@ -31,13 +30,12 @@ describe('shared access token', () => {
     storage.clear()
   })
 
-  it('reuses verified favorites and sends the token with subsequent requests', async (t) => {
+  it('stores the token and sends it with subsequent requests', async (t) => {
     const fetch = t.mock.method(globalThis, 'fetch', async () =>
       Response.json({}),
     )
-    startSession('valid', NO_FAVORITES)
+    startSession('valid')
     assert.equal(storage.get(key), 'valid')
-    assert.equal(getSession()?.initialFavorites, NO_FAVORITES)
     await callApi('/api/stats')
     const [, init] = fetch.mock.calls[0].arguments
     assert.equal(
@@ -48,7 +46,7 @@ describe('shared access token', () => {
 
   for (const path of ['favorites', 'progress', 'stats']) {
     it(`locks the whole session on a current /api/${path} 401`, async (t) => {
-      startSession('expired', NO_FAVORITES)
+      startSession('expired')
       const notify = t.mock.fn()
       t.after(subscribeSession(notify))
       t.mock.method(
@@ -66,9 +64,9 @@ describe('shared access token', () => {
   it('ignores a late 401 even when the new session uses the same token', async (t) => {
     const pending = Promise.withResolvers<Response>()
     t.mock.method(globalThis, 'fetch', () => pending.promise)
-    startSession('valid', NO_FAVORITES)
+    startSession('valid')
     const request = callApi('/api/progress')
-    startSession('valid', NO_FAVORITES)
+    startSession('valid')
     const next = getSession()
     pending.resolve(new Response(null, { status: 401 }))
     await assert.rejects(request, isUnauthorized)
@@ -77,7 +75,7 @@ describe('shared access token', () => {
   })
 
   it('keeps the session on rejected form submissions and temporary failures', async (t) => {
-    startSession('valid', NO_FAVORITES)
+    startSession('valid')
     const current = getSession()
     let status = 401
     t.mock.method(
@@ -104,6 +102,20 @@ describe('shared access token', () => {
     await assert.rejects(callApi('/api/progress'), isNotConfigured)
   })
 
+  it('never reuses verified favorites after another tab unlocks with the same token', (t) => {
+    t.after(subscribeSession(() => {}))
+    const favorites = { schema: 1, lessons: {} } as const
+    startSession('valid', favorites)
+    assert.equal(getSession()?.initialFavorites, favorites)
+    storage.delete(key)
+    browser.dispatchEvent(Object.assign(new Event('storage'), { key }))
+    assert.equal(getSession(), null)
+    storage.set(key, 'valid')
+    browser.dispatchEvent(Object.assign(new Event('storage'), { key }))
+    assert.equal(getSession()?.token, 'valid')
+    assert.equal(getSession()?.initialFavorites, undefined)
+  })
+
   it('observes changes from other tabs, including clearing all storage', (t) => {
     const notify = t.mock.fn()
     t.after(subscribeSession(notify))
@@ -120,7 +132,7 @@ describe('shared access token', () => {
     t.mock.method(localStorage, 'setItem', () => {
       throw new Error('disabled')
     })
-    startSession('valid', NO_FAVORITES)
+    startSession('valid')
     assert.equal(getSession()?.token, 'valid')
     assert.equal(storage.size, 0)
   })

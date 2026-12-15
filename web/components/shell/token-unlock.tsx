@@ -15,8 +15,6 @@ import {
   type RefObject,
 } from 'react'
 import { Spinner } from '@/components/ui/spinner'
-import { cn } from '@/lib/cn'
-import { prefersReducedMotion } from '@/lib/dom'
 import {
   clearLockout,
   getLockout,
@@ -24,7 +22,9 @@ import {
   recordFailedToken,
   scheduleLockoutEnd,
   subscribeLockout,
-} from '@/lib/favorites/lockout'
+} from '@/lib/access-lockout'
+import { cn } from '@/lib/cn'
+import { prefersReducedMotion } from '@/lib/dom'
 
 type Status = 'locked' | 'error' | 'idle'
 
@@ -110,7 +110,7 @@ function SubmitButton({
       disabled={pending || blocked}
       aria-label={label}
       className={cn(
-        'relative grid size-9 shrink-0 place-items-center rounded-full transition duration-150 motion-reduce:transition-none',
+        'relative grid size-9 shrink-0 place-items-center rounded-full transition duration-150',
         blocked
           ? 'cursor-not-allowed bg-overlay text-muted'
           : 'bg-accent text-surface hover:opacity-90 active:scale-95 disabled:cursor-wait disabled:opacity-70 motion-reduce:active:scale-100 dark:text-base',

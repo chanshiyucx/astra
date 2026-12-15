@@ -31,7 +31,7 @@ function publish(next: Session | null) {
 }
 
 /** The session still works in this tab when storage is disabled. */
-export function startSession(token: string, initialFavorites: Favorites) {
+export function startSession(token: string, initialFavorites?: Favorites) {
   writeLocal(TOKEN_KEY, token)
   publish({ id: ++nextId, token, initialFavorites })
 }

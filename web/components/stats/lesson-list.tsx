@@ -4,8 +4,8 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { Card } from '@/components/stats/card'
 import { percent } from '@/lib/dom'
+import { lessonPath } from '@/lib/paths'
 import { count } from '@/lib/plural'
-import { lessonHref } from '@/lib/routes'
 import type { StatsData } from '@/lib/stats/model'
 import { formatDuration } from '@/lib/stats/summary'
 
@@ -48,7 +48,7 @@ export function LessonList({
           {catalog[0] && (
             <Link
               className="text-accent hover:underline"
-              href={lessonHref(catalog[0].id)}
+              href={lessonPath(catalog[0].id)}
             >
               Start the first lesson →
             </Link>
@@ -59,7 +59,7 @@ export function LessonList({
           {shown.map(({ id, number, title, ms }) => (
             <li key={id} className="min-w-0">
               <Link
-                href={lessonHref(id)}
+                href={lessonPath(id)}
                 className="-mx-2 flex h-9 items-center gap-4 rounded-lg px-2 transition-colors hover:bg-overlay/60"
               >
                 <span className="flex min-w-0 flex-1 items-baseline gap-2">

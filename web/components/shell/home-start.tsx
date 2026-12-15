@@ -6,8 +6,8 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useCatalog } from '@/components/shell/catalog'
 import { Spinner } from '@/components/ui/spinner'
+import { lessonPath } from '@/lib/paths'
 import { useProgress, useProgressLoaded } from '@/lib/progress/local'
-import { lessonHref } from '@/lib/routes'
 import { formatTime } from '@/lib/timeline'
 
 const SYNC_WAIT_MS = 2500
@@ -35,7 +35,7 @@ export function HomeStart() {
 
   useEffect(() => {
     if (settled && resumeTo) {
-      router.replace(lessonHref(resumeTo))
+      router.replace(lessonPath(resumeTo))
     }
   }, [settled, resumeTo, router])
 
@@ -57,7 +57,7 @@ export function HomeStart() {
       ) : (
         <div className="home-cta flex flex-col items-center">
           <Link
-            href={lessonHref(first.id)}
+            href={lessonPath(first.id)}
             className="group inline-flex items-center gap-3 rounded-full bg-text px-6 py-3 text-sm font-bold text-surface shadow-card transition hover:bg-accent motion-safe:active:scale-95"
           >
             Start the first lesson

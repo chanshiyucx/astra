@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef } from 'react'
 import { isNotConfigured, isUnauthorized } from '@/lib/api-client'
 import { listen } from '@/lib/dom'
+import { isLessonPath } from '@/lib/paths'
 import { fetchProgress, uploadProgress } from '@/lib/progress/client'
 import { progressStore, useProgressLoaded } from '@/lib/progress/local'
 import { createProgressSync } from '@/lib/progress/sync'
@@ -15,7 +16,7 @@ export function ProgressSync() {
 
   // The initial refresh covers a direct visit. Client navigation keeps this session alive.
   useEffect(() => {
-    if (pathname.startsWith('/lessons/')) void session.current?.refresh()
+    if (isLessonPath(pathname)) void session.current?.refresh()
   }, [pathname])
 
   useEffect(() => {

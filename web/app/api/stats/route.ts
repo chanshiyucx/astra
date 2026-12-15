@@ -1,18 +1,23 @@
 import { ApiCode } from '@/lib/api-codes'
 import { conflict, jsonNoStore, readJson } from '@/lib/http'
-import type { StatsResponse } from '@/lib/stats/client'
-import { applyDelta, statsDeltaSchema, type Stats } from '@/lib/stats/model'
-import { openStats } from '@/lib/stats/store'
+import {
+  applyDelta,
+  STATS_FILE,
+  statsDeltaSchema,
+  type Stats,
+  type StatsResponse,
+} from '@/lib/stats/model'
+import { openUserFile } from '@/lib/user-data'
 import { commitWithRetry } from '@/lib/versioned'
 
 export async function GET(request: Request) {
-  const { store, error } = await openStats(request)
+  const { store, error } = await openUserFile(request, STATS_FILE)
   if (error) return error
   return statsResponse((await store.read()).value)
 }
 
 export async function POST(request: Request) {
-  const { store, error } = await openStats(request)
+  const { store, error } = await openUserFile(request, STATS_FILE)
   if (error) return error
   const delta = await readJson(
     request,

@@ -143,14 +143,16 @@ function takeOutbox(): StatsDelta | null {
   const { inherited, pending, ...state } = statsStore.getState()
   const outbox = state.outbox ?? inherited[0]
   if (!outbox && isEmpty(pending)) return null
-  if (!state.outbox && outbox) {
-    statsStore.setState({ outbox, inherited: inherited.slice(1) })
-  }
+  const nextInherited = !state.outbox && outbox ? inherited.slice(1) : inherited
   const [batch, rest] = splitBatch(outbox ?? pending)
-  if (outbox && isEmpty(rest)) return outbox
+  if (outbox && isEmpty(rest)) {
+    if (!state.outbox) statsStore.setState({ outbox, inherited: nextInherited })
+    return outbox
+  }
   const next = { id: outbox?.id ?? `${ownTab()}:${++sequence}`, ...batch }
   statsStore.setState({
     outbox: next,
+    inherited: nextInherited,
     pending: outbox ? mergeData(rest, pending) : rest,
   })
   return next

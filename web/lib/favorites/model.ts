@@ -1,11 +1,7 @@
 import { z } from 'zod'
 import { sentenceSchema, wordSchema, type Sentence } from '../schema.ts'
 import { placeRecords, recordKey } from '../sentence-records.ts'
-import {
-  commitWithRetry,
-  type RetryOptions,
-  type VersionedStore,
-} from '../versioned.ts'
+import type { UserFile } from '../user-data.ts'
 
 /** Text lets favorites survive re-alignment. */
 const favoriteSchema = z.object({
@@ -80,6 +76,12 @@ export function toFavoriteSentence({
 
 export const NO_FAVORITES: Favorites = { schema: 1, lessons: {} }
 
+export const FAVORITES_FILE: UserFile<Favorites> = {
+  key: 'user/favorites.json',
+  schema: favoritesSchema,
+  empty: NO_FAVORITES,
+}
+
 export function applyChange(
   favorites: Favorites,
   { lesson, sentences, on }: FavoritesChange,
@@ -128,17 +130,4 @@ export function toggleChange(
           return f ? [{ sentence: f.sentence, text: f.text }] : []
         }),
   }
-}
-
-export function commitFavoriteChange(
-  store: VersionedStore<Favorites>,
-  change: FavoritesChange,
-  options?: RetryOptions & { now?: () => string },
-): Promise<Favorites | null> {
-  const now = options?.now ?? (() => new Date().toISOString())
-  return commitWithRetry(
-    store,
-    (favorites) => applyChange(favorites, change, now()),
-    options,
-  )
 }

@@ -104,3 +104,32 @@ test('the calendar supports month selection, day navigation and reset', async ({
     'false',
   )
 })
+
+test('returning to stats via Forward still goes back to favorites', async ({
+  page,
+}) => {
+  await page.goto('/favorites')
+  await page.locator('a[href="/stats"]').click()
+  const back = page.getByRole('button', { name: 'Back to lessons' })
+  await back.click()
+  await expect(page).toHaveURL('/favorites')
+  await page.goForward()
+  await back.click()
+  await expect(page).toHaveURL('/favorites')
+})
+
+test.describe('touch legend', () => {
+  test.use({ hasTouch: true })
+
+  test('shows the level on the first tap and switches levels', async ({
+    page,
+  }) => {
+    await page.goto('/stats')
+    for (const label of ['Under 15 min', '1 hr or more']) {
+      await page.getByRole('button', { name: label, exact: true }).tap()
+      await expect(page.getByText(label, { exact: true })).toBeVisible()
+    }
+    await page.keyboard.press('Escape')
+    await expect(page.getByText('1 hr or more', { exact: true })).toBeHidden()
+  })
+})

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { localKeys, localSnapshot, readLocal, writeLocal } from '../storage.ts'
+import { localSnapshot } from '../snapshot.ts'
+import { localKeys, readLocal, writeLocal } from '../storage.ts'
 import { batchSchema, isEmpty, statsDataSchema } from './model.ts'
 
 const TAB_QUEUE_KEY = /^astra\.stats:[0-9a-f-]{36}$/
@@ -16,12 +17,9 @@ const queueSchema = z.object({
 
 export type Queue = z.infer<typeof queueSchema>
 
-const queueSnapshot = () =>
-  localSnapshot(1, queueSchema, { evictOnQuota: REJECTED_KEY })
-
-const ownQueue = queueSnapshot()
+const ownQueue = localSnapshot(1, queueSchema, { evictOnQuota: REJECTED_KEY })
 // Separate, so a queue this version cannot read never blocks saving its own.
-const otherQueues = queueSnapshot()
+const otherQueues = localSnapshot(1, queueSchema)
 
 const queueKey = (tab: string) => `astra.stats:${tab}`
 

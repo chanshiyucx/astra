@@ -1,22 +1,23 @@
 import { conflict, jsonNoStore, readJson } from '@/lib/http'
 import {
   mergeProgress,
+  PROGRESS_FILE,
   progressData,
   progressUploadSchema,
   sameProgress,
 } from '@/lib/progress/model'
-import { openProgress } from '@/lib/progress/store'
+import { openUserFile } from '@/lib/user-data'
 import { commitWithRetry } from '@/lib/versioned'
 
 export async function GET(request: Request) {
-  const { store, error } = await openProgress(request)
+  const { store, error } = await openUserFile(request, PROGRESS_FILE)
   if (error) return error
   return jsonNoStore(progressData((await store.read()).value))
 }
 
 /** Merges a device's progress in and returns the result; sending the same progress twice changes nothing. */
 export async function POST(request: Request) {
-  const { store, error } = await openProgress(request)
+  const { store, error } = await openUserFile(request, PROGRESS_FILE)
   if (error) return error
   const upload = await readJson(request, progressUploadSchema)
   if (upload.error) return upload.error

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { UserFile } from '../user-data.ts'
 
 const daySchema = z.object({
   ms: z.number().nonnegative(),
@@ -17,6 +18,7 @@ const dataShape = {
 }
 
 export const statsDataSchema = z.object(dataShape)
+export const statsResponseSchema = z.object({ stats: statsDataSchema })
 
 export const statsSchema = z.object({
   schema: z.literal(1),
@@ -43,8 +45,14 @@ export type Stats = z.infer<typeof statsSchema>
 export type StatsDelta = z.infer<typeof statsDeltaSchema>
 export type DayStats = z.infer<typeof daySchema>
 export type StatsData = Pick<Stats, 'days' | 'lessons'>
+export type StatsResponse = z.infer<typeof statsResponseSchema>
 
 export const NO_STATS: Stats = { schema: 1, days: {}, lessons: {}, applied: [] }
+export const STATS_FILE: UserFile<Stats> = {
+  key: 'user/stats.json',
+  schema: statsSchema,
+  empty: NO_STATS,
+}
 export const NO_DATA: StatsData = { days: {}, lessons: {} }
 const NO_DAY: DayStats = { ms: 0, hours: {} }
 

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { createStore, useStore } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { localSnapshot } from '../storage.ts'
+import { localSnapshot } from '../snapshot.ts'
 import {
   fromV1,
   hasProgress,

@@ -44,6 +44,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
     playSentence,
     loopSentences,
     pickSentence,
+    dismissRange,
   } = useLessonPlayback(lessonId, lesson)
   const { scrollRef } = scroll
   const { audioRef, controls, loopState } = player
@@ -69,14 +70,12 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
       }
     },
     escape: () => {
-      if (loopState.loop?.kind === 'range' || loopState.pick) {
-        controls.exitRange()
-      } else if (explain.panel) {
+      if (dismissRange()) return true
+      if (explain.panel) {
         explain.close()
-      } else {
-        return false
+        return true
       }
-      return true
+      return false
     },
   })
 

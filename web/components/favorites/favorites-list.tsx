@@ -4,10 +4,10 @@ import { StarFilled } from '@mingcute/react/core-filled/star'
 import { StarRegular } from '@mingcute/react/core-regular/star'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { Fragment, useState, type MouseEvent, type RefObject } from 'react'
+import { Fragment, type MouseEvent, type RefObject } from 'react'
 import { ExplainMark } from '@/components/explain/explain-mark'
 import { phraseRanges } from '@/components/explain/phrase'
-import { useExplanations } from '@/components/explain/use-explanations'
+import type { useFavoritesExplain } from '@/components/explain/use-explanations'
 import { CurrentWord } from '@/components/player/current-word'
 import { SelectionActions } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
@@ -20,8 +20,8 @@ import {
   type FavoriteItem,
   type FavoriteSection,
 } from '@/lib/favorites/playlist'
+import { lessonPath } from '@/lib/paths'
 import { loopMarks, type LoopState } from '@/lib/playback'
-import { lessonHref } from '@/lib/routes'
 
 const ExplanationCard = dynamic(
   () =>
@@ -32,7 +32,6 @@ const ExplanationCard = dynamic(
 )
 
 type Props = {
-  dismissRef: RefObject<(() => void) | null>
   listRef: RefObject<HTMLDivElement | null>
   sections: FavoriteSection[]
   items: FavoriteItem[]
@@ -40,6 +39,7 @@ type Props = {
   cur: number | null
   word: number
   loopState: LoopState
+  explanation: ReturnType<typeof useFavoritesExplain>
   onPick: (index: number, ms?: number) => void
   onToggle: (lesson: FavoriteLesson, ids: number[]) => Promise<void>
   onLoopSelection: (first: number, last: number) => void
@@ -49,43 +49,23 @@ type Props = {
 
 export function FavoritesList({
   listRef,
-  dismissRef,
   sections,
   items,
   kept,
   cur,
   word,
   loopState,
+  explanation,
   onPick,
   onToggle,
   onLoopSelection,
   onPickEnd,
 }: Props) {
   const selection = useSentenceSelection(listRef)
-  const {
-    lessons: explanations,
-    canExplain,
-    explain,
-    remove,
-    clearError,
-    requestFor,
-  } = useExplanations(sections.map((s) => s.lesson.id))
-  const [expanded, setExpanded] = useState<FavoriteSentence | null>(null)
-  const explanationOf = (item: FavoriteItem) =>
-    explanations[item.lesson.id]?.get(item.sentence.id)
-
-  const explainItem = (index: number) => {
-    const item = items[index]
-    clearError(item.lesson.id, item.sentence.id)
-    setExpanded(item.sentence)
-    if (!explanationOf(item)) {
-      void explain(item.lesson.id, item.lesson.sentences, item.sentence.id)
-    }
-  }
-  // Marks only show on explained rows, so a row is open exactly while expanded.
+  const { entryFor, show, close, card, expanded, canOpen } = explanation
   const toggleExplain = (index: number) => {
-    if (expanded === items[index].sentence) setExpanded(null)
-    else explainItem(index)
+    if (index === expanded && card) close()
+    else show(index)
   }
   const selectedItem =
     selection?.ids.length === 1 ? items[selection.ids[0]] : undefined
@@ -135,7 +115,7 @@ export function FavoritesList({
           >
             <h2 className="mt-8 mb-2 flex items-center gap-2.5 text-sm font-normal text-subtle select-none">
               <Link
-                href={lessonHref(group.id)}
+                href={lessonPath(group.id)}
                 className="group/heading flex min-w-0 items-baseline gap-2.5 rounded-sm transition-colors hover:text-accent"
               >
                 {group.number && (
@@ -150,11 +130,8 @@ export function FavoritesList({
             {group.sentences.map((sentence, offset) => {
               const index = start + offset
               const isKept = kept.has(sentence)
-              const entry = explanations[group.id]?.get(sentence.id)
-              const request = requestFor(group.id, sentence.id)
-              const open =
-                expanded === sentence &&
-                (entry !== undefined || request !== undefined)
+              const entry = entryFor(items[index])
+              const open = expanded === index && card !== null
               return (
                 <Fragment key={sentence.id}>
                   <div
@@ -188,22 +165,7 @@ export function FavoritesList({
                       </p>
                     </div>
                   </div>
-                  {open && (
-                    <ExplanationCard
-                      dismissRef={dismissRef}
-                      entry={entry}
-                      request={request}
-                      canExplain={canExplain}
-                      // Retrying after a failed regenerate regenerates again.
-                      onExplain={() =>
-                        explain(group.id, group.sentences, sentence.id, !!entry)
-                      }
-                      onDelete={() =>
-                        entry && remove(group.id, sentence.id, entry)
-                      }
-                      onDismiss={() => setExpanded(null)}
-                    />
-                  )}
+                  {open && <ExplanationCard {...card} />}
                 </Fragment>
               )
             })}
@@ -218,8 +180,8 @@ export function FavoritesList({
           onLoop={() => onLoopSelection(selection.first, selection.last)}
           onFavorite={() => toggleSelection(selection.ids)}
           onExplain={
-            selectedItem && (canExplain || explanationOf(selectedItem))
-              ? () => explainItem(selection.ids[0])
+            selectedItem && canOpen(selectedItem)
+              ? () => show(selection.ids[0])
               : null
           }
         />
@@ -239,7 +201,7 @@ function KeepToggle({ kept, onClick }: { kept: boolean; onClick: () => void }) {
       title={label}
       className={cn(
         '-ml-1.5 grid h-7.5 w-7 shrink-0 place-items-center rounded-lg text-gold transition hover:bg-overlay motion-safe:active:scale-90',
-        'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:duration-200 md:ease-out md:motion-reduce:transition-none',
+        'md:absolute md:top-1.5 md:-left-6 md:ml-0 md:duration-200 md:ease-out',
         kept &&
           'md:[@media(hover:hover)]:opacity-0 md:[@media(hover:hover)]:group-hover:opacity-100 md:[@media(hover:hover)]:focus-visible:opacity-100',
       )}
@@ -248,7 +210,7 @@ function KeepToggle({ kept, onClick }: { kept: boolean; onClick: () => void }) {
         <StarFilled
           size={16}
           aria-hidden
-          className="origin-center md:scale-85 md:transition-transform md:duration-200 md:ease-out md:group-focus-within:scale-100 md:group-hover:scale-100 md:motion-reduce:transition-none"
+          className="origin-center md:scale-85 md:transition-transform md:duration-200 md:ease-out md:group-focus-within:scale-100 md:group-hover:scale-100"
         />
       ) : (
         <StarRegular size={16} aria-hidden />

@@ -6,6 +6,7 @@ import {
   explainDeleteSchema,
   explainRequestSchema,
   explanationAt,
+  explanationsFile,
   MAX_EXPLANATION_LESSONS,
   removeExplanation,
   saveExplanation,
@@ -13,7 +14,6 @@ import {
   type ExplanationsFile,
   type ExplanationsPayload,
 } from '@/lib/explain/model'
-import { explanationsFile } from '@/lib/explain/store'
 import {
   apiError,
   badRequest,

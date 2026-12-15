@@ -93,6 +93,23 @@ describe('mergeProgress', () => {
       }).success,
       false,
     )
+    assert.equal(
+      progressUploadSchema.safeParse({
+        ...legacy,
+        favorites: {
+          spot: { lesson: 'l1', sentence: -1, text: 'bad' },
+          at: 10,
+        },
+      }).success,
+      false,
+    )
+    assert.equal(
+      progressUploadSchema.safeParse({
+        ...legacy,
+        lesson: { id: 'x'.repeat(201), at: 10 },
+      }).success,
+      false,
+    )
   })
 
   it('keeps all 120 lessons when all timestamps tie', () => {

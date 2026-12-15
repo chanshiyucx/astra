@@ -438,3 +438,21 @@ it('confirms the batches of all closed tabs before showing a snapshot', async (t
   assert.equal(state.server?.lessons.b.ms, 5000)
   assert.ok(![...storage.keys()].some((key) => key.startsWith('astra.stats:')))
 })
+
+it('backs up a corrupt closed queue without deleting the original', async () => {
+  const key = `astra.stats:${crypto.randomUUID()}`
+  storage.set(key, '{bad json')
+  await tab.restoreStats()
+  assert.equal(storage.get(key), '{bad json')
+  assert.equal(storage.get(`${key}.invalid`), '{bad json')
+})
+
+it('preserves a closed queue when its backup exceeds the quota', async (t) => {
+  const key = `astra.stats:${crypto.randomUUID()}`
+  storage.set(key, '{bad json')
+  t.mock.method(localStorage, 'setItem', () => {
+    throw new DOMException('Full', 'QuotaExceededError')
+  })
+  await tab.restoreStats()
+  assert.equal(storage.get(key), '{bad json')
+})

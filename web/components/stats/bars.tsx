@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import { FloatingTip } from '@/components/ui/floating-tip'
 import { cn } from '@/lib/cn'
-import { canHover, insetLeft, percent } from '@/lib/dom'
+import { canHover, percent } from '@/lib/dom'
 import { formatDuration, formatHourRange, monthName } from '@/lib/stats/summary'
 
 const AXIS_ROW = 34
@@ -144,18 +145,17 @@ export function Bars({ values, highlight, unit, selected, onPick }: Props) {
           : HOUR_TICKS.map((n) => <span key={n}>{n}</span>)}
       </div>
       {active !== null && (
-        <span
-          className="stats-tip"
-          style={{
-            left: insetLeft(percent((active + 0.5) / values.length), 76),
-            bottom:
-              AXIS_ROW +
-              (unit && values[active] > 0 ? VALUE_LABEL : 0) +
-              barHeight(values[active]),
-          }}
+        <FloatingTip
+          left={percent((active + 0.5) / values.length)}
+          inset={76}
+          bottom={
+            AXIS_ROW +
+            (unit && values[active] > 0 ? VALUE_LABEL : 0) +
+            barHeight(values[active])
+          }
         >
           {describe(active)}
-        </span>
+        </FloatingTip>
       )}
     </div>
   )

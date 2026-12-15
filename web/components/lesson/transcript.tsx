@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useMemo, useRef, type MouseEvent } from 'react'
+import { Fragment, useRef, type MouseEvent } from 'react'
 import { ExplainMark } from '@/components/explain/explain-mark'
 import { phraseRanges } from '@/components/explain/phrase'
 import { CurrentWord } from '@/components/player/current-word'
@@ -46,15 +46,15 @@ export function Transcript({
   canExplain,
   onExplain,
 }: Props) {
-  const sentences = useMemo(
-    () => new Map(lesson.sentences.map((s) => [s.id, s])),
-    [lesson.sentences],
-  )
+  const sentences = new Map(lesson.sentences.map((s) => [s.id, s]))
   const boxRef = useRef<HTMLDivElement>(null)
   const selection = useSentenceSelection(boxRef)
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     if (!document.getSelection()?.isCollapsed) {
+      return
+    }
+    if (closestTarget(e.target, 'a, button')) {
       return
     }
     if (loopState.pick) {

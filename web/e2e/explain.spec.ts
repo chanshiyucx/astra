@@ -236,6 +236,27 @@ test('immersive mode keeps wide-screen explanation navigation clickable', async 
   await expect(exit).toBeAttached()
 })
 
+test('E opens the current favorite and reuses its explanation', async ({
+  page,
+  backend,
+}) => {
+  const entry = backend.explain(MORNING.id, snooze.id)
+  backend.explanations[MORNING.id] = { schema: 1, items: [entry] }
+  backend.favorites = { schema: 1, lessons: { [MORNING.id]: [entry] } }
+  await page.goto('/favorites')
+  await expect(
+    page.getByRole('button', { name: 'Show explanation' }),
+  ).toBeVisible()
+  await word(page, 'snooze').click()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('e')
+  const card = page.getByText(entry.result.translation)
+  await expect(card).toBeVisible()
+  expect(backend.sent('POST', '/api/explain')).toHaveLength(0)
+  await page.keyboard.press('Escape')
+  await expect(card).toBeHidden()
+})
+
 test('immersive favorites close the range, explanation and reader mode in order', async ({
   page,
   backend,

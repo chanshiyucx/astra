@@ -44,10 +44,6 @@ type Nav = NavActions & {
 
 const NavOpenContext = createContext<boolean | null>(null)
 const NavActionsContext = createContext<NavActions | null>(null)
-const PlayingLessonContext = createContext<string | null | undefined>(undefined)
-const SetPlayingLessonContext = createContext<
-  ((id: string | null) => void) | null
->(null)
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -64,21 +60,8 @@ export function NavProvider({ children }: { children: ReactNode }) {
   }
   return (
     <NavActionsContext value={{ setOpen, markStatsEntry, exitStats }}>
-      <NavOpenContext value={open}>
-        <PlayingProvider>{children}</PlayingProvider>
-      </NavOpenContext>
+      <NavOpenContext value={open}>{children}</NavOpenContext>
     </NavActionsContext>
-  )
-}
-
-function PlayingProvider({ children }: { children: ReactNode }) {
-  const [playingLesson, setPlayingLesson] = useState<string | null>(null)
-  return (
-    <SetPlayingLessonContext value={setPlayingLesson}>
-      <PlayingLessonContext value={playingLesson}>
-        {children}
-      </PlayingLessonContext>
-    </SetPlayingLessonContext>
   )
 }
 
@@ -94,26 +77,6 @@ export function useNav(): Nav {
   const actions = useNavActions()
   if (open === null) throw new Error('useNav must be used inside <NavProvider>')
   return { open, ...actions }
-}
-
-export function usePlayingLessonId(): string | null {
-  const playingLesson = use(PlayingLessonContext)
-  if (playingLesson === undefined) {
-    throw new Error('usePlayingLessonId must be used inside <NavProvider>')
-  }
-  return playingLesson
-}
-
-export function usePlayingLesson(lessonId: string | null) {
-  const setPlayingLesson = use(SetPlayingLessonContext)
-  if (!setPlayingLesson) {
-    throw new Error('usePlayingLesson must be used inside <NavProvider>')
-  }
-  useEffect(() => {
-    if (!lessonId) return
-    setPlayingLesson(lessonId)
-    return () => setPlayingLesson(null)
-  }, [lessonId, setPlayingLesson])
 }
 
 export function Sidebar({ children }: { children: ReactNode }) {

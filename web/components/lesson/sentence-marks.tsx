@@ -83,7 +83,7 @@ export function SentenceMarks({
             <span
               aria-hidden
               className={cn(
-                'tip absolute right-full mr-2 w-max max-w-72 py-1.5 text-left text-pretty whitespace-normal opacity-0 transition-opacity duration-150 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100',
+                'tip absolute right-full mr-2 w-max max-w-72 py-1.5 text-left text-pretty whitespace-normal opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100',
                 group.at < EDGE
                   ? 'top-0'
                   : group.at > 1 - EDGE

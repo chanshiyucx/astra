@@ -2,14 +2,15 @@
 
 import { ChartVerticalRegular } from '@mingcute/react/core-regular/chart-vertical'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { useSelectedLayoutSegment } from 'next/navigation'
 import { useState } from 'react'
 import { useNavActions } from '@/components/shell/nav'
 import { useToday } from '@/components/stats/use-today'
+import { FloatingTip } from '@/components/ui/floating-tip'
 import { cn } from '@/lib/cn'
-import { insetLeft, percent } from '@/lib/dom'
+import { percent } from '@/lib/dom'
+import { STATS_PATH } from '@/lib/paths'
 import { noun } from '@/lib/plural'
-import { STATS_PATH } from '@/lib/routes'
 import { localDay, type DayStats } from '@/lib/stats/model'
 import { useStats, useStatsDays } from '@/lib/stats/recorder'
 import { currentStreak, formatDay, formatDuration } from '@/lib/stats/summary'
@@ -26,13 +27,13 @@ const EMPTY_WEEK = WEEK.map((label, i) => ({
 }))
 
 export function StatsEntry() {
-  const pathname = usePathname()
+  const segment = useSelectedLayoutSegment()
   const { setOpen, markStatsEntry, exitStats } = useNavActions()
   const today = useToday()
   const status = useStats((s) => s.status)
   const days = useStatsDays()
   if (status === 'off') return null
-  const active = pathname === STATS_PATH
+  const active = segment === 'stats'
   // Only once loaded and in the browser: the server render has no "today".
   // Until then the same layout shows placeholders, so the sidebar does not jump.
   const glance = status === 'ready' && today ? glanceOf(days, today) : null
@@ -138,15 +139,14 @@ function WeekStrip({
         </span>
       ))}
       {tipDay && (
-        <span
-          className="stats-tip bottom-full mb-2"
-          style={{
-            left: insetLeft(percent((tipDay.key + 0.5) / 7), 68),
-          }}
+        <FloatingTip
+          left={percent((tipDay.key + 0.5) / 7)}
+          inset={68}
+          className="bottom-full mb-2"
         >
           {tipDay.date} ·{' '}
           {tipDay.future ? 'Not yet' : formatDuration(tipDay.ms)}
-        </span>
+        </FloatingTip>
       )}
     </span>
   )
