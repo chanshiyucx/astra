@@ -34,6 +34,43 @@ test('a sentence can be explained, reopened and deleted', async ({
   expect(backend.sent('DELETE', '/api/explain')).toHaveLength(1)
 })
 
+test('the second press confirms a delete where buttons take no focus', async ({
+  page,
+  backend,
+}) => {
+  backend.explanations[MORNING.id] = {
+    schema: 1,
+    items: [backend.explain(MORNING.id, snooze.id)],
+  }
+  // Safari's default for a press on a button: blur whatever has the focus.
+  await page.addInitScript(() => {
+    window.addEventListener('mousedown', (event) => {
+      if (event.defaultPrevented) return
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+    })
+  })
+  await page.goto(`/lessons/${MORNING.id}`)
+  await page.getByRole('button', { name: 'Show explanation' }).click()
+  const panel = page.getByRole('complementary', {
+    name: 'Sentence explanation',
+  })
+  const confirm = panel.getByRole('button', {
+    name: 'Confirm: Delete explanation',
+  })
+
+  // Pressing elsewhere still backs out.
+  await panel.getByRole('button', { name: 'Delete explanation' }).click()
+  await expect(confirm).toBeVisible()
+  await panel.getByText(`译文：${snooze.text}`).click()
+  await expect(confirm).toBeHidden()
+
+  await panel.getByRole('button', { name: 'Delete explanation' }).click()
+  await confirm.click()
+  await expect.poll(() => backend.sent('DELETE', '/api/explain').length).toBe(1)
+})
+
 test('Explain is hidden when the site has no model', async ({
   page,
   backend,

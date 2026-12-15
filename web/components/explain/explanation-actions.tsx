@@ -116,6 +116,11 @@ function ConfirmButton({
       aria-label={armed ? `Confirm: ${label}` : label}
       data-tip={armed ? undefined : label}
       data-tip-align={armed ? undefined : 'end'}
+      onMouseDown={(e) => {
+        // Safari never focuses a pressed button and blurs the focused one, so
+        // the second press would disarm this before its click arrives.
+        if (armed) e.preventDefault()
+      }}
       onBlur={() => setArmed(false)}
       onKeyDown={(e) => {
         if (armed && e.key === 'Escape') {
