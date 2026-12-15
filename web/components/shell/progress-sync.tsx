@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect } from 'react'
+import { usePathname } from 'next/navigation'
+import { useEffect, useRef } from 'react'
 import { isNotConfigured, isUnauthorized } from '@/lib/api-client'
 import { listen } from '@/lib/dom'
 import { fetchProgress, uploadProgress } from '@/lib/progress/client'
@@ -9,6 +10,13 @@ import { createProgressSync } from '@/lib/progress/sync'
 
 export function ProgressSync() {
   const loaded = useProgressLoaded()
+  const pathname = usePathname()
+  const session = useRef<ReturnType<typeof createProgressSync> | null>(null)
+
+  // The initial refresh covers a direct visit. Client navigation keeps this session alive.
+  useEffect(() => {
+    if (pathname.startsWith('/lessons/')) void session.current?.refresh()
+  }, [pathname])
 
   useEffect(() => {
     if (!loaded) return
@@ -17,6 +25,7 @@ export function ProgressSync() {
       uploadProgress,
       shouldStop: (error) => isUnauthorized(error) || isNotConfigured(error),
     })
+    session.current = sync
     const ac = new AbortController()
     // The home page waits for this before resuming the last lesson.
     void sync.refresh().finally(() => {
@@ -33,6 +42,7 @@ export function ProgressSync() {
     listen(window, { online: () => void sync.refresh() }, ac.signal)
     return () => {
       ac.abort()
+      session.current = null
       sync.stop()
       progressStore.setState({ remoteChecked: false })
     }

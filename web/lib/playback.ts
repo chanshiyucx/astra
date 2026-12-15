@@ -144,9 +144,9 @@ export function stepSentence(
   const restart = direction < 0 && elapsed > RESTART_SENTENCE_MS
   const target = restart ? i : i + direction
   if (loop?.kind === 'range') {
-    if (target > loop.last) return loop.first
-    if (target < loop.first) return loop.last
-    return target
+    if (target >= loop.first && target <= loop.last) return target
+    // A restored playhead can be on either side of the range.
+    return direction > 0 ? loop.first : loop.last
   }
   return Math.min(Math.max(target, 0), count - 1)
 }

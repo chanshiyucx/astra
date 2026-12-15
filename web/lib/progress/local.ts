@@ -8,12 +8,17 @@ import {
   localProgressSchema,
   mergeProgress,
   NO_PROGRESS,
+  progressData,
   progressV1Schema,
   progressV2Schema,
   sameFavoriteSpot,
+  sameProgress,
   type FavoriteSpot,
+  type LoopRange,
   type ProgressData,
 } from './model.ts'
+
+const SNAPSHOT_VERSION = 4
 
 type Progress = ProgressData & {
   dirty: boolean
@@ -27,6 +32,7 @@ type Progress = ProgressData & {
   displayedFavorite: string | null
   setLesson: (lesson: string) => void
   saveLesson: (lesson: string, ms: number) => void
+  saveLoop: (lesson: string, range: LoopRange | null) => void
   saveFavorite: (spot: FavoriteSpot | null) => void
   jumpFavorites: (lesson: string) => void
 }
@@ -35,6 +41,17 @@ type Progress = ProgressData & {
 // even when seeking backwards or clearing the last favorite.
 function nextTime(...entries: ({ at: number } | null | undefined)[]) {
   return Math.max(Date.now(), ...entries.map((entry) => (entry?.at ?? 0) + 1))
+}
+
+function pendingEdit(state: Progress, lesson: string) {
+  return {
+    pendingLessons: [
+      lesson,
+      ...state.pendingLessons.filter((id) => id !== lesson),
+    ],
+    dirty: true,
+    revision: state.revision + 1,
+  }
 }
 
 export const progressStore = createStore<Progress>()(
@@ -67,12 +84,23 @@ export const progressStore = createStore<Progress>()(
         set({
           lesson: { id: lesson, at },
           lessons: { ...state.lessons, [lesson]: { ms, at } },
-          pendingLessons: [
-            lesson,
-            ...state.pendingLessons.filter((id) => id !== lesson),
-          ],
-          dirty: true,
-          revision: state.revision + 1,
+          ...pendingEdit(state, lesson),
+        })
+      },
+      saveLoop: (lesson, range) => {
+        const state = get()
+        const previous = state.loops[lesson]
+        if (
+          previous?.range?.firstMs === range?.firstMs &&
+          previous?.range?.lastMs === range?.lastMs
+        )
+          return
+        set({
+          loops: {
+            ...state.loops,
+            [lesson]: { range, at: nextTime(previous) },
+          },
+          ...pendingEdit(state, lesson),
         })
       },
       saveFavorite: (spot) => {
@@ -96,9 +124,11 @@ export const progressStore = createStore<Progress>()(
     }),
     {
       name: 'astra.progress',
-      version: 3,
-      storage: localSnapshot(3, localProgressSchema, {
+      version: SNAPSHOT_VERSION,
+      storage: localSnapshot(SNAPSHOT_VERSION, localProgressSchema, {
         migrate(old, version) {
+          // v3 already tracked pending lessons. Only the loops default is missing.
+          if (version === 3) return localProgressSchema.parse(old)
           if (version < 2) {
             const data = fromV1(progressV1Schema.parse(old))
             return {
@@ -117,12 +147,10 @@ export const progressStore = createStore<Progress>()(
           return { ...data, pendingLessons }
         },
       }),
-      partialize: ({ lesson, lessons, favorites, dirty, pendingLessons }) => ({
-        lesson,
-        lessons,
-        favorites,
-        dirty,
-        pendingLessons,
+      partialize: (state) => ({
+        ...progressData(state),
+        dirty: state.dirty,
+        pendingLessons: state.pendingLessons,
       }),
       // Defer hydration to match the server render.
       skipHydration: true,
@@ -132,23 +160,23 @@ export const progressStore = createStore<Progress>()(
 
 export function mergeRemoteProgress(
   remote: ProgressData,
-  upload?: { revision: number; lessons: ProgressData['lessons'] },
+  upload?: Pick<Progress, 'revision' | 'lessons' | 'loops'>,
 ): void {
   const state = progressStore.getState()
   const merged = mergeProgress(state, remote)
-  // Saving the same lesson during a request replaces its spot object.
+  // Acknowledge a lesson only if neither field changed during upload.
   const pendingLessons = upload
     ? state.pendingLessons.filter(
-        (id) => upload.lessons[id] !== state.lessons[id],
+        (id) =>
+          upload.lessons[id] !== state.lessons[id] ||
+          upload.loops[id] !== state.loops[id],
       )
     : state.pendingLessons
   const dirty =
     pendingLessons.length > 0 ||
     (state.dirty && state.revision !== upload?.revision)
   if (
-    merged.lesson === state.lesson &&
-    merged.lessons === state.lessons &&
-    merged.favorites === state.favorites &&
+    sameProgress(merged, state) &&
     pendingLessons.length === state.pendingLessons.length &&
     dirty === state.dirty
   ) {

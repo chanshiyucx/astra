@@ -7,18 +7,27 @@ const MAX_RETRY_MS = 120_000
 // Leave room for the stats upload sharing the browser's keepalive budget.
 const KEEPALIVE_BYTES = 32 * 1024
 
+function pickLessons<T>(entries: Record<string, T>, ids: string[]) {
+  return Object.fromEntries(
+    ids
+      .filter((id) => Object.hasOwn(entries, id))
+      .map((id) => [id, entries[id]]),
+  )
+}
+
 function uploadBatch(
   state: ReturnType<typeof progressStore.getState>,
   keepalive: boolean,
 ) {
-  const { lesson, favorites, pendingLessons, lessons } = state
+  const { lesson, favorites, pendingLessons, lessons, loops } = state
   let size = Math.min(MAX_PROGRESS_UPLOAD, pendingLessons.length)
   for (;;) {
     const ids = pendingLessons.slice(0, size)
     const batch = {
       lesson,
       favorites,
-      lessons: Object.fromEntries(ids.map((id) => [id, lessons[id]])),
+      lessons: pickLessons(lessons, ids),
+      loops: pickLessons(loops, ids),
     }
     if (!keepalive || new Blob([JSON.stringify(batch)]).size <= KEEPALIVE_BYTES)
       return batch
@@ -61,7 +70,14 @@ export function createProgressSync(api: ProgressApi) {
   }
 
   const unsubscribe = progressStore.subscribe((state, prev) => {
-    if (state.revision !== prev.revision) schedule()
+    if (state.revision === prev.revision) return
+    // Flush range edits after the current gesture, including any associated seek.
+    if (state.loops !== prev.loops && retryDelay === PUSH_DELAY_MS) {
+      cancelTimer()
+      schedule(0)
+    } else {
+      schedule()
+    }
   })
 
   function stop() {
@@ -100,6 +116,7 @@ export function createProgressSync(api: ProgressApi) {
           mergeRemoteProgress(remote, {
             revision: snapshot.revision,
             lessons: batch.lessons,
+            loops: batch.loops,
           })
           snapshot = progressStore.getState()
           // Later edits have their own timer. A hidden page only sends one batch.

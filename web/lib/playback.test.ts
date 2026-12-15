@@ -140,6 +140,14 @@ describe('stepSentence', () => {
     assert.equal(stepSentence(9, 0, 1, 10, null), 9)
   })
 
+  it('enters a restored range at A going forward and B going backward', () => {
+    const loop = range(3, 5)
+    for (const current of [0, 7]) {
+      assert.equal(stepSentence(current, 0, 1, 10, loop), 3)
+      assert.equal(stepSentence(current, 0, -1, 10, loop), 5)
+    }
+  })
+
   it('wraps around inside an A-B loop, at the ends of the list too', () => {
     assert.equal(stepSentence(0, 0, -1, 5, range(0, 2)), 2)
     assert.equal(stepSentence(4, 0, 1, 5, range(2, 4)), 2)

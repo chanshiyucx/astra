@@ -1,4 +1,4 @@
-import { MORNING } from './fixtures.ts'
+import { EVENING, MORNING } from './fixtures.ts'
 import { flag, selectedText, sentence, word } from './reader.ts'
 import { expect, test } from './test.ts'
 
@@ -260,4 +260,109 @@ test('immersive feedback distinguishes a pending A from the active sentence loop
   await expect(
     page.getByRole('button', { name: 'Loop sentence' }),
   ).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('another device restores A–B independently of the playhead and syncs an outside click', async ({
+  page,
+  browser,
+  backend,
+}) => {
+  await page.getByRole('button', { name: 'Choose A–B loop' }).click()
+  await word(page, 'snooze').click()
+  await word(page, 'teeth').click()
+  await page.keyboard.press(' ')
+  await expect
+    .poll(() => backend.progress.loops[MORNING.id]?.range)
+    .toEqual({
+      firstMs: MORNING.lesson.sentences[2].start,
+      lastMs: MORNING.lesson.sentences[4].start,
+    })
+
+  // An independent position update outside the loop must neither seek to A nor exit.
+  backend.progress = {
+    ...backend.progress,
+    lessons: {
+      [MORNING.id]: { ms: MORNING.lesson.sentences[1].start!, at: Date.now() },
+    },
+  }
+  const phone = await browser.newPage()
+  try {
+    await backend.install(phone)
+    await phone.goto(page.url())
+    await expect(flag(phone, 'I usually', 'A')).toBeVisible()
+    await expect(flag(phone, 'I brush my teeth', 'B')).toBeVisible()
+    await expect(
+      sentence(phone, 'My alarm').locator('[data-current]'),
+    ).toHaveCount(1)
+    await expect(phone.locator('audio')).toHaveJSProperty('paused', true)
+    await word(phone, 'coffee').click()
+    await expect
+      .poll(() => backend.progress.loops[MORNING.id]?.range)
+      .toBeNull()
+  } finally {
+    await phone.close()
+  }
+  await page.reload()
+  await expect(
+    sentence(page, 'Breakfast').locator('[data-current]'),
+  ).toHaveCount(1)
+  await expect(flag(page, 'I usually', 'A')).toBeHidden()
+})
+
+test('reload keeps a one-sentence A–B range until explicit exit', async ({
+  page,
+  backend,
+}) => {
+  await word(page, 'brush').click()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('a')
+  await page.keyboard.press('b')
+  await page.reload()
+  const exit = page.getByRole('button', { name: 'Exit A–B loop' })
+  await expect(exit).toBeVisible()
+  await exit.click()
+  await expect.poll(() => backend.progress.loops[MORNING.id]?.range).toBeNull()
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Choose A–B loop' }),
+  ).toBeVisible()
+})
+
+test('course navigation restores each range and checks for remote exits', async ({
+  page,
+  backend,
+}) => {
+  const open = async (title: string) => {
+    await page
+      .getByRole('navigation', { name: 'Lessons' })
+      .getByRole('link', { name: new RegExp(title) })
+      .click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: title }),
+    ).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Choose A–B loop' }).click()
+  await word(page, 'alarm').click()
+  await word(page, 'teeth').click()
+  await page.keyboard.press(' ')
+  await expect
+    .poll(() => backend.progress.loops[MORNING.id]?.range)
+    .toBeTruthy()
+  await open(EVENING.title)
+  await expect(
+    page.getByRole('button', { name: 'Choose A–B loop' }),
+  ).toBeVisible()
+  await open(MORNING.title)
+  await expect(flag(page, 'My alarm', 'A')).toBeVisible()
+  await open(EVENING.title)
+  backend.progress = {
+    ...backend.progress,
+    loops: { [MORNING.id]: { range: null, at: Date.now() } },
+  }
+  const synced = page.waitForResponse('**/api/progress')
+  await open(MORNING.title)
+  await synced
+  await expect(
+    page.getByRole('button', { name: 'Choose A–B loop' }),
+  ).toBeVisible()
 })

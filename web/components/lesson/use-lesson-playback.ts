@@ -14,14 +14,24 @@ import {
   type PlayerControls,
 } from '@/components/player/use-player'
 import { usePlayingLesson } from '@/components/shell/nav'
-import { prerollStart, resolvePreroll, stepSentence } from '@/lib/playback'
+import {
+  NO_LOOP,
+  prerollStart,
+  resolvePreroll,
+  setRangeLoop,
+  stepSentence,
+} from '@/lib/playback'
 import {
   progressStore,
   useProgress,
   useProgressLoaded,
 } from '@/lib/progress/local'
 import type { ReaderLesson } from '@/lib/schema'
-import { buildTimeline, type TimedWord } from '@/lib/timeline'
+import {
+  buildTimeline,
+  type SentenceSpan,
+  type TimedWord,
+} from '@/lib/timeline'
 
 type PositionSource = 'playback' | 'seek' | 'passive'
 
@@ -66,6 +76,43 @@ function useLessonProgress(lessonId: string) {
   }
 }
 
+function useLessonLoop(
+  lessonId: string,
+  spans: SentenceSpan[],
+  playing: boolean,
+) {
+  const saved = useProgress((state) => state.loops[lessonId])
+  const loop = useLoop(spans.length, (range) => {
+    if (!progressStore.persist.hasHydrated()) return
+    progressStore.getState().saveLoop(
+      lessonId,
+      range && {
+        firstMs: spans[range.first].start,
+        lastMs: spans[range.last].start,
+      },
+    )
+  })
+
+  // Match exact sentence boundaries. A changed alignment can invalidate either end.
+  const restore = useEffectEvent(() => {
+    if (!saved) return
+    const { range } = saved
+    loop.restoreRange(
+      range
+        ? setRangeLoop(
+            spans.findIndex((span) => span.start === range.firstMs),
+            spans.findIndex((span) => span.start === range.lastMs),
+            spans.length,
+          )
+        : NO_LOOP,
+    )
+  })
+  useEffect(() => {
+    if (!playing) restore()
+  }, [saved, playing])
+  return loop
+}
+
 export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -78,7 +125,7 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
   const { wordAt, spans, spanIndex, matchesSentence } = buildTimeline(
     lesson.sentences,
   )
-  const loop = useLoop(spans.length)
+  const loop = useLessonLoop(lessonId, spans, playing)
   const metadataSeek = useMetadataSeek()
 
   const targetRef = useRef<number | null>(null)
@@ -136,7 +183,9 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     resetManualScroll()
     stopRef.current = null
     const word = positionAudio(audio, ms, restore ? 'passive' : 'seek', exact)
-    loop.follow(word?.span ?? 0)
+    // Only an explicit seek outside A–B exits it. Progress sync is independent.
+    if (!restore || loop.getLoop()?.kind !== 'range')
+      loop.follow(word?.span ?? 0)
     if (play) {
       playAudio(audio)
     }

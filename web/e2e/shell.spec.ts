@@ -16,6 +16,7 @@ test('a returning reader resumes the last lesson', async ({
 }) => {
   backend.progress = {
     lesson: { id: EVENING.id, at: 1 },
+    loops: {},
     lessons: {},
     favorites: null,
   }

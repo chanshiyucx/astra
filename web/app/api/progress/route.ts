@@ -3,6 +3,7 @@ import {
   mergeProgress,
   progressData,
   progressUploadSchema,
+  sameProgress,
 } from '@/lib/progress/model'
 import { openProgress } from '@/lib/progress/store'
 import { commitWithRetry } from '@/lib/versioned'
@@ -21,13 +22,7 @@ export async function POST(request: Request) {
   if (upload.error) return upload.error
   const next = await commitWithRetry(store, (stored) => {
     const merged = mergeProgress(stored, upload.data)
-    if (
-      merged.lesson === stored.lesson &&
-      merged.lessons === stored.lessons &&
-      merged.favorites === stored.favorites
-    ) {
-      return stored
-    }
+    if (sameProgress(merged, stored)) return stored
     return { schema: 1 as const, ...merged }
   })
   if (!next) return conflict('progress')

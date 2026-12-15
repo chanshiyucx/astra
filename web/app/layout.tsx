@@ -73,7 +73,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <TouchGestures />
           <ProgressHydration />
           <AccessGate requiresToken={Boolean(env.FAVORITES_TOKEN)}>
-            <ProgressSync />
+            <Suspense fallback={null}>
+              <ProgressSync />
+            </Suspense>
             <StatsSync />
             <CatalogProvider lessons={getLessonItems()}>
               <NavProvider>

@@ -43,17 +43,35 @@ export type PlayerKeys = PlayerControls & {
   escape: () => boolean
 }
 
-export function useLoop(count: number) {
+export function useLoop(
+  count: number,
+  onRangeChange?: (range: Loop | null) => void,
+) {
   const [state, setState] = useState(NO_LOOP)
   const ref = useRef(NO_LOOP)
-  const commit = (next: LoopState) => {
+  const apply = (next: LoopState) => {
     if (next !== ref.current) {
       ref.current = next
       setState(next)
     }
   }
+  const commit = (next: LoopState) => {
+    const previous = ref.current.loop
+    apply(next)
+    if (previous === next.loop) return
+    if (next.loop?.kind === 'range') onRangeChange?.(next.loop)
+    else if (previous?.kind === 'range') onRangeChange?.(null)
+  }
   return {
     state,
+    // Restoration must never be reported as a user edit.
+    restoreRange: (range: LoopState) => {
+      const { loop, pick } = ref.current
+      if (pick || loop?.kind === 'sentence') return
+      if (loop?.first === range.loop?.first && loop?.last === range.loop?.last)
+        return
+      apply(range)
+    },
     getLoop: (): Loop | null => ref.current.loop,
     isPicking: () => ref.current.pick !== null,
     toggleSentence: (i: number | null) =>

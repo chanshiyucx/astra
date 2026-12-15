@@ -12,12 +12,14 @@ import {
 
 const phone: ProgressData = {
   lesson: { id: 'l2', at: 200 },
+  loops: {},
   lessons: { l1: { ms: 1000, at: 100 }, l2: { ms: 9000, at: 200 } },
   favorites: { spot: { lesson: 'l1', sentence: 3, text: 'Hi.' }, at: 50 },
 }
 
 const laptop: ProgressData = {
   lesson: { id: 'l1', at: 150 },
+  loops: {},
   lessons: { l1: { ms: 4000, at: 150 }, l3: { ms: 500, at: 10 } },
   favorites: { spot: null, at: 60 },
 }
@@ -26,6 +28,7 @@ describe('mergeProgress', () => {
   it('keeps whichever side changed each part last', () => {
     assert.deepEqual(mergeProgress(phone, laptop), {
       lesson: { id: 'l2', at: 200 },
+      loops: {},
       lessons: {
         l1: { ms: 4000, at: 150 },
         l2: { ms: 9000, at: 200 },
@@ -60,6 +63,36 @@ describe('mergeProgress', () => {
     assert.deepEqual(merged, mergeProgress(b, a))
     assert.deepEqual(mergeProgress(merged, done), mergeProgress(done, merged))
     assert.deepEqual(mergeProgress(merged, a), merged)
+  })
+
+  it('merges ranges independently of position and keeps exits against stale or tied edits', () => {
+    const range = { firstMs: 200, lastMs: 400 }
+    const active = {
+      ...phone,
+      loops: { l1: { range, at: 30 }, l2: { range, at: 40 } },
+    }
+    for (const at of [30, 31]) {
+      const exited = { ...laptop, loops: { l1: { range: null, at } } }
+      const merged = mergeProgress(active, exited)
+      assert.deepEqual(merged, mergeProgress(exited, active))
+      assert.equal(merged.loops.l1.range, null)
+      assert.equal(merged.loops.l2.range, range)
+      assert.equal(merged.lessons.l1, laptop.lessons.l1)
+      assert.equal(mergeProgress(merged, active).loops, merged.loops)
+    }
+  })
+
+  it('accepts pre-loop progress but rejects reversed ranges', () => {
+    const legacy = { lesson: null, lessons: {}, favorites: null }
+    assert.deepEqual(progressDataSchema.parse(legacy), NO_PROGRESS)
+    const range = { firstMs: 200, lastMs: 100 }
+    assert.equal(
+      progressUploadSchema.safeParse({
+        ...legacy,
+        loops: { l1: { range, at: 10 } },
+      }).success,
+      false,
+    )
   })
 
   it('keeps all 120 lessons when all timestamps tie', () => {

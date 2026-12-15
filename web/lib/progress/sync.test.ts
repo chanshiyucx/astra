@@ -53,6 +53,50 @@ describe('progress sync', () => {
 
   afterEach(() => mock.timers.reset())
 
+  it('flushes loop edits ahead of position uploads and retries an exit made during upload', async (t) => {
+    const pending = Promise.withResolvers<ProgressData>()
+    const sent: ProgressData[] = []
+    session(t, {
+      uploadProgress: (data) => {
+        sent.push(data)
+        return sent.length === 1 ? pending.promise : Promise.resolve(data)
+      },
+    })
+    const { saveLesson, saveLoop } = progressStore.getState()
+    saveLesson('a', 100)
+    const range = { firstMs: 200, lastMs: 300 }
+    saveLoop('a', range)
+    mock.timers.tick(0)
+    assert.deepEqual(sent[0].loops.a.range, range)
+    saveLoop('a', null)
+    mock.timers.tick(0)
+    pending.resolve(sent[0])
+    await Promise.resolve()
+    assert.equal(sent.length, 2)
+    assert.equal(sent[1].loops.a.range, null)
+    assert.ok(sent[1].loops.a.at > sent[0].loops.a.at)
+    assert.deepEqual(persisted().pendingLessons, ['a'])
+    await Promise.resolve()
+    assert.equal(persisted().dirty, false)
+    assert.deepEqual(persisted().lessons, sent[0].lessons)
+  })
+
+  it('restores a pending range without creating a playback position', async (t) => {
+    const range = { firstMs: 100, lastMs: 100 }
+    progressStore.getState().saveLoop('a', range)
+    const snapshot = storage.get('astra.progress')!
+    progressStore.setState(progressStore.getInitialState(), true)
+    storage.set('astra.progress', snapshot)
+    await progressStore.persist.rehydrate()
+    const upload = t.mock.fn(async (data: ProgressData) => data)
+    await session(t, { uploadProgress: upload }).refresh(true)
+    const [batch] = upload.mock.calls[0].arguments
+    assert.deepEqual(batch.loops.a.range, range)
+    assert.deepEqual(batch.lessons, {})
+    assert.equal(batch.lesson, null)
+    assert.equal(persisted().dirty, false)
+  })
+
   it('retains older positions locally and syncs only changes after the initial batches', async (t) => {
     let remote = NO_PROGRESS
     const batches: string[][] = []
@@ -159,6 +203,24 @@ describe('progress sync', () => {
       assert.deepEqual(progressStore.getState().lessons, {})
       assert.equal(storage.get('astra.progress.invalid'), bad)
     }
+  })
+
+  it('upgrades v3 without requeuing synced lessons or losing pending edits', async () => {
+    const state = {
+      lesson: { id: 'a', at: 20 },
+      lessons: { a: { ms: 100, at: 20 }, b: { ms: 200, at: 10 } },
+      favorites: null,
+      dirty: true,
+      pendingLessons: ['a'],
+    }
+    const key = 'astra.progress'
+    storage.set(key, JSON.stringify({ version: 3, state }))
+    await progressStore.persist.rehydrate()
+    progressStore.setState({ remoteChecked: true })
+    assert.deepEqual(JSON.parse(storage.get(key)!), {
+      version: 4,
+      state: { ...state, loops: {} },
+    })
   })
 
   it('migrates legacy progress and never executes persisted store fields', async () => {
