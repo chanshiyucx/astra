@@ -1,6 +1,6 @@
 import { localDay, type StatsDelta } from '../lib/stats/model.ts'
 import { MORNING } from './fixtures.ts'
-import { word } from './reader.ts'
+import { listenFor, word } from './reader.ts'
 import { expect, test } from './test.ts'
 
 test('stats show the synced listening time', async ({ page, backend }) => {
@@ -25,7 +25,7 @@ test('stats show the synced listening time', async ({ page, backend }) => {
 test('listening is recorded and uploaded', async ({ page, backend }) => {
   await page.goto(`/lessons/${MORNING.id}`)
   await word(page, 'alarm').click()
-  await page.waitForTimeout(1500)
+  await listenFor(page, 1500)
   await page.keyboard.press(' ')
 
   await page.locator('a[href="/stats"]').click()
@@ -49,7 +49,7 @@ test('listening is counted once with several tabs open', async ({
 }) => {
   await page.goto(`/lessons/${MORNING.id}`)
   await word(page, 'alarm').click()
-  await page.waitForTimeout(1500)
+  await listenFor(page, 1500)
   await page.keyboard.press(' ')
   const recorded = () =>
     page.evaluate((lesson) => {
