@@ -16,6 +16,10 @@ CLOSE_PUNCT = "”\"’')]},.!?;:"
 MARKER_RE = re.compile(r"^\[[^\]]*\]$")
 CHUNK_RE = re.compile(r"\S+")
 CLOCK_TIME_RE = re.compile(r"([01]?[0-9]|2[0-3]):([0-5][0-9])")
+ORDINAL_RE = re.compile(r"(\d+)(?:st|nd|rd|th)")
+MONEY_RE = re.compile(r"\$(\d+)(?:\.(\d\d))?")
+QUANTITY_RE = re.compile(r"(\d+)(?:\.(\d+))?(%?)")
+DECADE_RE = re.compile(r"(\d*[1-9]0|\d+00)'?s")
 
 # Core text (outer punctuation stripped), case-insensitive -> spoken form.
 ABBREVIATIONS = {
@@ -25,6 +29,7 @@ ABBREVIATIONS = {
     "eslpod.com": "e s l pod dot com",
     "eslpod": "e s l pod",
     ".com": "dot com",
+    "%": "percent",  # Whisper emits "5" + "%"
     "ph": "p h",  # Whisper sometimes emits "Ph" + "D" for Ph.D.
     "a.m": "a m",
     "p.m": "p m",
@@ -44,6 +49,7 @@ ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", 
         "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
         "eighteen", "nineteen"]
 TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+SCALES = [(10**9, "billion"), (10**6, "million"), (1000, "thousand"), (100, "hundred")]
 
 
 def number_words(n: int, *, year: bool = False) -> list[str]:
@@ -57,13 +63,9 @@ def number_words(n: int, *, year: bool = False) -> list[str]:
     if n < 100:
         t, o = divmod(n, 10)
         return [TENS[t]] + ([ONES[o]] if o else [])
-    if n < 1000:
-        h, r = divmod(n, 100)
-        return [ONES[h], "hundred"] + (number_words(r) if r else [])
-    if n < 1_000_000:
-        k, r = divmod(n, 1000)
-        return number_words(k) + ["thousand"] + (number_words(r) if r else [])
-    raise ValueError(f"number too large: {n}")
+    size, name = next(scale for scale in SCALES if n >= scale[0])
+    count, rest = divmod(n, size)
+    return number_words(count) + [name] + (number_words(rest) if rest else [])
 
 
 ORDINAL_IRREGULAR = {"one": "first", "two": "second", "three": "third", "five": "fifth",
@@ -80,6 +82,47 @@ def ordinal_words(n: int) -> list[str]:
     else:
         words[-1] = last + "th"
     return words
+
+
+def money_words(dollars: int, cents: int) -> list[str]:
+    """$20 -> twenty dollars, $1.50 -> one dollar and fifty cents, $0.99 -> ninety nine cents."""
+    coins = number_words(cents) + ["cent" if cents == 1 else "cents"] if cents else []
+    if coins and not dollars:
+        return coins
+    notes = number_words(dollars) + ["dollar" if dollars == 1 else "dollars"]
+    return notes + (["and"] + coins if coins else [])
+
+
+def decade_words(n: int) -> list[str]:
+    """1990s -> nineteen nineties, 1900s -> nineteen hundreds."""
+    *words, last = number_words(n, year=True)
+    return words + [last[:-1] + "ies" if last.endswith("y") else last + "s"]
+
+
+def numeric_words(part: str) -> list[str] | None:
+    """How a number is read, or None when `part` is not written as one."""
+    if m := CLOCK_TIME_RE.fullmatch(part):
+        hour, minute = int(m[1]), int(m[2])
+        if minute == 0:
+            return number_words(hour) + ["o'clock"]
+        return number_words(hour) + (["oh"] if minute < 10 else []) + number_words(minute)
+    part = part.replace(",", "")
+    if m := QUANTITY_RE.fullmatch(part):
+        whole, fraction, percent = m.groups()
+        year = len(whole) == 4 and not fraction and not percent
+        words = number_words(int(whole), year=year)
+        if fraction:
+            words += ["point"] + [ONES[int(digit)] for digit in fraction]
+        if percent:
+            words.append("percent")
+        return words
+    if m := ORDINAL_RE.fullmatch(part):
+        return ordinal_words(int(m[1]))
+    if m := MONEY_RE.fullmatch(part):
+        return money_words(int(m[1]), int(m[2] or 0))
+    if m := DECADE_RE.fullmatch(part):
+        return decade_words(int(m[1]))
+    return None
 
 
 def core_span(chunk: str) -> tuple[int, int]:
@@ -105,25 +148,9 @@ def spoken_words(core: str) -> list[str]:
         part = part.lower().strip("'")
         if not part:
             continue
-        clock = CLOCK_TIME_RE.fullmatch(part)
-        if clock:
-            hour, minute = map(int, clock.groups())
-            words += number_words(hour)
-            if minute == 0:
-                words.append("o'clock")
-            else:
-                if minute < 10:
-                    words.append("oh")
-                words += number_words(minute)
-            continue
-        digits = part.replace(",", "")
-        if re.fullmatch(r"\d+", digits):
-            n = int(digits)
-            words += number_words(n, year=len(digits) == 4)
-            continue
-        m = re.fullmatch(r"(\d+)(st|nd|rd|th)", part)
-        if m:
-            words += ordinal_words(int(m.group(1)))
+        number = numeric_words(part)
+        if number is not None:
+            words += number
             continue
         cleaned = re.sub(r"[^a-z0-9']", "", part)
         if cleaned:
@@ -171,7 +198,6 @@ def run(paths: Paths) -> dict:
         para_text = para_match.group(0).strip()
         if not para_text:
             continue
-        para_off = para_match.start() + (len(para_match.group(0)) - len(para_match.group(0).lstrip()))
         pid = len(paragraphs)
         para = {"id": pid, "sentenceIds": [], "marker": bool(MARKER_RE.match(para_text))}
         paragraphs.append(para)
@@ -198,7 +224,6 @@ def run(paths: Paths) -> dict:
                 "id": sid,
                 "paragraphId": pid,
                 "text": para_text[s_start:s_end],
-                "charStart": para_off + s_start,
                 "tokenIds": [],
             }
             sentences.append(sent)

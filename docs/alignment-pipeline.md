@@ -95,8 +95,11 @@ pipeline/
 | `“born” (born)` | `b o r n` | 括号内容与前一个词相同 = 逐字母拼读（经 Whisper 确认） |
 | `(bachelor’s)` | `b a c h e l o r apostrophe s` | 拼读时撇号读作 apostrophe（经 Whisper 确认） |
 | `(again!)` | `again` | 普通括号，正常朗读 |
-| `1991` / `2017` | `nineteen ninety one` / `twenty seventeen` | 四位数按年份读 |
-| `13` / `11th` | `thirteen` / `eleventh` | 基数词 / 序数词 |
+| `1991` / `2017` | `nineteen ninety one` / `twenty seventeen` | 独立四位整数按年份读，百分比按数量读 |
+| `13` / `11th` / `1,000,000` | `thirteen` / `eleventh` / `one million` | 基数词 / 序数词 |
+| `$20` / `$1.50` | `twenty dollars` / `one dollar and fifty cents` | 金额；`$20 bills` 这类读单数 dollar 的写法不单独处理 |
+| `5%` / `2.5%` | `five percent` / `two point five percent` | 百分比、小数 |
+| `1990s` / `’90s` | `nineteen nineties` / `nineties` | 年代 |
 | `7:30` / `7:05` / `5:00` | `seven thirty` / `seven oh five` / `five o'clock` | 时刻；整点后面紧跟 a.m. / p.m. 时不读 o'clock（`7:00 AM` → `seven a m`） |
 | `a.m.` `p.m.` `AM` `PM` | `a m` `p m` | 按字母读；小写不带点的 `am` 是动词，不在此列 |
 | `Ph.D.` `U.S.` `ESLPod.com` | `p h d` `u s` `e s l pod dot com` | 字母缩写 |
@@ -105,7 +108,7 @@ pipeline/
 
 句子切分：以 `. ! ?`（可带后引号/括号）结尾，且下一个词不是小写开头；`Dr.` `St.` 永不断句。
 
-同一套规范化也作用于 Whisper 输出，保证两边可比。Whisper 有时把一个词拆成两条：时刻拆成 `7` + `.30.`，o'clock 拆成 `o` + `'clock`，比对前先合回来，各自保留时间戳。所有课程通用的写法（缩写、头衔等）加在 `ABBREVIATIONS` 里。
+同一套规范化也作用于 Whisper 输出，保证两边可比。Whisper 有时把一个词拆成两条：时刻拆成 `7` + `.30.`，o'clock 拆成 `o` + `'clock`，比对前先合回来，各自保留时间戳；百分比拆成 `5` + `%`，单独的 `%` 读作 percent。所有课程通用的写法（缩写、头衔等）加在 `ABBREVIATIONS` 里。
 
 ### 3.2 Whisper 识别（`align/asr.py`）
 
@@ -240,9 +243,10 @@ conda 环境里的可执行文件写死了绝对路径，**移动或重命名项
 ./sync_r2.sh pull         # 拉取：新机器从 R2 恢复 library/，不删除本地文件
 ```
 
-- 推送是镜像：本地删掉或改名的文件，远端也会删除。`user/` 除外，那里是网页写入的收藏（见 web.md），推送和拉取都不碰它。`catalog.json` 里没有课程时脚本拒绝推送，避免空目录覆盖掉桶里的内容。
+- 推送是镜像：本地删掉或改名的文件，远端也会删除。`user/` 除外，那里是网页写入的收藏（见 web.md），推送和拉取都不碰它。`catalog.json` 里没有课程时脚本拒绝推送，避免空目录覆盖掉桶里的内容。脚本将比对结果与本地、远端文件清单逐项核对，清单不一致就中止。涉及删除时先列出全部路径并要求确认。上传成功后只删除确认过的路径。如果发现待删文件已在本地恢复，会取消整批删除，请重新同步。
 - 用大小和 MD5 判断文件是否变化（`--checksum`），只重新生成了 `alignment.json`、内容没变时不会重新上传。
 - 被替换或删除的文件会清除 CDN 缓存（Cloudflare 默认在边缘缓存 `.mp3`）。需要设置 `CLOUDFLARE_ZONE_ID` 和 `CLOUDFLARE_API_TOKEN`（权限 Zone → Cache Purge），没设置时脚本会列出需要手动清除的 URL。
+- 上传或删除中途失败时，脚本仍会尝试清理本次可能受影响的 URL，并返回失败。清理未成功或未配置凭据时，路径保存在本机 `pipeline/work/r2-purge.txt`，下次推送会一并重试。清理成功后自动移除清单。手动清理全部 URL 后也可删除该文件。
 
 ## 7. 新增素材
 

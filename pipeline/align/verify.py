@@ -19,7 +19,7 @@ import soundfile as sf
 from .asr import MODEL, PROMPT
 from .common import SAMPLE_RATE, Paths, decode_wav16k, read_json, write_json
 from .normalize import (CLOCK_TIME_RE, CLOSE_PUNCT, core_span, drop_oclock_before_meridiem,
-                        spoken_words)
+                        numeric_words, spoken_words)
 
 MIN_ANCHOR_BLOCK = 2  # agreeing runs shorter than this are part of the surrounding difference
 MAX_FIX_WORDS = 6     # larger differences (missing or extra passages) are reported, never applied
@@ -42,9 +42,15 @@ def hyp_words(asr: dict) -> list[dict]:
     """Whisper's words, normalised; a word that expands to several gets its time split evenly."""
     out = []
     previous_text = ""
-    for w in asr["words"]:
+    entries = asr["words"]
+    for i, w in enumerate(entries):
         text = w["text"]
         parts = to_words([text])
+        # "1,250" + "%" is a quantity, not a year. Keep percent on its own timestamp.
+        if i + 1 < len(entries) and entries[i + 1]["text"].lstrip().startswith("%"):
+            quantity = numeric_words(text.strip() + "%")
+            if quantity:
+                parts = quantity[:-1]
         if text.startswith((".", ":")):
             # Whisper can split a time into "7" and ".30.". Keep each entry's timestamps.
             clock = f"{previous_text}:{text[1:].rstrip(CLOSE_PUNCT)}"

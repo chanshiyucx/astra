@@ -25,6 +25,45 @@ class AlignmentTimesTest(unittest.TestCase):
             {"w": "thirty", "start": 1.3, "end": 1.9},
         ])
 
+    def test_money_percentages_and_decades_use_spoken_words(self):
+        for written, spoken in {
+            "$1": "one dollar",
+            "$15.00": "fifteen dollars",
+            "$1,250.50": "one thousand two hundred fifty dollars and fifty cents",
+            "$0.99": "ninety nine cents",
+            "$10-$20": "ten dollars twenty dollars",
+            "5%": "five percent",
+            "2.5%": "two point five percent",
+            "1,250%": "one thousand two hundred fifty percent",
+            "1990%": "one thousand nine hundred ninety percent",
+            "2017.05%": "two thousand seventeen point zero five percent",
+            "1990s": "nineteen nineties",
+            "’90s": "nineties",
+            "1900s": "nineteen hundreds",
+            "2000s": "two thousands",
+            "1,000,000": "one million",
+            "2,500,000,000": "two billion five hundred million",
+            "2017": "twenty seventeen",
+            "21st": "twenty first",
+        }.items():
+            with self.subTest(written):
+                self.assertEqual(normalize.spoken_words(written), spoken.split())
+
+    def test_whisper_can_split_a_percentage_into_two_entries(self):
+        words = verify.hyp_words({"words": [
+            {"text": "1,250", "start": 0.0, "end": 1.0},
+            {"text": "%.", "start": 1.0, "end": 1.3},
+        ]})
+        self.assertEqual([w["w"] for w in words], normalize.spoken_words("1,250%"))
+        self.assertEqual(words[-1], {"w": "percent", "start": 1.0, "end": 1.3})
+        self.assertEqual(verify.hyp_words({"words": [
+            {"text": "5", "start": 1.0, "end": 1.3},
+            {"text": "%", "start": 1.3, "end": 1.9},
+        ]}), [
+            {"w": "five", "start": 1.0, "end": 1.3},
+            {"w": "percent", "start": 1.3, "end": 1.9},
+        ])
+
     def test_am_and_pm_are_read_as_letters(self):
         self.assertEqual(
             verify.to_words(["6:45 a.m.", "9 p.m.", "7 AM", "I am"]),
