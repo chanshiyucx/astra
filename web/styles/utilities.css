@@ -113,9 +113,15 @@
         linear-gradient(transparent, black var(--fade)),
         linear-gradient(to top, transparent, black var(--fade));
       mask-size: 100% calc(100% + var(--fade));
+      /* Both fades out of view: content too short to scroll has no timeline. */
+      mask-position:
+        0 100%,
+        0 0;
       mask-composite: intersect;
       animation: reveal-edges linear both;
       animation-timeline: scroll(self);
+      /* The timeline is the scroll position, so reduced motion must not zero it. */
+      animation-duration: auto !important;
     }
   }
 }
@@ -189,7 +195,7 @@
     }
   }
 
-  .stats-tip {
+  .floating-tip {
     @apply tip;
     position: absolute;
     z-index: 10;

@@ -41,24 +41,7 @@ export function PlayerShell({
     children: ReactNode
   }) {
   const ranged = loop?.kind === 'range'
-  const ab = ranged
-    ? {
-        label: 'Exit A–B loop',
-        tip: 'Exit A–B loop · Esc',
-        onClick: controls.exitRange,
-      }
-    : pick
-      ? // A tip under the pointer would hide the hint.
-        {
-          label: 'Cancel A–B loop',
-          tip: undefined,
-          onClick: controls.exitRange,
-        }
-      : {
-          label: 'Choose A–B loop',
-          tip: 'A–B loop · A / B',
-          onClick: controls.pickRange,
-        }
+  const ab = rangeAction(ranged, pick !== null, controls)
 
   return (
     <div className="player-frame transition-colors immersive:hidden">
@@ -156,6 +139,30 @@ export function PlayerShell({
       </div>
     </div>
   )
+}
+
+/** What the AB button does next: leave the range, stop choosing one, or start. */
+function rangeAction(
+  ranged: boolean,
+  picking: boolean,
+  { exitRange, pickRange }: PlayerControls,
+) {
+  if (ranged) {
+    return {
+      label: 'Exit A–B loop',
+      tip: 'Exit A–B loop · Esc',
+      onClick: exitRange,
+    }
+  }
+  if (picking) {
+    // A tip under the pointer would hide the hint.
+    return { label: 'Cancel A–B loop', tip: undefined, onClick: exitRange }
+  }
+  return {
+    label: 'Choose A–B loop',
+    tip: 'A–B loop · A / B',
+    onClick: pickRange,
+  }
 }
 
 const SKIP = {

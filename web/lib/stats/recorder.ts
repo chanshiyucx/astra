@@ -22,7 +22,7 @@ import {
   type Queue,
 } from './storage.ts'
 
-export type StatsStatus = 'loading' | 'ready' | 'off' | 'error'
+type StatsStatus = 'loading' | 'ready' | 'off' | 'error'
 
 type Recorder = {
   status: StatsStatus

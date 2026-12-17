@@ -10,7 +10,7 @@ pipeline ──▶ pipeline/library/ ──同步──▶ R2（自定义域名�
 
 - **收藏的句子**、**播放进度**、**学习统计**和**句子解析**是仅有的由网页写入的数据：同一个桶里的 `user/favorites.json`、`user/progress.json`、`user/stats.json` 和 `user/explanations/<课程>.json`，由 `/api/favorites`、`/api/progress`、`/api/stats`、`/api/explain` 在服务端通过 R2 的 S3 接口读写，所以每台设备看到的是同一份（见第 5、6、9、10 节）。
 - **代码和内容分开发布**。新增一课只需跑完流程，再运行 `./sync_r2.sh` 同步到 R2，不用改代码。
-- 页面在服务端读取 `catalog.json` 和 `alignment.json`，用 `"use cache"` 缓存：课程列表 `minutes`，单课 `days`。浏览器只直接请求音频，`<audio>` 播放跨域文件不需要 CORS，所以 R2 不用配置 CORS 规则。
+- 页面在服务端读取 `catalog.json` 和 `alignment.json`，用 `"use cache"` 缓存：课程列表 `minutes`，单课 `days`（还取不到对齐结果的课 `minutes`，免得同步途中打开的新课一直显示不存在）。浏览器只直接请求音频，`<audio>` 播放跨域文件不需要 CORS，所以 R2 不用配置 CORS 规则。
 - 构建时 `generateStaticParams` 会把已有课程预渲染成静态页。之后新增的课程第一次访问时按需渲染并缓存，列表按缓存策略重新验证。想立即生效就在 Vercel 重新部署。读取 R2 的 `fetch` 都加了 `cache: "no-store"`，缓存只由 `"use cache"` 管理；否则 `fetch` 的结果会另外存进 `.next/cache`，而 Vercel 会在两次构建之间保留它，重新部署后仍可能读到旧内容。
 
 ## 2. 网页读取的文件（R2 根目录 = `pipeline/library/`）
@@ -55,6 +55,8 @@ web/
     api/explain/route.ts     解析接口：GET 读若干课的解析，POST 取一句的解析（没有就调用 Gemini 生成并保存），DELETE 删除一条，都要口令
     lessons/[id]/page.tsx    按 slug 查 catalog，读取数据并渲染 LessonReader
     manifest.ts              添加到主屏幕用的 Web App 清单
+    not-found.tsx            页面或课程不存在时的提示，保留侧栏和手机顶栏
+    error.tsx                页面渲染出错时的提示和重试，保留侧栏和手机顶栏
   components/
     shell/
       access-gate.tsx        根据站点配置和本机会话显示口令框或阅读界面
@@ -67,10 +69,11 @@ web/
       progress-hydration.tsx 首次渲染后读入本地保存的进度
       progress-sync.tsx      进度同步：打开和回到页面时拉取，改动后和页面隐藏时上传
       home-start.tsx         首页：等进度同步后跳到上次读的课程，期间显示状态；没有就给出「Start the first lesson」
-      notice.tsx             阅读区居中的提示：空、未开启或加载失败，可带一个操作按钮
+      notice.tsx             阅读区居中的提示：空、未开启、找不到或加载失败，可带一个操作按钮或链接
       stats-entry.tsx        侧栏底部的学习统计入口：今天的时长、连续天数和本周
       logo.tsx               标志（改图形时同步 app/icon.svg）
       theme-toggle.tsx       浅色 / 深色切换按钮
+      touch-gestures.tsx     在 iOS Safari 里阻止双指放大页面
     favorites/
       favorites-provider.tsx 收藏的加载、乐观更新和写入队列
       favorites-reader.tsx  收藏页加载、重试和播放列表
@@ -93,6 +96,7 @@ web/
     stats/
       stats-sync.tsx        读入统计、每分钟和页面隐藏时上传
       stats-view.tsx        统计页：同步状态、年份、数字卡片，组合下面几块
+      stats-status.tsx      同步状态按钮和提示
       use-today.ts          跨过午夜和回到页面时更新「今天」
       heatmap.tsx           一年的每日热力图、日期选择与键盘导航
       use-heatmap-scroll.ts 热力图滚动、边界检测和尺寸变化处理
@@ -106,6 +110,7 @@ web/
       immersive-overlay.tsx 沉浸模式下的进入提示、按键反馈和退出按钮
       reader-scroll.tsx     课文页和收藏页共用的滚动区和正文版心
       reader-skeleton.tsx   阅读区加载占位
+      return-to-current.tsx 当前词离开视野时，回到它的按钮
       selection-actions.tsx 选中句子后的操作菜单
       current-word.ts       当前句订阅的播放词位置
       sentence-text.tsx     逐词高亮、收藏底纹和 AB 标记
@@ -115,7 +120,9 @@ web/
       use-listen-tracker.ts 记录真正播放过的音频片段，交给统计
     ui/
       floating-tip.tsx      播放器和统计图共用的浮动提示
+      icon-button.tsx       只有图标的按钮
       spinner.tsx           跟随文字颜色的加载圈
+      star-icon.tsx         收藏星标，已收藏时为实心
   lib/
     content.ts               课程资源地址、读取和缓存（server-only）
     schema.ts                课程目录和对齐数据的格式、类型与校验
@@ -147,7 +154,9 @@ web/
     versioned.ts             带版本的读改写与冲突重试
     playback.ts              循环、预卷和切句规则
     sentence-marks.ts        滚动条旁标记的合并与点击顺序
+    sentence-records.ts      把按句子保存的记录对应到当前课文：先看 id，再看原文
     immersive.ts             沉浸模式开关（<html> 上的 data-immersive）
+    sidebar.ts               侧栏收起状态（<html> 上的 data-sidebar-collapsed）和首次绘制前的脚本
     progress/
       model.ts               进度格式和合并规则（逐项保留较新的）
       local.ts               本机的进度（zustand + persist）：当前课程、每课位置、收藏页位置
@@ -433,7 +442,7 @@ cd web && pnpm install && pnpm dev
 **显示**：
 - 宽度 ≥ 1280px 时解析面板在阅读区右侧，否则停在播放栏上方（最高半屏），不遮挡播放栏，打开时把这句滚到可见处。面板里有原句（解析出的词组下半部有一道紫色底纹，和词组卡片里的一样）、播放这句（清除已有循环，播完停下；之后开了循环就按循环走）和循环这句，同一行右侧依次是收藏星标、重新生成和删除，悬停有提示，下面是译文、词组卡片和语法说明。重新生成和删除都要点两次：第一次按钮变成「Regenerate?」（紫色）或「Delete?」（红色），再点才执行；移开焦点、按 Esc 或等 4 秒都会取消。删除期间保留原解析，暂时禁用重新生成和删除。删除或重新生成失败时显示错误并保留原解析。删除成功后面板留在这句，可以重新解析。标题栏左边是关闭，右边的 ‹ › 在本课解析过的句子之间切换；切换时面板不动，只有内容淡入。
 - 解析过的句子末尾有紫色 ✦，点它打开面板；面板对应的句子加一层淡紫底色。
-- 解析过的句子在正文里也给词组加上和面板相同的紫色底纹（样式共用 `components/explain/phrase.ts`）；句子同时被收藏时，词组处的底纹换成不透明的紫色（和金色收藏底纹一样高），金色底纹在词组处变成紫色、过了词组再变回金色，两种颜色不会叠成混色。
+- 解析过的句子在正文里也给词组加上和面板相同的紫色底纹（样式共用 `components/explain/phrase.tsx`）；句子同时被收藏时，词组处的底纹换成不透明的紫色（和金色收藏底纹一样高），金色底纹在词组处变成紫色、过了词组再变回金色，两种颜色不会叠成混色。
 - 收藏页的句子有解析时同样显示 ✦，点开在句子下面展开解析，不带原句和播放按钮。卡片底部左边是解析日期，右边是重新生成和删除，和解析面板一样要点两次确认。收藏页按 E 打开当前播放句的解析，选中一句时浮窗也有「Explain」：已有解析就展开，没有就在句子下面加载新的解析；若这句已被取消收藏（还留在列表里），会重新收藏。
 
 **解析缓存**

@@ -56,7 +56,7 @@ export async function holdQueue(tab: string): Promise<boolean> {
 export async function takeClosedQueues(
   adopt: (queue: Queue) => void,
 ): Promise<void> {
-  for (const key of localKeys().filter((key) => TAB_QUEUE_KEY.test(key))) {
+  for (const key of localKeys().filter((name) => TAB_QUEUE_KEY.test(name))) {
     await navigator.locks.request(key, { ifAvailable: true }, (lock) => {
       const queue = lock && otherQueues.getItem(key)?.state
       if (!queue) return

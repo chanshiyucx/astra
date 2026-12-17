@@ -1,3 +1,7 @@
+/** A sentence as the lesson has it now. */
+export type PlainSentence = { id: number; text: string }
+
+/** A sentence as it was when something about it was stored. */
 export type SentenceRecord = { sentence: number; text: string }
 
 export function recordKey(record: SentenceRecord): string {
@@ -7,7 +11,7 @@ export function recordKey(record: SentenceRecord): string {
 /** Maps each stored record to the sentence it belongs to now, by id and then by text. */
 export function placeRecords<T extends SentenceRecord>(
   records: T[],
-  sentences: { id: number; text: string }[],
+  sentences: PlainSentence[],
 ): Map<number, T> {
   const byId = new Map(sentences.map((s) => [s.id, s.text]))
   const placed = new Map<number, T>()

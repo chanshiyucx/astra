@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { sentenceSchema, wordSchema, type Sentence } from '../schema.ts'
-import { placeRecords, recordKey } from '../sentence-records.ts'
+import {
+  placeRecords,
+  recordKey,
+  type PlainSentence,
+} from '../sentence-records.ts'
 import type { UserFile } from '../user-data.ts'
 
 /** Text lets favorites survive re-alignment. */
@@ -32,11 +36,11 @@ const favoriteWordSchema = wordSchema.pick({
   end: true,
 })
 
-export const favoriteSentenceSchema = sentenceSchema
+const favoriteSentenceSchema = sentenceSchema
   .pick({ id: true, start: true, end: true, text: true })
   .extend({ words: z.array(favoriteWordSchema) })
 
-export const favoriteLessonSchema = z.object({
+const favoriteLessonSchema = z.object({
   id: z.string(),
   number: z.string().nullable(),
   title: z.string(),
@@ -65,11 +69,11 @@ export function toFavoriteSentence({
     start,
     end,
     text,
-    words: words.map(({ charStart, charEnd, start, end }) => ({
-      charStart,
-      charEnd,
-      start,
-      end,
+    words: words.map((word) => ({
+      charStart: word.charStart,
+      charEnd: word.charEnd,
+      start: word.start,
+      end: word.end,
     })),
   }
 }
@@ -111,7 +115,7 @@ export function applyChange(
 export function toggleChange(
   lesson: string,
   stored: Favorite[],
-  sentences: { id: number; text: string }[],
+  sentences: PlainSentence[],
   ids: number[],
   mode: 'toggle' | 'add' = 'toggle',
 ): FavoritesChange {

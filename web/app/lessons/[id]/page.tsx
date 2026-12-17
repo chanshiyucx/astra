@@ -33,7 +33,7 @@ export default function LessonPage({ params }: PageProps<'/lessons/[id]'>) {
         // Keep the phone header, and with it the menu, while the lesson loads.
         <>
           <MobileHeader />
-          <ReaderSkeleton withTitle />
+          <ReaderSkeleton />
         </>
       }
     >

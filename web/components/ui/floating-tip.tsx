@@ -22,7 +22,7 @@ export function FloatingTip({
   }
   if (bottom !== undefined) style.bottom = bottom
   return (
-    <span aria-hidden className={cn('stats-tip', className)} style={style}>
+    <span aria-hidden className={cn('floating-tip', className)} style={style}>
       {children}
     </span>
   )

@@ -115,8 +115,13 @@ export function followLoop(
   return state
 }
 
+function startFlag({ loop, pick }: LoopState, i: number) {
+  if (loop?.kind === 'range' && i === loop.first) return 'set'
+  return i === pick?.a ? 'pending' : null
+}
+
 export function loopMarks(
-  { loop, pick }: LoopState,
+  state: LoopState,
   i: number,
 ): {
   picking: boolean
@@ -124,13 +129,13 @@ export function loopMarks(
   flagA: 'set' | 'pending' | null
   flagB: boolean
 } {
-  const range = loop?.kind === 'range'
+  const { loop, pick } = state
   return {
     picking: pick !== null,
     // Every sentence is a candidate while choosing.
     dimmed: !pick && loop !== null && (i < loop.first || i > loop.last),
-    flagA: range && i === loop.first ? 'set' : i === pick?.a ? 'pending' : null,
-    flagB: range && i === loop.last,
+    flagA: startFlag(state, i),
+    flagB: loop?.kind === 'range' && i === loop.last,
   }
 }
 

@@ -2,13 +2,11 @@
 
 import { AIFilled } from '@mingcute/react/core-filled/ai'
 import { PlayFilled } from '@mingcute/react/core-filled/play'
-import { StarFilled } from '@mingcute/react/core-filled/star'
 import { CloseRegular } from '@mingcute/react/core-regular/close'
 import { LeftRegular } from '@mingcute/react/core-regular/left'
 import { RepeatRegular } from '@mingcute/react/core-regular/repeat'
 import { RightRegular } from '@mingcute/react/core-regular/right'
-import { StarRegular } from '@mingcute/react/core-regular/star'
-import type { ReactNode } from 'react'
+import { useEffect, useEffectEvent, type ReactNode } from 'react'
 import { ExplainBody, ExplainLoading } from '@/components/explain/explain-body'
 import {
   ExplanationActions,
@@ -16,10 +14,13 @@ import {
 } from '@/components/explain/explanation-actions'
 import { highlightPhrases, phraseRanges } from '@/components/explain/phrase'
 import type { ExplainPanelModel } from '@/components/explain/use-explanations'
+import { StarIcon } from '@/components/ui/star-icon'
 import { cn } from '@/lib/cn'
 
 type Props = {
   explain: ExplainPanelModel
+  /** Called once the panel is laid out with a sentence, on opening and on each step. */
+  onShow: (id: number) => void
   favorite: boolean
   onFavorite: (() => void) | null
   onPlay: () => void
@@ -29,6 +30,7 @@ type Props = {
 
 export function ExplainPanel({
   explain,
+  onShow,
   favorite,
   onFavorite,
   onPlay,
@@ -38,6 +40,14 @@ export function ExplainPanel({
   const { sentence, entry, request, canExplain, position } = explain
   const loading = request?.status === 'loading'
   const shown = loading ? undefined : entry
+
+  // The reader cannot do this itself: this component's chunk loads only after
+  // the first open, so the reader has not shrunk yet when the sentence is set.
+  const handleShow = useEffectEvent(onShow)
+  useEffect(() => {
+    handleShow(sentence.id)
+  }, [sentence.id])
+
   return (
     <aside
       aria-label="Sentence explanation"
@@ -110,11 +120,7 @@ export function ExplainPanel({
                   onClick={onFavorite}
                   className="text-gold hover:text-gold"
                 >
-                  {favorite ? (
-                    <StarFilled size={16} aria-hidden />
-                  ) : (
-                    <StarRegular size={16} aria-hidden />
-                  )}
+                  <StarIcon filled={favorite} />
                 </ToolButton>
               )}
               {shown && (
@@ -139,7 +145,7 @@ export function ExplainPanel({
 
 function ExplainPanelBody({ explain }: { explain: ExplainPanelModel }) {
   const { entry, request, canExplain } = explain
-  const loading = request?.status === 'loading'
+  if (request?.status === 'loading') return <ExplainLoading />
   return (
     <>
       {request?.status === 'error' && (
@@ -152,23 +158,28 @@ function ExplainPanelBody({ explain }: { explain: ExplainPanelModel }) {
           )}
         </div>
       )}
-      {loading ? (
-        <ExplainLoading />
-      ) : entry ? (
-        <ExplainBody result={entry.result} />
-      ) : !request ? (
-        canExplain ? (
-          <PillButton onClick={explain.explain}>
-            <AIFilled size={13} aria-hidden className="text-iris" />
-            Explain this sentence
-          </PillButton>
-        ) : (
-          <p className="text-sm text-subtle">
-            Explanations aren’t available right now.
-          </p>
-        )
-      ) : null}
+      {entry && <ExplainBody result={entry.result} />}
+      {!entry && !request && (
+        <Unexplained onExplain={canExplain ? explain.explain : null} />
+      )}
     </>
+  )
+}
+
+/** Shown after a delete, when the panel stays on a sentence with no explanation. */
+function Unexplained({ onExplain }: { onExplain: (() => void) | null }) {
+  if (!onExplain) {
+    return (
+      <p className="text-sm text-subtle">
+        Explanations aren’t available right now.
+      </p>
+    )
+  }
+  return (
+    <PillButton onClick={onExplain}>
+      <AIFilled size={13} aria-hidden className="text-iris" />
+      Explain this sentence
+    </PillButton>
   )
 }
 

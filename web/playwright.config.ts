@@ -26,6 +26,7 @@ export default defineConfig({
     url: baseURL,
     // The first run builds the app.
     timeout: 240_000,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     reuseExistingServer: !process.env.CI,
   },
 })

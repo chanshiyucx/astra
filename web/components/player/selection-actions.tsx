@@ -1,11 +1,10 @@
 'use client'
 
 import { AIFilled } from '@mingcute/react/core-filled/ai'
-import { StarFilled } from '@mingcute/react/core-filled/star'
 import { RepeatRegular } from '@mingcute/react/core-regular/repeat'
-import { StarRegular } from '@mingcute/react/core-regular/star'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { SelectionMenu } from '@/components/player/use-sentence-selection'
+import { StarIcon } from '@/components/ui/star-icon'
 import { cn } from '@/lib/cn'
 
 export function SelectionActions({
@@ -51,11 +50,7 @@ export function SelectionActions({
       </SelectionButton>
       {onFavorite && (
         <SelectionButton onClick={onFavorite}>
-          {allFavorited ? (
-            <StarFilled size={14} aria-hidden />
-          ) : (
-            <StarRegular size={14} aria-hidden />
-          )}
+          <StarIcon filled={allFavorited} size={14} />
           {allFavorited ? 'Unfavorite' : 'Favorite'}
         </SelectionButton>
       )}

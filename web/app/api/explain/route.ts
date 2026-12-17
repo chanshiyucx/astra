@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     const { result, model } = await generateExplanation({
       title: entry.title,
       sentences: lesson.sentences,
-      id: sentence.id,
+      sentence,
     })
     next = {
       sentence: sentence.id,

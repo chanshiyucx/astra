@@ -1,6 +1,6 @@
 import { favoriteGroupId } from '../lib/favorites/playlist.ts'
 import { EVENING, MORNING } from './fixtures.ts'
-import { flag, word } from './reader.ts'
+import { explanation, flag, sentence, word } from './reader.ts'
 import { expect, test } from './test.ts'
 
 const snooze = MORNING.lesson.sentences[2]
@@ -13,9 +13,7 @@ test('a sentence can be explained, reopened and deleted', async ({
   await word(page, 'snooze').click({ button: 'right' })
   await page.getByRole('button', { name: 'Explain', exact: true }).click()
 
-  const panel = page.getByRole('complementary', {
-    name: 'Sentence explanation',
-  })
+  const panel = explanation(page)
   await expect(panel).toContainText(`译文：${snooze.text}`)
   await expect(panel).toContainText('end up doing sth')
 
@@ -32,6 +30,19 @@ test('a sentence can be explained, reopened and deleted', async ({
     page.getByRole('button', { name: 'Show explanation' }),
   ).toBeHidden()
   expect(backend.sent('DELETE', '/api/explain')).toHaveLength(1)
+})
+
+test('the sentence stays in view when the panel first opens', async ({
+  page,
+}) => {
+  // On a phone the panel takes up to half the reader.
+  await page.setViewportSize({ width: 390, height: 640 })
+  const last = sentence(page, MORNING.lesson.sentences.at(-1)!.text)
+  await page.goto(`/lessons/${MORNING.id}`)
+  await last.click({ button: 'right' })
+  await page.getByRole('button', { name: 'Explain', exact: true }).click()
+  await expect(explanation(page)).toBeVisible()
+  await expect(last).toBeInViewport({ ratio: 1 })
 })
 
 test('the second press confirms a delete where buttons take no focus', async ({
@@ -53,9 +64,7 @@ test('the second press confirms a delete where buttons take no focus', async ({
   })
   await page.goto(`/lessons/${MORNING.id}`)
   await page.getByRole('button', { name: 'Show explanation' }).click()
-  const panel = page.getByRole('complementary', {
-    name: 'Sentence explanation',
-  })
+  const panel = explanation(page)
   const confirm = panel.getByRole('button', {
     name: 'Confirm: Delete explanation',
   })
@@ -93,9 +102,7 @@ test('Play stops at the sentence end, and outside controls resume', async ({
   await page.goto(`/lessons/${MORNING.id}`)
   await word(page, 'snooze').click({ button: 'right' })
   await page.getByRole('button', { name: 'Explain', exact: true }).click()
-  const panel = page.getByRole('complementary', {
-    name: 'Sentence explanation',
-  })
+  const panel = explanation(page)
   await panel.getByRole('button', { name: 'Play', exact: true }).click()
 
   const audio = page.locator('audio')
@@ -141,17 +148,8 @@ for (const { scenario, failAt, expected } of [
     ] as const) {
       backend.explanations[id] = { schema: 1, items: [item] }
     }
-    backend.favorites = {
-      schema: 1,
-      lessons: {
-        [MORNING.id]: [
-          { sentence: entry.sentence, text: entry.text, at: entry.at },
-        ],
-        [EVENING.id]: [
-          { sentence: other.sentence, text: other.text, at: other.at },
-        ],
-      },
-    }
+    backend.favorite(MORNING.id, [snooze])
+    backend.favorite(EVENING.id, [EVENING.lesson.sentences[0]])
     await page.goto(`/lessons/${MORNING.id}`)
     const badge = { name: 'Show explanation' }
     await expect(page.getByRole('button', badge)).toBeVisible()
@@ -218,9 +216,7 @@ test('immersive mode keeps wide-screen explanation navigation clickable', async 
   backend.explanations[MORNING.id] = { schema: 1, items }
   await page.goto(`/lessons/${MORNING.id}`)
   await page.getByRole('button', { name: 'Show explanation' }).first().click()
-  const panel = page.getByRole('complementary', {
-    name: 'Sentence explanation',
-  })
+  const panel = explanation(page)
   await expect(panel).toContainText(items[0].result.translation)
   await page.keyboard.press('z')
   const exit = page.getByRole('button', { name: 'Exit immersive mode' })
@@ -242,7 +238,7 @@ test('E opens the current favorite and reuses its explanation', async ({
 }) => {
   const entry = backend.explain(MORNING.id, snooze.id)
   backend.explanations[MORNING.id] = { schema: 1, items: [entry] }
-  backend.favorites = { schema: 1, lessons: { [MORNING.id]: [entry] } }
+  backend.favorite(MORNING.id, [snooze])
   await page.goto('/favorites')
   await expect(
     page.getByRole('button', { name: 'Show explanation' }),
@@ -263,7 +259,7 @@ test('immersive favorites close the range, explanation and reader mode in order'
 }) => {
   const entry = backend.explain(MORNING.id, snooze.id)
   backend.explanations[MORNING.id] = { schema: 1, items: [entry] }
-  backend.favorites = { schema: 1, lessons: { [MORNING.id]: [entry] } }
+  backend.favorite(MORNING.id, [snooze])
   await page.goto('/favorites')
   const mark = page.getByRole('button', { name: 'Show explanation' })
   await expect(mark).toBeVisible()

@@ -38,13 +38,14 @@ type PositionSource = 'playback' | 'seek' | 'passive'
 function useLessonProgress(lessonId: string) {
   const loaded = useProgressLoaded()
   const spot = useProgress((state) => state.lessons[lessonId])
-  const sentence = useRef<number | undefined>(undefined)
+  /** Start (ms) of the sentence last shown; undefined in the intro. */
+  const sentenceStart = useRef<number | undefined>(undefined)
 
   // An explicit play or seek can reclaim focus from another device even
   // within the same sentence. The store skips writes when neither changed.
   const rememberPosition = (position?: number) => {
     if (!loaded) return
-    const next = position ?? sentence.current
+    const next = position ?? sentenceStart.current
     const state = progressStore.getState()
     if (next === undefined) {
       state.setLesson(lessonId)
@@ -57,8 +58,8 @@ function useLessonProgress(lessonId: string) {
     start: number | undefined,
     source: PositionSource,
   ) => {
-    const changed = start !== sentence.current
-    sentence.current = start
+    const changed = start !== sentenceStart.current
+    sentenceStart.current = start
     if (
       source === 'seek' ||
       (source === 'playback' && changed && start !== undefined)
@@ -70,7 +71,7 @@ function useLessonProgress(lessonId: string) {
 
   return {
     spot: loaded ? spot : undefined,
-    sentence,
+    sentenceStart,
     rememberPosition,
     recordPosition,
   }
@@ -145,7 +146,7 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     { picking: loop.state.pick !== null },
   )
 
-  const { spot, sentence, rememberPosition, recordPosition } =
+  const { spot, sentenceStart, rememberPosition, recordPosition } =
     useLessonProgress(lessonId)
   const highlight = (word: TimedWord | undefined, source: PositionSource) => {
     setActive(word)
@@ -239,7 +240,7 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     const audio = audioRef.current
     if (
       !audio?.paused ||
-      (audio.readyState >= 1 && matchesSentence(ms, sentence.current))
+      (audio.readyState >= 1 && matchesSentence(ms, sentenceStart.current))
     ) {
       return
     }

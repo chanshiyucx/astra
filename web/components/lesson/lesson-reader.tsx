@@ -1,7 +1,6 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useEffect } from 'react'
 import { useLessonExplain } from '@/components/explain/use-explanations'
 import { useFavoritesContext } from '@/components/favorites/favorites-provider'
 import { SentenceMarks } from '@/components/lesson/sentence-marks'
@@ -13,7 +12,7 @@ import { ReaderScroll } from '@/components/player/reader-scroll'
 import { ReturnToCurrent } from '@/components/player/return-to-current'
 import { usePlayerKeys } from '@/components/player/use-player'
 import { MobileHeader } from '@/components/shell/nav'
-import { scrollBehavior } from '@/lib/dom'
+import { scrollToCenter } from '@/lib/dom'
 import type { ReaderLesson } from '@/lib/schema'
 import type { SentenceMark } from '@/lib/sentence-marks'
 import { placeRecords } from '@/lib/sentence-records'
@@ -81,18 +80,19 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
 
   const { panel } = explain
   const openId = panel?.sentence.id
+  const findSentence = (id: number) =>
+    scrollRef.current?.querySelector(`[data-sentence="${id}"]`) ?? null
   // Keep the explained sentence in view after the panel resizes the reader.
-  useEffect(() => {
-    if (openId === undefined) return
+  const keepInView = (id: number) => {
     const root = scrollRef.current
-    const el = root?.querySelector(`[data-sentence="${openId}"]`)
+    const el = findSentence(id)
     if (!root || !el) return
     const box = root.getBoundingClientRect()
     const rect = el.getBoundingClientRect()
     if (rect.top < box.top + 16 || rect.bottom > box.bottom - 16) {
-      el.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+      scrollToCenter(el)
     }
-  }, [openId, scrollRef])
+  }
 
   const sentenceMarks: SentenceMark[] = lesson.sentences.flatMap((s) => {
     const explained = explain.explained.has(s.id)
@@ -102,9 +102,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
   })
   const pickMark = (mark: SentenceMark) => {
     seek(mark.start)
-    scrollRef.current
-      ?.querySelector(`[data-sentence="${mark.id}"]`)
-      ?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+    scrollToCenter(findSentence(mark.id))
   }
 
   return (
@@ -154,6 +152,7 @@ export function LessonReader({ lessonId, lesson, title, audioSrc }: Props) {
           <ExplainPanel
             className="row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-1"
             explain={panel}
+            onShow={keepInView}
             favorite={favoriteIds.has(panel.sentence.id)}
             onFavorite={
               favoritesEnabled

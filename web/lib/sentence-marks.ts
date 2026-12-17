@@ -5,7 +5,7 @@ export type SentenceMark = {
   explained: boolean
 }
 
-export type MarkGroup = {
+type MarkGroup = {
   marks: SentenceMark[]
   /** Normalized 0–1 vertical position on the track. */
   at: number

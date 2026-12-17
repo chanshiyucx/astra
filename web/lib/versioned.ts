@@ -1,4 +1,4 @@
-export type Versioned<T> = { value: T; version: string | null }
+type Versioned<T> = { value: T; version: string | null }
 
 export type VersionedStore<T> = {
   read(): Promise<Versioned<T>>
@@ -6,7 +6,7 @@ export type VersionedStore<T> = {
   write(value: T, version: string | null): Promise<boolean>
 }
 
-export type RetryOptions = {
+type RetryOptions = {
   attempts?: number
   wait?: (attempt: number) => Promise<void>
 }

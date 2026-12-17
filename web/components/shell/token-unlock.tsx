@@ -11,8 +11,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type FormEvent,
   type RefObject,
+  type SubmitEvent,
 } from 'react'
 import { Spinner } from '@/components/ui/spinner'
 import {
@@ -147,10 +147,9 @@ function SubmitButton({
 
 type Props = {
   onSubmit: (token: string) => Promise<boolean>
-  className?: string
 }
 
-export function TokenUnlock({ onSubmit, className }: Props) {
+export function TokenUnlock({ onSubmit }: Props) {
   const inputId = useId()
   const messageId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -167,7 +166,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
   const blocked = locked || !token
   const message = locked ? MESSAGES.locked : error && MESSAGES[error]
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault()
     if (pending || blocked) {
       return
@@ -199,7 +198,7 @@ export function TokenUnlock({ onSubmit, className }: Props) {
   return (
     <form
       onSubmit={submit}
-      className={cn('flex w-full max-w-72 flex-col items-center', className)}
+      className="flex w-full max-w-72 flex-col items-center"
     >
       <h1 className="sr-only">Unlock Astra</h1>
       <span className={cn('transition-colors duration-200', ICON[status])}>

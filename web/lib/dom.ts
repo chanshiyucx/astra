@@ -10,6 +10,10 @@ export function scrollBehavior(): ScrollBehavior {
   return prefersReducedMotion() ? 'instant' : 'smooth'
 }
 
+export function scrollToCenter(el: Element | null): void {
+  el?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+}
+
 /** The nearest element matching `selector`, starting from an event target. */
 export function closestTarget<T extends Element = HTMLElement>(
   target: EventTarget | null,
@@ -49,12 +53,6 @@ export function listen(
 export function listen(
   target: MediaQueryList,
   listeners: ListenerMap<MediaQueryListEventMap>,
-  signal: AbortSignal,
-  options?: ListenOptions,
-): void
-export function listen(
-  target: EventTarget,
-  listeners: Record<string, EventListener | undefined>,
   signal: AbortSignal,
   options?: ListenOptions,
 ): void

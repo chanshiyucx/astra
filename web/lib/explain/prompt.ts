@@ -1,3 +1,4 @@
+import type { PlainSentence } from '../sentence-records.ts'
 import { EXAMPLES_PER_CHUNK, MAX_CHUNKS, type Explanation } from './model.ts'
 
 const SYSTEM = `You help a native Chinese speaker (around B1–B2) learn spoken American English through listening and shadowing.
@@ -135,13 +136,20 @@ const isSpeech = (text: string) => !/^\s*\[.*\]\s*$/.test(text)
 
 export type ExplainTarget = {
   title: string
-  sentences: { id: number; text: string }[]
-  id: number
+  sentences: PlainSentence[]
+  /** The one of `sentences` to explain. */
+  sentence: PlainSentence
 }
 
-export function explainInput({ title, sentences, id }: ExplainTarget): string {
-  const index = sentences.findIndex((s) => s.id === id)
-  if (index === -1) throw new Error(`Sentence ${id} not found`)
+export function explainInput({
+  title,
+  sentences,
+  sentence,
+}: ExplainTarget): string {
+  const index = sentences.findIndex((s) => s.id === sentence.id)
+  if (index === -1 || sentences[index].text !== sentence.text) {
+    throw new Error(`Sentence ${sentence.id} is missing or has changed`)
+  }
   const speech = (list: { text: string }[]) =>
     list
       .map((s) => s.text.trim())
@@ -154,7 +162,7 @@ export function explainInput({ title, sentences, id }: ExplainTarget): string {
   return [
     `Lesson: ${title}`,
     before && `Context before: ${before}`,
-    `Target: ${sentences[index].text.trim()}`,
+    `Target: ${sentence.text.trim()}`,
     after && `Context after: ${after}`,
   ]
     .filter(Boolean)

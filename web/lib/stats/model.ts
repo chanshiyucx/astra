@@ -20,7 +20,7 @@ const dataShape = {
 export const statsDataSchema = z.object(dataShape)
 export const statsResponseSchema = z.object({ stats: statsDataSchema })
 
-export const statsSchema = z.object({
+const statsSchema = z.object({
   schema: z.literal(1),
   ...dataShape,
   /** Legacy ids and the latest acknowledged id per sequential uploader. */
@@ -60,6 +60,7 @@ const NO_DAY: DayStats = { ms: 0, hours: {} }
 // so two tabs can never allocate the same sequence number.
 const sequencedId =
   /^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}):([1-9]\d{0,14})$/
+
 // Split long offline histories. The day and lesson totals are additive and can
 // be uploaded independently.
 export function splitBatch(data: StatsData): [StatsData, StatsData] {

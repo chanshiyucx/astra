@@ -58,12 +58,10 @@ export async function generateExplanation(
   const key = env.GEMINI_KEY
   if (!key) throw new Error('GEMINI_KEY is not set')
   const model = env.GEMINI_MODEL
-  const found = target.sentences.find((s) => s.id === target.id)
-  if (!found) throw new Error(`Sentence ${target.id} not found`)
   const body = explainRequestBody(target)
   const attempt = async () => {
     const raw = await callGemini(model, key, body)
-    return { result: cleanExplanation(raw, found.text), model }
+    return { result: cleanExplanation(raw, target.sentence.text), model }
   }
 
   try {

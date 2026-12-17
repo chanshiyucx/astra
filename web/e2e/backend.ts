@@ -19,7 +19,7 @@ import {
   type ProgressData,
 } from '../lib/progress/model.ts'
 import { lessonNumber } from '../lib/schema.ts'
-import { placeRecords } from '../lib/sentence-records.ts'
+import { placeRecords, type PlainSentence } from '../lib/sentence-records.ts'
 import {
   applyDelta,
   NO_STATS,
@@ -47,6 +47,19 @@ export class FakeBackend {
   sent(method: string, path: string): ApiCall[] {
     return this.calls.filter(
       (c) => c.method === method && c.path.startsWith(path),
+    )
+  }
+
+  /** Seeds favorites, as if these sentences had been starred. */
+  favorite(lesson: string, sentences: PlainSentence[]) {
+    this.favorites = applyChange(
+      this.favorites,
+      {
+        lesson,
+        on: true,
+        sentences: sentences.map(({ id, text }) => ({ sentence: id, text })),
+      },
+      new Date().toISOString(),
     )
   }
 

@@ -26,12 +26,14 @@ import {
 } from '@/lib/explain/client'
 import type { ExplanationEntry } from '@/lib/explain/model'
 import type { FavoriteItem, FavoriteSection } from '@/lib/favorites/playlist'
-import { placeRecords } from '@/lib/sentence-records'
+import { placeRecords, type PlainSentence } from '@/lib/sentence-records'
 
 export type { ExplainRequestState }
 
+const RETRY_MS = 2000
+
 export type ExplainPanelModel = {
-  sentence: { id: number; text: string }
+  sentence: PlainSentence
   entry: ExplanationEntry | undefined
   request: ExplainRequestState | undefined
   canExplain: boolean
@@ -43,60 +45,57 @@ export type ExplainPanelModel = {
   remove: () => void
 }
 
+/**
+ * Reads the saved explanations into the shared cache until `signal` aborts.
+ * A transient failure is retried once.
+ */
+function loadExplanations(lessonIds: string[], signal: AbortSignal): void {
+  const session = getSession()
+  const stopped = () => signal.aborted || session !== getSession()
+  let retried = false
+  let reconciled = false
+  const load = async (ids: string[]): Promise<void> => {
+    if (stopped()) return
+    try {
+      // Each update replaces one lesson's Map. Its identity is our read version.
+      const before = snapshotLessonVersions(ids)
+      const next = await fetchExplanations(ids, signal)
+      if (stopped()) return
+      const stale = mergeExplainRead(before, next)
+      // Keep unaffected results. Reconcile only the raced lessons, once.
+      if (reconciled || !stale.length) return
+      reconciled = true
+      return load(stale)
+    } catch (error) {
+      if (stopped() || isUnauthorized(error) || isNotConfigured(error)) return
+      const transient =
+        error instanceof HttpError
+          ? error.status >= 500
+          : error instanceof TypeError
+      if (retried || !transient) {
+        console.error(error)
+        return
+      }
+      retried = true
+      const retryOnce = () => void load(ids)
+      if (navigator.onLine) {
+        const timer = window.setTimeout(retryOnce, RETRY_MS)
+        signal.addEventListener('abort', () => window.clearTimeout(timer))
+      } else {
+        listen(window, { online: retryOnce }, signal, { once: true })
+      }
+    }
+  }
+  void load(lessonIds)
+}
+
 function useSavedExplanations(lessonIds: string[]) {
   const key = lessonIds.join('\n')
   useEffect(() => {
     if (!key) return
     const controller = new AbortController()
-    const { signal } = controller
-    const lessons = key.split('\n')
-    let timer: number | undefined
-    const session = getSession()
-    let retried = false
-    let reconciled = false
-    const load = async (ids: string[]): Promise<void> => {
-      if (signal.aborted || session !== getSession()) return
-      try {
-        // Each update replaces one lesson's Map. Its identity is our read version.
-        const before = snapshotLessonVersions(ids)
-        const next = await fetchExplanations(ids, signal)
-        if (signal.aborted || session !== getSession()) return
-        const stale = mergeExplainRead(before, next)
-        // Keep unaffected results. Reconcile only the raced lessons, once.
-        if (reconciled || !stale.length) return
-        reconciled = true
-        return load(stale)
-      } catch (error) {
-        if (
-          signal.aborted ||
-          session !== getSession() ||
-          isUnauthorized(error) ||
-          isNotConfigured(error)
-        ) {
-          return
-        }
-        const transient =
-          error instanceof HttpError
-            ? error.status >= 500
-            : error instanceof TypeError
-        if (retried || !transient) {
-          console.error(error)
-          return
-        }
-        retried = true
-        const retryOnce = () => void load(ids)
-        if (navigator.onLine) {
-          timer = window.setTimeout(retryOnce, 2000)
-        } else {
-          listen(window, { online: retryOnce }, signal, { once: true })
-        }
-      }
-    }
-    void load(lessons)
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-    }
+    loadExplanations(key.split('\n'), controller.signal)
+    return () => controller.abort()
   }, [key])
 }
 
@@ -132,7 +131,7 @@ function useExplanations(lessonIds: string[]) {
 
   const explain = (
     lesson: string,
-    sentences: { id: number; text: string }[],
+    sentences: PlainSentence[],
     id: number,
     regenerate = false,
   ) =>
@@ -186,10 +185,7 @@ function useExplanations(lessonIds: string[]) {
   }
 }
 
-export function useLessonExplain<S extends { id: number; text: string }>(
-  lessonId: string,
-  sentences: S[],
-) {
+export function useLessonExplain(lessonId: string, sentences: PlainSentence[]) {
   const {
     lessons,
     canExplain,

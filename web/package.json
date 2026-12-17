@@ -2,6 +2,7 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "dev:local": "node scripts/dev-local.mjs",
@@ -12,7 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type-check": "next typegen && tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test 'lib/**/*.test.ts'",
+    "test": "node --test 'lib/**/*.test.ts'",
     "test:e2e": "playwright test",
     "check": "pnpm run lint && pnpm run type-check && pnpm run format:check && pnpm run test"
   },

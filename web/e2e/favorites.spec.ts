@@ -48,14 +48,7 @@ test('opening favorites directly loads counts and tracks together', async ({
   page,
   backend,
 }) => {
-  backend.favorites = {
-    schema: 1,
-    lessons: {
-      [MORNING.id]: [
-        { sentence: brush.id, text: brush.text, at: new Date().toISOString() },
-      ],
-    },
-  }
+  backend.favorite(MORNING.id, [brush])
   await page.goto('/favorites')
   await expect(
     page.locator(`#${favoriteGroupId(MORNING.id)}`).getByText(brush.text),
@@ -82,17 +75,7 @@ test('returning to the restored favorite scrolls it back into view', async ({
     { ...brush, start: brush.start! - 200 },
     MORNING.lesson.sentences[5],
   ]
-  const at = new Date().toISOString()
-  backend.favorites = {
-    schema: 1,
-    lessons: {
-      [MORNING.id]: sentences.map(({ id, text }) => ({
-        sentence: id,
-        text,
-        at,
-      })),
-    },
-  }
+  backend.favorite(MORNING.id, sentences)
   const groups = [
     {
       id: MORNING.id,
@@ -123,15 +106,7 @@ test('automatic playback keeps the list still while picking a loop', async ({
   page,
   backend,
 }) => {
-  const at = new Date().toISOString()
-  backend.favorites = {
-    schema: 1,
-    lessons: {
-      [MORNING.id]: MORNING.lesson.sentences
-        .slice(1, 3)
-        .map(({ id, text }) => ({ sentence: id, text, at })),
-    },
-  }
+  backend.favorite(MORNING.id, MORNING.lesson.sentences.slice(1, 3))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/favorites')
   await page.addStyleTag({ content: '[data-row="1"] { margin-top: 110vh }' })
@@ -149,16 +124,8 @@ test('the AB button loops the next two favorites clicked', async ({
   page,
   backend,
 }) => {
-  const at = new Date().toISOString()
-  const texts = ['My alarm', 'I usually', 'I brush my teeth']
-  backend.favorites = {
-    schema: 1,
-    lessons: {
-      [MORNING.id]: MORNING.lesson.sentences
-        .filter((s) => texts.some((text) => s.text.startsWith(text)))
-        .map(({ id, text }) => ({ sentence: id, text, at })),
-    },
-  }
+  const [, alarm, snooze] = MORNING.lesson.sentences
+  backend.favorite(MORNING.id, [alarm, snooze, brush])
   await page.goto('/favorites')
   await page.getByRole('button', { name: 'Choose A–B loop' }).click()
   await word(page, 'snooze').click()

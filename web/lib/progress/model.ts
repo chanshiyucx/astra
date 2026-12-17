@@ -49,7 +49,7 @@ export const localProgressSchema = progressV2Schema
     ),
   )
 
-export const progressSchema = z.object({ schema: z.literal(1), ...dataShape })
+const progressSchema = z.object({ schema: z.literal(1), ...dataShape })
 
 export const progressDataSchema = z.object(dataShape)
 
@@ -62,9 +62,8 @@ export const progressUploadSchema = progressDataSchema.refine(
 )
 
 export type FavoriteSpot = z.infer<typeof favoriteSpotSchema>
-export type LessonSpot = z.infer<typeof lessonSpotSchema>
 export type ProgressData = z.infer<typeof progressDataSchema>
-export type StoredProgress = z.infer<typeof progressSchema>
+type StoredProgress = z.infer<typeof progressSchema>
 
 export const NO_PROGRESS: ProgressData = {
   lesson: null,
@@ -167,7 +166,7 @@ export const progressV1Schema = z.object({
   lessons: dataShape.lessons.optional(),
   favorites: favoriteSpotSchema.nullish(),
 })
-export type ProgressV1 = z.infer<typeof progressV1Schema>
+type ProgressV1 = z.infer<typeof progressV1Schema>
 
 export function fromV1(old: ProgressV1): ProgressData {
   return {

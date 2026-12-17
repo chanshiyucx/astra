@@ -1,6 +1,6 @@
 import 'server-only'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
+import { mkdir, open as openFile, readFile, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { AwsClient } from 'aws4fetch'
 import type { z } from 'zod'
@@ -168,7 +168,7 @@ function localStore<T>({ key, schema, empty }: UserFile<T>): VersionedStore<T> {
       // An exclusive staging file serializes local writers across dev workers.
       // Readers always see a complete document, even during a write.
       const staging = file + '.tmp'
-      const handle = await open(staging, 'wx').catch(
+      const handle = await openFile(staging, 'wx').catch(
         (error: NodeJS.ErrnoException) => {
           if (error.code === 'EEXIST') return null
           throw error

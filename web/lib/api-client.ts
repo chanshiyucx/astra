@@ -39,7 +39,7 @@ export function isNotConfigured(error: unknown): boolean {
 // A proxy can return the same HTTP status without our application's body.
 const errorBodySchema = z.object({ code: z.string() })
 
-export type ApiInit = Omit<RequestInit, 'body'> & {
+type ApiInit = Omit<RequestInit, 'body'> & {
   /** Sent as the bearer token instead of the session's. */
   token?: string
   /** Sent as the JSON request body. */

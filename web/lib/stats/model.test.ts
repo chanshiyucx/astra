@@ -92,6 +92,8 @@ describe('summaries', () => {
   it('sums the year by day, month and hour', () => {
     const year = summarizeYear(data, 2026, at(12))
     assert.equal(year.days.length, 365)
+    assert.equal(year.days[0].label, 'Thu, Jan 1')
+    assert.equal(year.days.at(-1)?.label, 'Thu, Dec 31')
     assert.equal(year.activeDays, 6)
     assert.equal(year.longest, 3)
     assert.equal(year.totalMs, 36 * 60000)

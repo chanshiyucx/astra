@@ -29,9 +29,9 @@ import {
   type FavoritesChange,
   type FavoriteSentence,
 } from '@/lib/favorites/model'
-import { placeRecords } from '@/lib/sentence-records'
+import { placeRecords, type PlainSentence } from '@/lib/sentence-records'
 
-export type FavoritesStatus = 'loading' | 'ready' | 'off' | 'error'
+type FavoritesStatus = 'loading' | 'ready' | 'off' | 'error'
 
 type PendingChange = { change: FavoritesChange; at: string }
 
@@ -47,7 +47,7 @@ type FavoritesContextValue = {
   status: FavoritesStatus
   toggle: (
     lesson: string,
-    sentences: { id: number; text: string }[],
+    sentences: PlainSentence[],
     ids: number[],
     mode?: 'toggle' | 'add',
   ) => Promise<void>

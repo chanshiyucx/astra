@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   placeRecords,
   recordKey,
+  type PlainSentence,
   type SentenceRecord,
 } from '../sentence-records.ts'
 import type { UserFile } from '../user-data.ts'
@@ -9,7 +10,7 @@ import type { UserFile } from '../user-data.ts'
 /** Bumped whenever the prompt or the response schema changes meaning. */
 export const EXPLAIN_PROMPT_VERSION = 1
 
-const text = (max: number) => z.string().trim().min(1).max(max)
+const requiredText = (max: number) => z.string().trim().min(1).max(max)
 
 /** Kept in step with the response schema the model is held to. */
 export const MAX_CHUNKS = 4
@@ -17,19 +18,19 @@ export const EXAMPLES_PER_CHUNK = 2
 
 const explanationChunkSchema = z.object({
   /** Dictionary form, such as "end up doing sth". */
-  phrase: text(120),
+  phrase: requiredText(120),
   /** The exact words in the sentence, or null when the model's copy didn't match. */
   surface: z.string().max(300).nullable(),
-  meaning: text(80),
+  meaning: requiredText(80),
   note: z.string().max(200).nullable(),
   examples: z
-    .array(z.object({ en: text(300), zh: text(300) }))
+    .array(z.object({ en: requiredText(300), zh: requiredText(300) }))
     .min(1)
     .max(3),
 })
 
-export const explanationSchema = z.object({
-  translation: text(400),
+const explanationSchema = z.object({
+  translation: requiredText(400),
   chunks: z.array(explanationChunkSchema).max(6),
   grammar: z.string().max(400).nullable(),
 })
@@ -43,7 +44,7 @@ export const explanationEntrySchema = z.object({
   result: explanationSchema,
 })
 
-export const explanationsFileSchema = z.object({
+const explanationsFileSchema = z.object({
   schema: z.literal(1),
   items: z.array(explanationEntrySchema),
 })
@@ -175,7 +176,7 @@ export function cleanExplanation(
 
 export function explanationAt(
   file: ExplanationsFile,
-  sentences: { id: number; text: string }[],
+  sentences: PlainSentence[],
   id: number,
 ): ExplanationEntry | undefined {
   return placeRecords(file.items, sentences).get(id)

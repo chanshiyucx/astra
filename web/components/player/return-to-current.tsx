@@ -3,7 +3,7 @@
 import { ArrowUpRegular } from '@mingcute/react/core-regular/arrow-up'
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
 import { cn } from '@/lib/cn'
-import { scrollBehavior } from '@/lib/dom'
+import { scrollToCenter } from '@/lib/dom'
 
 export function ReturnToCurrent({
   scrollRef,
@@ -57,11 +57,7 @@ export function ReturnToCurrent({
       onClick={() => {
         onReturn()
         const root = scrollRef.current
-        if (!root) return
-        find(root)?.scrollIntoView({
-          block: 'center',
-          behavior: scrollBehavior(),
-        })
+        if (root) scrollToCenter(find(root))
       }}
       className="return-to-word absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-highlight-med bg-surface px-4 py-2.5 text-xs font-bold whitespace-nowrap text-text shadow-card transition hover:border-accent hover:text-accent motion-safe:active:scale-95"
     >

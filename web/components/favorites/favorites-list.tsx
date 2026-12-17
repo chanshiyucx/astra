@@ -1,7 +1,5 @@
 'use client'
 
-import { StarFilled } from '@mingcute/react/core-filled/star'
-import { StarRegular } from '@mingcute/react/core-regular/star'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { Fragment, type MouseEvent, type RefObject } from 'react'
@@ -12,6 +10,7 @@ import { CurrentWord } from '@/components/player/current-word'
 import { SelectionActions } from '@/components/player/selection-actions'
 import { SentenceText } from '@/components/player/sentence-text'
 import { useSentenceSelection } from '@/components/player/use-sentence-selection'
+import { StarIcon } from '@/components/ui/star-icon'
 import { cn } from '@/lib/cn'
 import { closestTarget } from '@/lib/dom'
 import type { FavoriteLesson, FavoriteSentence } from '@/lib/favorites/model'
@@ -98,8 +97,8 @@ export function FavoritesList({
       onPickEnd(index)
       return
     }
-    const word = closestTarget(e.target, '[data-start]')
-    onPick(index, word ? Number(word.dataset.start) : undefined)
+    const clicked = closestTarget(e.target, '[data-start]')
+    onPick(index, clicked ? Number(clicked.dataset.start) : undefined)
   }
 
   return (
@@ -206,15 +205,13 @@ function KeepToggle({ kept, onClick }: { kept: boolean; onClick: () => void }) {
           'md:[@media(hover:hover)]:opacity-0 md:[@media(hover:hover)]:group-hover:opacity-100 md:[@media(hover:hover)]:focus-visible:opacity-100',
       )}
     >
-      {kept ? (
-        <StarFilled
-          size={16}
-          aria-hidden
-          className="origin-center md:scale-85 md:transition-transform md:duration-200 md:ease-out md:group-focus-within:scale-100 md:group-hover:scale-100"
-        />
-      ) : (
-        <StarRegular size={16} aria-hidden />
-      )}
+      <StarIcon
+        filled={kept}
+        className={cn(
+          kept &&
+            'origin-center md:scale-85 md:transition-transform md:duration-200 md:ease-out md:group-focus-within:scale-100 md:group-hover:scale-100',
+        )}
+      />
     </button>
   )
 }

@@ -233,6 +233,19 @@ describe('surfaceRanges', () => {
 })
 
 describe('explainInput', () => {
+  it('rejects missing and stale targets before constructing context', () => {
+    const sentences = [{ id: 7, text: 'Current.' }]
+    for (const sentence of [
+      { id: 8, text: 'Missing.' },
+      { id: 7, text: 'Old.' },
+    ]) {
+      assert.throws(
+        () => explainInput({ title: 'T', sentences, sentence }),
+        /missing or has changed/,
+      )
+    }
+  })
+
   it('gives two sentences before and one after, without markers', () => {
     const sentences = [
       { id: 0, text: 'One.' },
@@ -243,11 +256,11 @@ describe('explainInput', () => {
       { id: 5, text: 'Five.' },
     ]
     assert.equal(
-      explainInput({ title: 'T', sentences, id: 3 }),
+      explainInput({ title: 'T', sentences, sentence: { ...sentences[3] } }),
       'Lesson: T\nContext before: Two.\nTarget: Target.\nContext after: Four.',
     )
     assert.equal(
-      explainInput({ title: 'T', sentences, id: 0 }),
+      explainInput({ title: 'T', sentences, sentence: sentences[0] }),
       'Lesson: T\nTarget: One.',
     )
   })

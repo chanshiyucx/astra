@@ -9,7 +9,8 @@ export const env = createEnv({
     R2_ACCESS_KEY_ID: z.string().optional(),
     R2_SECRET_ACCESS_KEY: z.string().optional(),
     R2_BUCKET: z.string().default('astra'),
-    // Leave token validation to the favorites API.
+    // Guards every /api route. lib/user-data.ts reports a missing one, so the
+    // build does not need it.
     FAVORITES_TOKEN: z.string().optional(),
 
     // Sentence explanations; without a key the Explain action is hidden.

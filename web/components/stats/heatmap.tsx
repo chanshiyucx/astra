@@ -7,7 +7,6 @@ import { cn } from '@/lib/cn'
 import { count } from '@/lib/plural'
 import { localDay } from '@/lib/stats/model'
 import {
-  formatDay,
   formatDuration,
   monthName,
   monthOf,
@@ -144,8 +143,8 @@ export function Heatmap({
           className="grid grid-rows-[1rem_repeat(7,1fr)] items-center gap-y-0.75 pb-1.5 text-3xs/none text-subtle"
         >
           <span />
-          {WEEKDAYS.map((label, i) => (
-            <span key={i}>{label}</span>
+          {WEEKDAYS.map((weekday, i) => (
+            <span key={i}>{weekday}</span>
           ))}
         </div>
         <div
@@ -170,7 +169,7 @@ export function Heatmap({
             inset={105}
             bottom={`calc(100% - ${hover.y}px + 6px)`}
           >
-            {formatDay(tip.date)} · {describeDay(tip)}
+            {tip.label} · {describeDay(tip)}
           </FloatingTip>
         )}
       </div>
@@ -181,7 +180,7 @@ export function Heatmap({
               <b>{monthName(month, 'long')}</b>
             ) : (
               <>
-                <b>{selected === todayIndex ? 'Today' : formatDay(day.date)}</b>
+                <b>{selected === todayIndex ? 'Today' : day.label}</b>
                 <span className="text-subtle"> · {describeDay(day)}</span>
               </>
             )}
@@ -272,7 +271,7 @@ function HeatmapGrid({
             type="button"
             data-day={i}
             tabIndex={i === selected ? 0 : -1}
-            aria-label={`${formatDay(d.date)}: ${describeDay(d)}`}
+            aria-label={`${d.label}: ${describeDay(d)}`}
             aria-pressed={i === pinned}
             aria-current={i === todayIndex ? 'date' : undefined}
             onClick={() => {

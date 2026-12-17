@@ -22,7 +22,7 @@ export function FavoritesReader() {
     )
   }
   if (!groups || !loaded) {
-    return <ReaderSkeleton withTitle />
+    return <ReaderSkeleton />
   }
   const { items, sections } = buildPlaylist(groups)
   if (items.length === 0) {

@@ -1,6 +1,7 @@
 // Serves the fixture lessons, then builds and starts the app against them.
 // A separate distDir keeps this build away from `pnpm build` and `pnpm dev`.
 import { spawn } from 'node:child_process'
+import { rmSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -16,6 +17,8 @@ import {
 } from './fixtures.ts'
 
 const root = (await mkdtemp(join(tmpdir(), 'astra-e2e-'))) + sep
+// Exit callbacks must be synchronous, including after a failed build.
+process.once('exit', () => rmSync(root, { recursive: true, force: true }))
 await writeFile(join(root, 'catalog.json'), JSON.stringify(CATALOG))
 for (const { dir, lesson } of LESSONS) {
   const folder = join(root, 'lessons', dir)
@@ -45,12 +48,16 @@ function run(args: string[]) {
     stdio: 'inherit',
     env,
   })
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => child.kill(signal))
-  }
-  return new Promise<number>((resolve) =>
-    child.on('exit', (code) => resolve(code ?? 1)),
-  )
+  const stop = () => child.kill('SIGTERM')
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  return new Promise<number>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('exit', (code) => resolve(code ?? 1))
+  }).finally(() => {
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
+  })
 }
 
 const built = await run(['build'])

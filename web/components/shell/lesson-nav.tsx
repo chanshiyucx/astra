@@ -48,7 +48,7 @@ export function LessonNav() {
     current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [opened, onFavorites, favoritesAt, countsReady, open])
   const totalFavorites = Object.values(favorites.lessons).reduce(
-    (n, list) => n + list.length,
+    (n, saved) => n + saved.length,
     0,
   )
   const validFocus =

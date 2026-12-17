@@ -19,6 +19,21 @@ export function flag(page: Page, start: string, label: 'A' | 'B') {
   })
 }
 
+/** The panel explaining a sentence of the lesson. */
+export function explanation(page: Page) {
+  return page.getByRole('complementary', { name: 'Sentence explanation' })
+}
+
+/** Moves the playhead into a word and waits for its highlight. */
+export async function seekTo(page: Page, text: string) {
+  const target = word(page, text)
+  const start = Number(await target.getAttribute('data-start'))
+  await page.locator('audio').evaluate((el: HTMLAudioElement, ms) => {
+    el.currentTime = ms / 1000
+  }, start + 50)
+  await expect(target).toHaveAttribute('data-current', 'true')
+}
+
 export function selectedText(page: Page) {
   return page.evaluate(() => document.getSelection()?.toString().trim() ?? '')
 }

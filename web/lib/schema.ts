@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 1
 
 export const wordSchema = z.object({
   text: z.string(),
@@ -20,7 +20,7 @@ export const sentenceSchema = z.object({
   words: z.array(wordSchema),
 })
 
-export const paragraphSchema = z.object({
+const paragraphSchema = z.object({
   id: z.int(),
   marker: z.boolean(),
   sentenceIds: z.array(z.int()),
@@ -35,7 +35,7 @@ export const lessonSchema = z.object({
   sentences: z.array(sentenceSchema),
 })
 
-export const catalogEntrySchema = z.object({
+const catalogEntrySchema = z.object({
   id: z.string(),
   dir: z.string(),
   title: z.string(),
@@ -48,9 +48,7 @@ export const catalogSchema = z.object({
   lessons: z.array(catalogEntrySchema),
 })
 
-export type Word = z.infer<typeof wordSchema>
 export type Sentence = z.infer<typeof sentenceSchema>
-export type Paragraph = z.infer<typeof paragraphSchema>
 export type Lesson = z.infer<typeof lessonSchema>
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>
 export type LessonItem = {
@@ -72,10 +70,10 @@ export function toReaderLesson({ duration, paragraphs, sentences }: Lesson) {
       text,
       start,
       end,
-      words: words.map(({ charStart, charEnd, start }) => ({
-        charStart,
-        charEnd,
-        start,
+      words: words.map((word) => ({
+        charStart: word.charStart,
+        charEnd: word.charEnd,
+        start: word.start,
       })),
     })),
   }

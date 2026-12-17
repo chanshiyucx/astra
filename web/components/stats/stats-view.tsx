@@ -152,7 +152,7 @@ function StatsReady({ today }: { today: Date }) {
   // Past years have no running streak, so show their longest instead.
   const streak = thisYear ? currentStreak(data, today) : summary.longest
   const peak = peakOf(summary.hours)
-  const hours = Math.max(...summary.months) >= 3_600_000
+  const inHours = Math.max(...summary.months) >= 3_600_000
 
   const index = years.indexOf(year)
   const prevYear = index > 0 ? years[index - 1] : null
@@ -238,11 +238,11 @@ function StatsReady({ today }: { today: Date }) {
         key={`bars-${year}`}
         className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2"
       >
-        <Card title="By month" meta={hours ? 'In hours' : 'In minutes'}>
+        <Card title="By month" meta={inHours ? 'In hours' : 'In minutes'}>
           <Bars
             values={summary.months}
             highlight={month ?? (thisYear ? today.getMonth() : null)}
-            unit={hours ? 'hours' : 'minutes'}
+            unit={inHours ? 'hours' : 'minutes'}
             selected={month}
             onPick={(m) => setMonth((prev) => (prev === m ? null : m))}
           />

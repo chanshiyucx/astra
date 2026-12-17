@@ -48,6 +48,25 @@ const SYNC_LABELS = {
   pending: 'Not synced',
 }
 
+type SyncState = keyof typeof SYNC_LABELS
+
+function syncState(
+  uploading: boolean,
+  pending: boolean,
+  retry: boolean,
+): SyncState {
+  if (uploading) return 'uploading'
+  if (!pending) return 'synced'
+  return retry ? 'retry' : 'pending'
+}
+
+function syncTitle(state: SyncState, syncedAt: number | null) {
+  if (state === 'uploading') return undefined
+  if (state !== 'synced') return 'Sync now'
+  if (syncedAt === null) return undefined
+  return `Last synced ${SYNC_TIME.format(new Date(performance.timeOrigin + syncedAt))}`
+}
+
 export function SyncButton() {
   const syncedAt = useStats((s) => s.syncedAt)
   const retry = useStats((s) => !!s.outbox)
@@ -56,28 +75,14 @@ export function SyncButton() {
   const uploading = useStats((s) => s.uploading)
   if (!pending && !uploading && hasRejected) return null
 
-  const state = uploading
-    ? 'uploading'
-    : !pending
-      ? 'synced'
-      : retry
-        ? 'retry'
-        : 'pending'
-  const title =
-    state === 'synced'
-      ? syncedAt === null
-        ? undefined
-        : `Last synced ${SYNC_TIME.format(new Date(performance.timeOrigin + syncedAt))}`
-      : state === 'uploading'
-        ? undefined
-        : 'Sync now'
+  const state = syncState(uploading, pending, retry)
 
   return (
     <button
       type="button"
       onClick={() => void flushStats()}
       disabled={state === 'synced' || state === 'uploading'}
-      title={title}
+      title={syncTitle(state, syncedAt)}
       className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs text-subtle transition-colors enabled:hover:bg-overlay enabled:hover:text-text"
     >
       <SyncIcon state={state} />
@@ -86,7 +91,7 @@ export function SyncButton() {
   )
 }
 
-function SyncIcon({ state }: { state: keyof typeof SYNC_LABELS }) {
+function SyncIcon({ state }: { state: SyncState }) {
   if (state === 'uploading') return <Spinner className="text-accent" />
   if (state === 'synced') {
     return <CheckRegular size={15} aria-hidden className="text-accent" />

@@ -55,6 +55,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Shared */
+  .floating-tip {
+    animation: lift-in 120ms ease-out;
+  }
+
   /* Player */
   .wave-bar {
     animation: pulse-bar 480ms ease-in-out infinite alternate;
@@ -88,9 +93,6 @@
   /* Stats */
   .stats-placeholder {
     animation: breathe 2s ease-in-out infinite;
-  }
-  .stats-tip {
-    animation: lift-in 120ms ease-out;
   }
   .stats-number {
     animation: lift-in 280ms ease-out;

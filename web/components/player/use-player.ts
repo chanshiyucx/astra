@@ -7,7 +7,7 @@ import {
   useState,
   type RefObject,
 } from 'react'
-import { scrollBehavior } from '@/lib/dom'
+import { scrollToCenter } from '@/lib/dom'
 import { isImmersive, setImmersive } from '@/lib/immersive'
 import {
   exitRangeLoop,
@@ -24,7 +24,7 @@ import {
   type LoopState,
 } from '@/lib/playback'
 
-export type LoopControls = {
+type LoopControls = {
   toggleSentenceLoop: () => void
   /** Lets the next two sentences clicked be the ends of the A–B range. */
   pickRange: () => void
@@ -39,11 +39,17 @@ export type PlayerControls = LoopControls & {
   next: () => void
 }
 
-export type PlayerKeys = PlayerControls & {
+type PlayerKeys = PlayerControls & {
   toggleFavorite: () => void
   explain?: () => void
   /** Steps out of the innermost state; false when there was nothing to leave. */
   escape: () => boolean
+}
+
+// Kept out of useLoop: React Compiler silently skips a hook with optional
+// chaining inside a logical test, and every render would get new controls.
+function sameSpan(a: Loop | null, b: Loop | null): boolean {
+  return a?.first === b?.first && a?.last === b?.last
 }
 
 export function useLoop(
@@ -71,8 +77,7 @@ export function useLoop(
     restoreRange: (range: LoopState) => {
       const { loop, pick } = ref.current
       if (pick || loop?.kind === 'sentence') return
-      if (loop?.first === range.loop?.first && loop?.last === range.loop?.last)
-        return
+      if (sameSpan(loop, range.loop)) return
       apply(range)
     },
     getLoop: (): Loop | null => ref.current.loop,
@@ -156,7 +161,7 @@ export function useAutoScroll(
       rect.top < view.top + view.height * 0.2 ||
       rect.bottom > view.bottom - view.height * 0.3
     ) {
-      el.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+      scrollToCenter(el)
     }
   }, [scrollRef, trigger, skipInitial])
 

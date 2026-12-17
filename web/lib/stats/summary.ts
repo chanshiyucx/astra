@@ -1,6 +1,6 @@
 import { localDay, type StatsData } from './model.ts'
 
-export type DayCell = { date: string; ms: number; future: boolean }
+type DayCell = { date: string; label: string; ms: number; future: boolean }
 
 export type YearSummary = {
   year: number
@@ -45,7 +45,12 @@ export function summarizeYear(
     const date = localDay(d)
     const day = data.days[date]
     const ms = day?.ms ?? 0
-    days.push({ date, ms, future: date > todayKey })
+    days.push({
+      date,
+      label: DAY_FORMAT.format(d),
+      ms,
+      future: date > todayKey,
+    })
     if (ms > 0) {
       totalMs += ms
       activeDays += 1
@@ -100,13 +105,11 @@ export function weekOffset(year: number): number {
   return (new Date(year, 0, 1).getDay() + 6) % 7
 }
 
-export type DurationPart = { value: number; unit: 'sec' | 'min' | 'hr' }
+type DurationPart = { value: number; unit: 'sec' | 'min' | 'hr' }
 
 export function durationParts(ms: number): DurationPart[] {
   if (ms > 0 && ms < MINUTE_MS) {
-    return [
-      { value: Math.min(59, Math.max(1, Math.floor(ms / 1000))), unit: 'sec' },
-    ]
+    return [{ value: Math.max(1, Math.floor(ms / 1000)), unit: 'sec' }]
   }
   const minutes = Math.round(ms / MINUTE_MS)
   const hours = Math.floor(minutes / 60)
@@ -138,26 +141,12 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
 })
 
-const MONTH_NAMES = {
-  short: Array.from({ length: 12 }, (_, m) =>
-    MONTH_FORMATS.short.format(new Date(2000, m, 1)),
-  ),
-  long: Array.from({ length: 12 }, (_, m) =>
-    MONTH_FORMATS.long.format(new Date(2000, m, 1)),
-  ),
-  narrow: Array.from({ length: 12 }, (_, m) =>
-    MONTH_FORMATS.narrow.format(new Date(2000, m, 1)),
-  ),
-}
-
+/** Name of a zero-based month. */
 export function monthName(
   month: number,
-  width: 'short' | 'long' | 'narrow' = 'short',
+  width: keyof typeof MONTH_FORMATS = 'short',
 ): string {
-  return (
-    MONTH_NAMES[width][month] ??
-    MONTH_FORMATS[width].format(new Date(2000, month, 1))
-  )
+  return MONTH_FORMATS[width].format(new Date(2000, month, 1))
 }
 
 /** Zero-based month of a `YYYY-MM-DD` day key. */
@@ -171,14 +160,8 @@ export function formatHourRange(hour: number): string {
   return `${pad(hour)}–${pad(hour + 1)}`
 }
 
-const dayFormatCache = new Map<string, string>()
-
+/** `Thu, Dec 17` for a `YYYY-MM-DD` day key. */
 export function formatDay(date: string): string {
-  let formatted = dayFormatCache.get(date)
-  if (formatted === undefined) {
-    const [y, m, d] = date.split('-').map(Number)
-    formatted = DAY_FORMAT.format(new Date(y, m - 1, d))
-    dayFormatCache.set(date, formatted)
-  }
-  return formatted
+  const [y, m, d] = date.split('-').map(Number)
+  return DAY_FORMAT.format(new Date(y, m - 1, d))
 }

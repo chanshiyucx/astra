@@ -1,5 +1,5 @@
 import { EVENING, MORNING } from './fixtures.ts'
-import { flag, selectedText, sentence, word } from './reader.ts'
+import { flag, seekTo, selectedText, sentence, word } from './reader.ts'
 import { expect, test } from './test.ts'
 
 test.beforeEach(async ({ page }) => {
@@ -133,14 +133,6 @@ test('the text stays put while the AB button waits for a sentence', async ({
   await page.setViewportSize({ width: 1280, height: 280 })
   const scroller = page.locator('[data-scroll-root]')
   const scrolled = () => scroller.evaluate((el) => el.scrollTop)
-  const moveTo = async (text: string) => {
-    const target = word(page, text)
-    const ms = Number(await target.getAttribute('data-start'))
-    await page.locator('audio').evaluate((el: HTMLAudioElement, ms) => {
-      el.currentTime = (ms + 50) / 1000
-    }, ms)
-    await expect(target).toHaveAttribute('data-current', 'true')
-  }
   await word(page, 'alarm').click()
   await page.keyboard.press(' ')
 
@@ -148,13 +140,35 @@ test('the text stays put while the AB button waits for a sentence', async ({
   // Let the scroll to the clicked word finish.
   await page.waitForTimeout(800)
   const before = await scrolled()
-  await moveTo('coffee')
+  await seekTo(page, 'coffee')
   await page.waitForTimeout(500)
   expect(await scrolled()).toBe(before)
 
   await page.keyboard.press('Escape')
-  await moveTo('toast')
+  await seekTo(page, 'toast')
   await expect.poll(scrolled).toBeGreaterThan(before)
+})
+
+test('the text fades at its edges only where more is hidden', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 280 })
+  const scroller = page.locator('[data-scroll-root]')
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion })
+    await scroller.evaluate((el) => el.scrollTo(0, 0))
+    await expect(scroller).toHaveCSS('mask-position', '0px 100%, 0px 100%')
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expect(scroller).toHaveCSS('mask-position', '0px 0px, 0px 0%')
+  }
+
+  // The sidebar lists only two lessons, so it has nothing to scroll.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Navigation' })
+      .locator('.scroll-fade:visible'),
+  ).toHaveCSS('mask-position', '0px 100%, 0px 0px')
 })
 
 test('Z hides everything but the text, and Escape leaves the loop first', async ({
@@ -209,14 +223,8 @@ test('the highlight follows a seek within the current sentence', async ({
 }) => {
   await word(page, 'brush').click()
   await page.keyboard.press(' ')
-  const audio = page.locator('audio')
   for (const text of ['teeth', 'brush']) {
-    const target = word(page, text)
-    const ms = Number(await target.getAttribute('data-start'))
-    await audio.evaluate((el: HTMLAudioElement, ms) => {
-      el.currentTime = (ms + 50) / 1000
-    }, ms)
-    await expect(target).toHaveAttribute('data-current', 'true')
+    await seekTo(page, text)
     await expect(page.locator('[data-current]')).toHaveCount(1)
   }
 })

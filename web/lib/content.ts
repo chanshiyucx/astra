@@ -22,7 +22,7 @@ const fetchOptions = (): RequestInit => ({
   signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 })
 
-export function assetUrl(path: string): string {
+function assetUrl(path: string): string {
   return `${env.ASSETS_URL.replace(/\/+$/, '')}/${path}`
 }
 
@@ -57,14 +57,16 @@ export async function findLesson(id: string): Promise<CatalogEntry | null> {
 
 export async function getLesson(dir: string): Promise<Lesson | null> {
   'use cache'
-  cacheLife('days')
   const path = lessonPath(dir, 'alignment.json')
   const res = await fetch(assetUrl(path), fetchOptions())
   if (res.status === 404 || res.status === 403) {
+    // During a sync the catalog can list a lesson before its files arrive.
+    cacheLife('minutes')
     return null
   }
   if (!res.ok) {
     throw new Error(`${path}: HTTP ${res.status}`)
   }
+  cacheLife('days')
   return lessonSchema.parse(await res.json())
 }

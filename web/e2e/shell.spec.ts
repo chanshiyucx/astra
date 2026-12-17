@@ -1,4 +1,5 @@
 import { EVENING, MORNING } from './fixtures.ts'
+import { word } from './reader.ts'
 import { expect, test } from './test.ts'
 
 test('a new reader starts with the first lesson', async ({ page }) => {
@@ -110,13 +111,7 @@ test('clicking Favorites or Lessons leaves Z to the reader', async ({
   page,
   backend,
 }) => {
-  const { id: sentence, text } = MORNING.lesson.sentences[1]
-  backend.favorites = {
-    schema: 1,
-    lessons: {
-      [MORNING.id]: [{ sentence, text, at: new Date().toISOString() }],
-    },
-  }
+  backend.favorite(MORNING.id, [MORNING.lesson.sentences[1]])
   await page.goto(`/lessons/${MORNING.id}`)
   const exit = page.getByRole('button', { name: 'Exit immersive mode' })
   for (const name of ['Favorites', 'Lessons']) {
@@ -133,8 +128,48 @@ test('clicking Favorites or Lessons leaves Z to the reader', async ({
   }
 })
 
+test('an error in the page keeps the sidebar, and Try again recovers', async ({
+  page,
+  backend,
+}) => {
+  // Its marker column needs ResizeObserver; the sidebar does not.
+  backend.favorite(MORNING.id, [MORNING.lesson.sentences[1]])
+  await page.addInitScript(() => {
+    const original = window.ResizeObserver
+    window.ResizeObserver = class extends original {
+      constructor(callback: ResizeObserverCallback) {
+        if (!document.documentElement.dataset.fixed) throw new Error('broken')
+        super(callback)
+      }
+    }
+  })
+  await page.goto(`/lessons/${MORNING.id}`)
+  await expect(page.getByText('Couldn’t show this page.')).toBeVisible()
+  await expect(
+    page.getByRole('complementary', { name: 'Navigation' }),
+  ).toBeVisible()
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.fixed = 'true'
+  })
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(word(page, 'alarm')).toBeVisible()
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
+
+  for (const path of ['/lessons/unknown', '/unknown']) {
+    test(`${path} keeps the menu and a way back`, async ({ page }) => {
+      await page.goto(path)
+      await expect(page.getByText('This page doesn’t exist.')).toBeVisible()
+      await expect(
+        page.getByRole('button', { name: 'Open navigation' }),
+      ).toBeVisible()
+      await page.getByRole('link', { name: 'Back to lessons' }).click()
+      await expect(page).toHaveURL('/')
+    })
+  }
 
   test('the menu opens and closes the sidebar', async ({ page }) => {
     await page.goto(`/lessons/${MORNING.id}`)
