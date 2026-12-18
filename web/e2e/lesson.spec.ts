@@ -127,10 +127,73 @@ test('choosing an A–B loop can be cancelled, or mixed with the A key', async (
   await expect(flag(page, 'I usually', 'B')).toBeVisible()
 })
 
+test('playback leaves a fully visible next sentence where the reader put it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 350 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const root = page.locator('[data-scroll-root]')
+  await word(page, 'usually').click()
+  await page.keyboard.press('Space')
+  await sentence(page, 'I usually').evaluate((el) =>
+    el.scrollIntoView({ block: 'center' }),
+  )
+  const before = await root.evaluate((el) => el.scrollTop)
+  expect(before).toBeGreaterThan(0)
+  await expect(sentence(page, 'Then I drag')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Space')
+  await expect(
+    sentence(page, 'Then I drag').locator('[data-current]'),
+  ).toHaveCount(1)
+  await page.keyboard.press('Space')
+  expect(await root.evaluate((el) => el.scrollTop)).toBe(before)
+})
+
+test('an offscreen sentence moves near the top and stays there', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 320 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // Leave room to scroll past the last sentence of the short fixture.
+  await page.addStyleTag({ content: 'article { padding-bottom: 500px }' })
+  await word(page, 'alarm').click()
+  await page.keyboard.press('Space')
+  const last = sentence(page, 'Breakfast')
+  await expect(last).not.toBeInViewport()
+  await seekTo(page, 'coffee')
+  const offset = () =>
+    last.evaluate(
+      (el) =>
+        el.getBoundingClientRect().top -
+        el.closest('[data-scroll-root]')!.getBoundingClientRect().top,
+    )
+  await expect.poll(async () => Math.round(await offset())).toBe(24)
+  await seekTo(page, 'toast')
+  expect(Math.round(await offset())).toBe(24)
+})
+
+test('playback follows words when one sentence is taller than the reader', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 320 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await word(page, 'alarm').click()
+  await page.keyboard.press('Space')
+  await page.addStyleTag({
+    content:
+      '[data-start] { display: inline-block; width: 100%; height: 70px }',
+  })
+  await seekTo(page, 'goes')
+  await expect(word(page, 'goes')).toBeInViewport({ ratio: 1 })
+  await expect(word(page, 'thirty')).not.toBeInViewport()
+  await seekTo(page, 'thirty')
+  await expect(word(page, 'thirty')).toBeInViewport({ ratio: 1 })
+})
+
 test('the text stays put while the AB button waits for a sentence', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 280 })
+  await page.setViewportSize({ width: 1280, height: 320 })
   const scroller = page.locator('[data-scroll-root]')
   const scrolled = () => scroller.evaluate((el) => el.scrollTop)
   await word(page, 'alarm').click()

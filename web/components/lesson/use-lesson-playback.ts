@@ -14,6 +14,7 @@ import {
   type PlayerControls,
 } from '@/components/player/use-player'
 import { usePlayingLesson } from '@/components/shell/playing-lesson'
+import { scrollBehavior } from '@/lib/dom'
 import {
   NO_LOOP,
   prerollStart,
@@ -32,6 +33,26 @@ import {
   type SentenceSpan,
   type TimedWord,
 } from '@/lib/timeline'
+
+function followSentence(container: HTMLElement, word: HTMLElement) {
+  const view = container.getBoundingClientRect()
+  const sentence = word.closest('[data-sentence]')?.getBoundingClientRect()
+  // Keep the text clear of the reader's 16px edge fades.
+  const edge = 16
+  const usable = view.height - 2 * edge
+  const target =
+    sentence && sentence.height <= usable
+      ? sentence
+      : word.getBoundingClientRect()
+  if (target.top >= view.top + edge && target.bottom <= view.bottom - edge)
+    return
+
+  const inset = Math.min(24, (view.height - target.height) / 2)
+  container.scrollBy({
+    top: target.top - view.top - inset,
+    behavior: scrollBehavior(),
+  })
+}
 
 type PositionSource = 'playback' | 'seek' | 'passive'
 
@@ -143,7 +164,7 @@ export function useLessonPlayback(lessonId: string, lesson: ReaderLesson) {
     scrollRef,
     active,
     findCurrent,
-    { picking: loop.state.pick !== null },
+    { picking: loop.state.pick !== null, follow: followSentence },
   )
 
   const { spot, sentenceStart, rememberPosition, recordPosition } =

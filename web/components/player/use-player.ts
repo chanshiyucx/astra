@@ -115,6 +115,17 @@ export function useLoop(
   }
 }
 
+function followCentered(container: HTMLElement, el: HTMLElement) {
+  const view = container.getBoundingClientRect()
+  const rect = el.getBoundingClientRect()
+  if (
+    rect.top < view.top + view.height * 0.2 ||
+    rect.bottom > view.bottom - view.height * 0.3
+  ) {
+    scrollToCenter(el)
+  }
+}
+
 const INITIAL_CONSUMED = Symbol()
 
 /**
@@ -126,12 +137,23 @@ export function useAutoScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
   trigger: unknown,
   find: (container: HTMLDivElement) => HTMLElement | null,
-  { picking, skipInitial = false }: { picking: boolean; skipInitial?: boolean },
+  {
+    picking,
+    skipInitial = false,
+    follow = followCentered,
+  }: {
+    picking: boolean
+    skipInitial?: boolean
+    follow?: typeof followCentered
+  },
 ) {
   const manualScrollAt = useRef(0)
   const held = useRef(false)
   const initialTrigger = useRef<unknown>(trigger)
-  const findTarget = useEffectEvent(find)
+  const followTarget = useEffectEvent((container: HTMLDivElement) => {
+    const el = find(container)
+    if (el) follow(container, el)
+  })
 
   useEffect(() => {
     if (!picking) held.current = false
@@ -151,18 +173,7 @@ export function useAutoScroll(
     ) {
       return
     }
-    const el = findTarget(container)
-    if (!el) {
-      return
-    }
-    const view = container.getBoundingClientRect()
-    const rect = el.getBoundingClientRect()
-    if (
-      rect.top < view.top + view.height * 0.2 ||
-      rect.bottom > view.bottom - view.height * 0.3
-    ) {
-      scrollToCenter(el)
-    }
+    followTarget(container)
   }, [scrollRef, trigger, skipInitial])
 
   return {
