@@ -15,7 +15,7 @@ export const env = createEnv({
 
     // Sentence explanations; without a key the Explain action is hidden.
     GEMINI_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().default('gemini-4-hydrogen'),
+    GEMINI_MODEL: z.string().default('gemini-helium'),
   },
   experimental__runtimeEnv: process.env,
   emptyStringAsUndefined: true,

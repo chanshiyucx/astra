@@ -377,7 +377,7 @@ cd web && pnpm install && pnpm dev
   | `FAVORITES_TOKEN` | 自己定的口令，至少 16 个字符，例如 `openssl rand -base64 24` 的输出 |
   | `R2_BUCKET` | 可选，默认 `astra` |
   | `GEMINI_KEY` | 可选，Gemini API key；不设置就不提供新的解析，已有的解析照常显示 |
-  | `GEMINI_MODEL` | 可选，默认 `gemini-4-hydrogen` |
+  | `GEMINI_MODEL` | 可选，默认 `gemini-helium` |
 
   本地想直接读写线上的收藏，把同样的变量写进 `web/.env.local`（已被 git 忽略）。
 - 构建时会读取 `catalog.json`，所以要先运行 `./sync_r2.sh` 同步。同步后线上列表最多 1 小时内更新，重新部署可以立即生效。
@@ -451,7 +451,7 @@ cd web && pnpm install && pnpm dev
 
 **请求**：`GET /api/explain` 在服务端按整课定位，每次最多返回 100 门课的 `[当前句子 id, 原始解析记录]` 列表。收藏页按课程数和编码后的查询长度分批请求，最多同时请求两批，合并后按当前 id 查找，避免重复原文串到另一句。`POST /api/explain` 只带课程 slug 和句子 id，原文和上下文由服务端从对齐结果读取。返回 `{ entry, created }`，仅首次生成成功时 `created` 为真。服务端用同一条规则（`placeRecords`：先按 id，再按原文）找这句的解析，所以重新对齐后搬了 id 的解析也算已有：已有解析直接返回，不调用模型；`regenerate: true` 时重新生成，覆盖的正是页面上显示的那条，不会在旧 id 下留下一条隐藏的旧解析。`DELETE /api/explain` 带课程 slug 和解析保存时的句子 id 与原文，删除这一条，不改动收藏。没有 `GEMINI_KEY` 时新请求返回 503（`code: EXPLAIN_OFF`），选区菜单不出现「Explain」。
 
-**提示词**（`lib/explain/prompt.ts`）：系统指令说明读者（以中文为母语、B1–B2）、只解析目标句、挑什么样的词组、跳过什么，并要求宁缺毋滥；接着是一组完整的示例问答，再是本句：课程标题、前两句和后一句作为上下文、目标句。用结构化输出（`responseJsonSchema`）约束格式：词组最多 4 个，每个正好 2 个例句（`MAX_CHUNKS`、`EXAMPLES_PER_CHUNK`，清理时用的是同两个常量）；`note` 和 `grammar` 没有值得说的就是 `null`。thinking 设为 `low`，`temperature` 0.4。默认模型是 `gemini-4-hydrogen`：同样的提示词下，它比 `gemini-3.8-flash` 更少凑数（简单句会返回空列表），代价是偶尔要等十来秒；用 `GEMINI_MODEL` 可以换别的模型。
+**提示词**（`lib/explain/prompt.ts`）：系统指令说明读者（以中文为母语、B1–B2）、只解析目标句、挑什么样的词组、跳过什么，并要求宁缺毋滥；接着是一组完整的示例问答，再是本句：课程标题、前两句和后一句作为上下文、目标句。用结构化输出（`responseJsonSchema`）约束格式：词组最多 4 个，每个正好 2 个例句（`MAX_CHUNKS`、`EXAMPLES_PER_CHUNK`，清理时用的是同两个常量）；`note` 和 `grammar` 没有值得说的就是 `null`。thinking 设为 `low`，`temperature` 0.4。默认模型是 `gemini-helium`，可通过 `GEMINI_MODEL` 切换。
 
 Gemini 只强制数组长度，不强制字符串长度，所以服务端再清理一遍（`cleanExplanation`）：去掉首尾空白，词组最多 4 个、例句最多 2 个，`surface` 必须按单词边界匹配原句（大小写和弯直引号可以不同）。匹配不到或与已高亮的词组重叠时保留卡片，跳过该处高亮。
 
